@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,9 +17,11 @@ import (
 
 	"github.com/ocelhq/ocel/cli/internal/clitest"
 	"github.com/ocelhq/ocel/cli/internal/deployreport"
+	"github.com/ocelhq/ocel/cli/internal/jobcontext"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/environment"
 	resourcesv1 "github.com/ocelhq/ocel/pkg/proto/app/resources/v1"
+	costv1 "github.com/ocelhq/ocel/pkg/proto/common/cost/v1"
 	consolev1 "github.com/ocelhq/ocel/pkg/proto/console/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
@@ -480,5 +483,71 @@ func TestADeployRecordsWithItsReleaseTheDeclarationsGroupsAndValuesItsReportName
 	}
 	if len(app.GetValues()) != 1 || len(recorded) != 1 || !proto.Equal(recorded[0], app.GetValues()[0]) {
 		t.Errorf("the record's values are %v, want exactly the %v the report names, and no version of the secret LIVE_KEY", recorded, app.GetValues())
+	}
+}
+
+func TestALinkedDeployReportsAnEstimateOfItsMonthlyCost(t *testing.T) {
+	dependencies, fixture, console := reportingDeploy(t)
+	console.Link(t, fixture.Root)
+	console.Prices.Answer(clitest.FakePriceCard(t))
+	dependencies.Prices.CachePath = filepath.Join(t.TempDir(), "answers.json")
+
+	_, stderr, err := deployOnce(t, dependencies, fixture, deployOptions{})
+	if err != nil {
+		t.Fatalf("runDeploy err = %v; stderr=%s", err, stderr)
+	}
+
+	estimate := console.Reports()[0].GetDeployment().GetEstimate()
+	if estimate.GetProfile() != costv1.Profile_PROFILE_MODERATE || estimate.GetMonthlyUsage() != "1.00" {
+		t.Errorf("estimate = %v, want the moderate profile pricing the api function at 1.00", estimate)
+	}
+	if got := readDeployReport(t, fixture.Root).GetEstimate(); got.GetMonthlyUsage() != estimate.GetMonthlyUsage() {
+		t.Errorf("file estimate = %v, want the estimate the console received", got)
+	}
+	if calls := console.Prices.Calls(); len(calls) != 1 {
+		t.Errorf("the deploy asked for prices %d times, want one lookup", len(calls))
+	}
+}
+
+func TestADeployInAPipelineIsPricedByTheConsoleItReportsTo(t *testing.T) {
+	dependencies, fixture, console := reportingDeploy(t)
+	console.Prices.Answer(clitest.FakePriceCard(t))
+	dependencies.Prices.CachePath = filepath.Join(t.TempDir(), "answers.json")
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte("pipeline-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pipeline := &jobcontext.Context{ConsoleURL: console.URL, ProjectID: clitest.FixtureConsoleProjectID, Credential: jobcontext.JobToken{File: tokenFile}}
+	dependencies.JobContext = pipeline
+	dependencies.Console = deployreport.Console{Context: pipeline}
+
+	_, stderr, err := deployOnce(t, dependencies, fixture, deployOptions{})
+	if err != nil {
+		t.Fatalf("runDeploy err = %v; stderr=%s", err, stderr)
+	}
+
+	if estimate := console.Reports()[0].GetDeployment().GetEstimate(); estimate.GetMonthlyUsage() != "1.00" {
+		t.Errorf("estimate = %v, want the api function priced at 1.00 by the pipeline's console, with no link file and no saved login", estimate)
+	}
+	if sent := console.Prices.Authorization(); !slices.Equal(sent, []string{""}) {
+		t.Errorf("price lookups carried %q, want one anonymous lookup: the pipeline's token is for reporting", sent)
+	}
+}
+
+func TestADeployWhoseEstimateFailsReportsWithoutOneAndSaysNothing(t *testing.T) {
+	dependencies, fixture, console := reportingDeploy(t)
+	console.Link(t, fixture.Root)
+	dependencies.Prices.CachePath = filepath.Join(t.TempDir(), "answers.json")
+
+	stdout, stderr, err := deployOnce(t, dependencies, fixture, deployOptions{})
+	if err != nil {
+		t.Fatalf("runDeploy err = %v; stderr=%s", err, stderr)
+	}
+
+	if estimate := console.Reports()[0].GetDeployment().GetEstimate(); estimate != nil {
+		t.Errorf("estimate = %v, want none from a console that prices nothing", estimate)
+	}
+	if said := strings.ToLower(stdout); stderr != "" || strings.Contains(said, "estimate_monthly_cost") || strings.Contains(said, "price") {
+		t.Errorf("stdout=%q stderr=%q, want nothing said about the estimate", stdout, stderr)
 	}
 }
