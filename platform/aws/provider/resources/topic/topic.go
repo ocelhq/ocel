@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	awscost "github.com/ocelhq/ocel/platform/aws/provider/cost"
+	awsports "github.com/ocelhq/ocel/platform/aws/provider/ports"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
@@ -33,12 +33,12 @@ func New() component.Component {
 		Declare:    Declare,
 		Collect:    Collect,
 		Credential: credential.Topic,
-		Inventory: func(cost component.CostTree, scope string, at component.Stack, declared []provider.Resource) error {
+		Inventory: func(tree component.InventoryTree, scope string, at component.Stack, declared []provider.Resource) error {
 			topics, err := Of(NamesAt(at), declared)
 			if err != nil {
 				return err
 			}
-			Inventory(cost, scope, topics)
+			Inventory(tree, scope, topics)
 			return nil
 		},
 	}
@@ -74,14 +74,14 @@ func Collect(_ context.Context, at component.Stack, declared provider.Resource, 
 	return &variablestorev1.PublishedBinding{Binding: binding}, nil
 }
 
-func Inventory(cost component.CostTree, scope string, topics Topics) {
+func Inventory(tree component.InventoryTree, scope string, topics Topics) {
 	for _, topic := range topics {
 		if topic.SNS != "" {
-			cost.AddPlain(scope, awscost.TerraformSNSTopic, topic.Resource.Declared, map[string]any{"fifo_topic": topic.Spec.Ordered})
+			tree.AddPlain(scope, awsports.TerraformSNSTopic, topic.Resource.Declared, map[string]any{"fifo_topic": topic.Spec.Ordered})
 		}
 		for _, queue := range topic.Queues {
-			cost.AddPlain(scope, awscost.TerraformSQSQueue, queue.Topic+"/"+queue.Consumer.Name, map[string]any{"fifo_queue": queue.FIFO})
-			cost.AddPlain(scope, awscost.TerraformSQSQueue, queue.Topic+"/"+queue.Consumer.Name+"/dead-letters", map[string]any{"fifo_queue": queue.FIFO})
+			tree.AddPlain(scope, awsports.TerraformSQSQueue, queue.Topic+"/"+queue.Consumer.Name, map[string]any{"fifo_queue": queue.FIFO})
+			tree.AddPlain(scope, awsports.TerraformSQSQueue, queue.Topic+"/"+queue.Consumer.Name+"/dead-letters", map[string]any{"fifo_queue": queue.FIFO})
 		}
 	}
 }

@@ -283,11 +283,10 @@
       "region": "us-east-1",
       "properties": {
         "engine": "aurora-postgresql",
-        "instance_class": "db.serverless",
-        "serverlessv2_scaling_configuration": {
-          "max_capacity": 2,
-          "min_capacity": 0
-        }
+        "instance_class": "db.serverless"
+      },
+      "references": {
+        "cluster_identifier": "project:shop/environment:pr-42/aws_rds_cluster:main"
       }
     },
     {
@@ -297,9 +296,7 @@
       "type": "aws_secretsmanager_secret",
       "name": "main",
       "region": "us-east-1",
-      "properties": {
-        "managed_by": "rds"
-      }
+      "properties": {}
     },
     {
       "id": "project:shop/environment:pr-42/aws_s3_bucket:uploads",
@@ -408,14 +405,11 @@
       "name": "api",
       "region": "us-east-1",
       "properties": {
-        "cpu": "512",
         "desired_count": 1,
-        "launch_type": "FARGATE",
-        "memory": "1024",
-        "runtime_platform": {
-          "cpu_architecture": "X86_64",
-          "operating_system_family": "LINUX"
-        }
+        "launch_type": "FARGATE"
+      },
+      "references": {
+        "task_definition": "project:shop/environment:pr-42/app:api/aws_ecs_task_definition:api"
       }
     },
     {

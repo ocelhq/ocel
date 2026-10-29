@@ -284,8 +284,8 @@ func (r Records) plan(ctx context.Context, tier environment.Tier, spec RecordedS
 	if present {
 		group.Action, group.Reason = provider.ActionUpdate, "this build moves the "+string(tier)+" tier's "+spec.Name+" forward"
 	}
-	for _, resource := range spec.Inventory(tier) {
-		group.Changes = append(group.Changes, provider.Change{Kind: resource.Type, Name: resource.Name, Action: group.Action})
+	for _, item := range spec.Inventory(tier) {
+		group.Changes = append(group.Changes, provider.Change{Kind: item.Type, Name: item.Name, Action: group.Action})
 	}
 	return group, nil
 }

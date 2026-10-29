@@ -41,8 +41,8 @@ func SurveyedParts(b Engine, read Survey, stacks []provider.BootstrapStack) []pr
 	}
 	for _, item := range Resources(read.Names, read.Tier, read.Emulated) {
 		base.Resources = append(base.Resources, provider.PhysicalResource{Kind: string(item.Kind), ID: item.Name})
-		if entry, priced := item.Priced(read.Region); priced {
-			base.Inventory.Resources = append(base.Inventory.Resources, entry)
+		if listed, known := item.Priced(read.Region); known {
+			base.Inventory.Resources = append(base.Inventory.Resources, listed)
 		}
 	}
 	parts := []provider.BootstrapPart{base}

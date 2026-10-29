@@ -8,8 +8,6 @@ import (
 	awsports "github.com/ocelhq/ocel/platform/aws/provider/ports"
 	"github.com/ocelhq/ocel/platform/aws/provider/tier/sharedparts"
 
-	"github.com/ocelhq/ocel/platform/aws/provider/cost"
-
 	"github.com/pulumi/pulumi/sdk/v3/go/auto"
 
 	"github.com/ocelhq/ocel/pkg/environment"
@@ -49,7 +47,7 @@ func global(kind, id string) provider.PhysicalResource {
 func internalFlagsOf(inventoried []pricing.Resource) []bool {
 	var internal []bool
 	for _, resource := range inventoried {
-		if resource.Type == cost.TerraformLoadBalancer {
+		if resource.Type == awsports.TerraformLoadBalancer {
 			internal = append(internal, resource.Properties["internal"].(bool))
 		}
 	}
@@ -66,7 +64,7 @@ func countInventoried(inventoried []pricing.Resource, typ string) int {
 	return count
 }
 
-func TestTheSharedInventoryPricesTheLoadBalancerOfEachFrontItsContainerAppsAreRoutedThrough(t *testing.T) {
+func TestTheSharedInventoryListsTheLoadBalancerOfEachFrontItsContainerAppsAreRoutedThrough(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -87,16 +85,16 @@ func TestTheSharedInventoryPricesTheLoadBalancerOfEachFrontItsContainerAppsAreRo
 			if got := internalFlagsOf(inventoried); !slices.Equal(got, tc.internal) {
 				t.Errorf("load balancers internal = %v, want %v", got, tc.internal)
 			}
-			if got := countInventoried(inventoried, cost.TerraformLambdaFunction); got != tc.functions {
+			if got := countInventoried(inventoried, awsports.TerraformLambdaFunction); got != tc.functions {
 				t.Errorf("functions = %d, want %d: the public front's liveness answer runs as one", got, tc.functions)
 			}
-			if countInventoried(inventoried, cost.TerraformECSCluster) != 1 || countInventoried(inventoried, cost.TerraformLogGroup) != 1 {
+			if countInventoried(inventoried, awsports.TerraformECSCluster) != 1 || countInventoried(inventoried, awsports.TerraformLogGroup) != 1 {
 				t.Errorf("inventory = %+v, want the cluster and the log group every container app needs", inventoried)
 			}
 			seen := map[string]bool{}
 			for _, resource := range inventoried {
 				if key := resource.Type + ":" + resource.Name; seen[key] {
-					t.Errorf("inventory names %s twice, so one would price over the other", key)
+					t.Errorf("inventory names %s twice, so one would stand in for the other", key)
 				} else {
 					seen[key] = true
 				}
@@ -164,7 +162,7 @@ func TestTheContainersPartListsThePrivateFrontAndNoPublicFrontBehindCloudFront(t
 	}
 }
 
-func TestTheContainersPartDescribesWhatItsLastRaiseRecordedAndPricesThoseFronts(t *testing.T) {
+func TestTheContainersPartDescribesWhatItsLastRaiseRecordedAndListsThoseFronts(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()

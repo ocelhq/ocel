@@ -134,10 +134,8 @@
       "name": "ocel-prod-env-sync",
       "region": "europe-west1",
       "properties": {
-        "billed_seconds_per_request": 2,
         "ingress": "INGRESS_TRAFFIC_INTERNAL_ONLY",
         "location": "europe-west1",
-        "requests_per_hour": 60,
         "template": {
           "containers": [
             {

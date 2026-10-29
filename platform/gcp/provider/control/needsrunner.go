@@ -7,7 +7,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/environment"
 	"github.com/ocelhq/ocel/pkg/progress"
 	bindingsv1 "github.com/ocelhq/ocel/pkg/proto/common/bindings/v1"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
+	costv1 "github.com/ocelhq/ocel/pkg/proto/common/cost/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 

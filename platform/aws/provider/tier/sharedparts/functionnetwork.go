@@ -4,8 +4,6 @@ import (
 	"context"
 	"strconv"
 
-	awscost "github.com/ocelhq/ocel/platform/aws/provider/cost"
-
 	awsports "github.com/ocelhq/ocel/platform/aws/provider/ports"
 
 	"github.com/ocelhq/ocel/pkg/environment"
@@ -49,8 +47,8 @@ func FunctionNetworkInventory(tier environment.Tier) []pricing.Resource {
 	for n := range FunctionNetworkNATGateways(tier) {
 		name := FunctionNetworkSlug + "-" + strconv.Itoa(n+1)
 		inventory = append(inventory,
-			pricing.Resource{Name: name, Type: awscost.TerraformNATGateway, Properties: map[string]any{}},
-			pricing.Resource{Name: name, Type: awscost.TerraformElasticIP, Properties: map[string]any{}})
+			pricing.Resource{Name: name, Type: awsports.TerraformNATGateway, Properties: map[string]any{}},
+			pricing.Resource{Name: name, Type: awsports.TerraformElasticIP, Properties: map[string]any{}})
 	}
 	return inventory
 }

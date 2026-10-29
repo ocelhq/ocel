@@ -7,7 +7,6 @@ import (
 
 	"github.com/ocelhq/ocel/pkg/endpoint"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	"github.com/ocelhq/ocel/pkg/proto/provider/cost/v1/costv1connect"
 	"github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1/variablestorev1connect"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/providerhost"
@@ -40,7 +39,7 @@ func TestTheConnectorServesControlCallsAndVariables(t *testing.T) {
 	}
 	t.Cleanup(host.Close)
 
-	want := []string{contractv1connect.ProviderServiceName, costv1connect.CostServiceName, variablestorev1connect.VariableStoreServiceName}
+	want := []string{contractv1connect.ProviderServiceName, variablestorev1connect.VariableStoreServiceName}
 	if got := (endpoint.Spec{Mounts: mounts(host, &ports.Clients{})}).Services(); !slices.Equal(got, want) {
 		t.Errorf("the connector serves %v, want %v", got, want)
 	}

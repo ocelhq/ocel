@@ -11,8 +11,6 @@ import (
 
 	"github.com/ocelhq/ocel/platform/aws/provider/tier/sharedparts"
 
-	"github.com/ocelhq/ocel/platform/aws/provider/cost"
-
 	ocelpulumi "github.com/ocelhq/ocel/pkg/provider/pulumi"
 	"github.com/ocelhq/ocel/platform/aws/provider/compute/worker"
 
@@ -24,6 +22,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/edge"
 	"github.com/ocelhq/ocel/pkg/naming"
 	"github.com/ocelhq/ocel/pkg/pricing"
+	costv1 "github.com/ocelhq/ocel/pkg/proto/common/cost/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/resources"
 	"github.com/ocelhq/ocel/pkg/provider/transform"
@@ -55,12 +54,12 @@ func Inventory(ctx context.Context, pass transform.Pass, namespace, region strin
 	if err != nil {
 		return err
 	}
-	inventory := costInventory{tree: tree, region: region, patched: patched}
-	for _, registered := range registry.Components() {
-		if registered.Inventory == nil {
+	inventory := inventoryBuilder{tree: tree, region: region, patched: patched}
+	for _, each := range registry.Components() {
+		if each.Inventory == nil {
 			continue
 		}
-		if err := registered.Inventory(inventory, scopes.Environment, at, registered.Declared(req.Resources)); err != nil {
+		if err := each.Inventory(inventory, scopes.Environment, at, each.Declared(req.Resources)); err != nil {
 			return err
 		}
 	}
@@ -96,13 +95,13 @@ func Inventory(ctx context.Context, pass transform.Pass, namespace, region strin
 	return nil
 }
 
-type costInventory struct {
+type inventoryBuilder struct {
 	tree    *pricing.Tree
 	region  string
 	patched inventoryPatches
 }
 
-func (s costInventory) Add(scope, typ, name string, properties map[string]any, ref ocelpulumi.ResourceRef) {
+func (s inventoryBuilder) Add(scope, typ, name string, properties map[string]any, ref ocelpulumi.ResourceRef) *costv1.Resource {
 	unknown := s.patched.unknown[ref]
 	for key, value := range s.patched.patches[ref] {
 		field := snake(key)
@@ -110,16 +109,37 @@ func (s costInventory) Add(scope, typ, name string, properties map[string]any, r
 			delete(properties, field)
 			continue
 		}
-		properties[field] = snakeValue(value)
+		properties[field] = mergeProperty(properties[field], value)
 	}
-	s.tree.Add(scope, awsports.Vendor, typ, name, s.region, properties, unknown...)
+	return s.tree.Add(scope, awsports.Vendor, typ, name, s.region, properties, unknown...)
 }
 
-func (s costInventory) AddPlain(scope, typ, name string, properties map[string]any) {
-	s.tree.Add(scope, awsports.Vendor, typ, name, s.region, properties)
+func mergeProperty(listed, patch any) any {
+	over, isMap := patch.(map[string]any)
+	under, layered := listed.(map[string]any)
+	if !isMap || !layered {
+		return snakeValue(patch)
+	}
+	merged := maps.Clone(under)
+	for key, value := range over {
+		merged[snake(key)] = mergeProperty(merged[snake(key)], value)
+	}
+	return merged
 }
 
-func (s costInventory) functions(scope string, at component.Stack, app provider.AppEntry, specs []provider.FunctionSpec) error {
+func (s inventoryBuilder) AddPlain(scope, typ, name string, properties map[string]any) *costv1.Resource {
+	return s.tree.Add(scope, awsports.Vendor, typ, name, s.region, properties)
+}
+
+func (s inventoryBuilder) fargateService(scope, name string, desiredCount int, platform map[string]any) {
+	definition := s.AddPlain(scope, awsports.TerraformECSTaskDefinition, name, map[string]any{
+		"cpu": container.CPU, "memory": container.Memory, "requires_compatibilities": []any{"FARGATE"}, "runtime_platform": platform,
+	})
+	service := s.AddPlain(scope, awsports.TerraformECSService, name, map[string]any{"desired_count": desiredCount, "launch_type": "FARGATE"})
+	service.References = map[string]string{"task_definition": definition.GetId()}
+}
+
+func (s inventoryBuilder) functions(scope string, at component.Stack, app provider.AppEntry, specs []provider.FunctionSpec) error {
 	framework := app.Manifest.GetFramework().GetName()
 	if len(specs) == 0 {
 		specs = []provider.FunctionSpec{{Name: app.App}}
@@ -139,20 +159,20 @@ func (s costInventory) functions(scope string, at component.Stack, app provider.
 		if err != nil {
 			return err
 		}
-		s.Add(scope, cost.TerraformLambdaFunction, spec.Name, map[string]any{
+		s.Add(scope, awsports.TerraformLambdaFunction, spec.Name, map[string]any{
 			"runtime":           args.Runtime,
 			"memory_size":       args.MemorySizeMB,
 			"timeout":           args.TimeoutSeconds,
 			"architectures":     []any{args.Arch},
 			"ephemeral_storage": map[string]any{"size": awsports.LambdaDefaultEphemeralMB},
 		}, names.Lambda())
-		s.Add(scope, cost.TerraformLogGroup, spec.Name, map[string]any{"retention_in_days": component.LambdaLogRetentionDays}, names.LogGroup())
-		s.Add(scope, cost.TerraformLambdaFunctionURL, spec.Name, map[string]any{"invoke_mode": args.InvokeMode}, names.URL())
+		s.Add(scope, awsports.TerraformLogGroup, spec.Name, map[string]any{"retention_in_days": component.LambdaLogRetentionDays}, names.LogGroup())
+		s.Add(scope, awsports.TerraformLambdaFunctionURL, spec.Name, map[string]any{"invoke_mode": args.InvokeMode}, names.URL())
 	}
 	return nil
 }
 
-func (s costInventory) workers(environment string, req provider.InventoryRequest, topics topic.Topics) error {
+func (s inventoryBuilder) workers(environment string, req provider.InventoryRequest, topics topic.Topics) error {
 	for _, app := range req.Deploy.Apps {
 		if len(app.Workers) == 0 {
 			continue
@@ -170,23 +190,23 @@ func (s costInventory) workers(environment string, req provider.InventoryRequest
 	return nil
 }
 
-func (s costInventory) appWorkers(environment string, req provider.InventoryRequest, app provider.AppEntry, topics topic.Topics) error {
+func (s inventoryBuilder) appWorkers(environment string, req provider.InventoryRequest, app provider.AppEntry, topics topic.Topics) error {
 	scope := s.tree.Scope(environment, pricing.ScopeApp, app.App)
 	args, err := workerFunctionArgs(app, req.Functions[app.App])
 	if err != nil {
 		return err
 	}
 	for _, worker := range app.Workers {
-		s.AddPlain(scope, cost.TerraformLambdaFunction, worker.Name, map[string]any{
+		s.AddPlain(scope, awsports.TerraformLambdaFunction, worker.Name, map[string]any{
 			"runtime":           args.Runtime,
 			"memory_size":       args.MemorySizeMB,
 			"timeout":           int(topic.WorkerTimeout(topics, worker.Name).Seconds()),
 			"architectures":     []any{args.Arch},
 			"ephemeral_storage": map[string]any{"size": awsports.LambdaDefaultEphemeralMB},
 		})
-		s.AddPlain(scope, cost.TerraformLogGroup, worker.Name, map[string]any{"retention_in_days": component.LambdaLogRetentionDays})
+		s.AddPlain(scope, awsports.TerraformLogGroup, worker.Name, map[string]any{"retention_in_days": component.LambdaLogRetentionDays})
 		for _, queue := range topics.Served(worker.Name) {
-			s.AddPlain(scope, cost.TerraformEventSourceMapping, queue.Topic+"/"+queue.Consumer.Name, map[string]any{"batch_size": batchSize(queue.Consumer)})
+			s.AddPlain(scope, awsports.TerraformEventSourceMapping, queue.Topic+"/"+queue.Consumer.Name, map[string]any{"batch_size": batchSize(queue.Consumer)})
 		}
 		if err := s.cronSchedules(scope, topics, worker.Name); err != nil {
 			return err
@@ -195,36 +215,30 @@ func (s costInventory) appWorkers(environment string, req provider.InventoryRequ
 	return nil
 }
 
-func (s costInventory) cronSchedules(scope string, topics topic.Topics, worker string) error {
+func (s inventoryBuilder) cronSchedules(scope string, topics topic.Topics, worker string) error {
 	for _, cronTask := range topics.CronTasks(worker) {
 		expressions, err := task.SchedulerExpressions(cronTask.Spec.Cron)
 		if err != nil {
 			return fmt.Errorf("task %s: %w", cronTask.Resource.Declared, err)
 		}
 		for _, expression := range expressions {
-			s.AddPlain(scope, cost.TerraformSchedulerSchedule, cronTask.Resource.Declared, map[string]any{"schedule_expression": expression})
+			s.AddPlain(scope, awsports.TerraformSchedulerSchedule, cronTask.Resource.Declared, map[string]any{"schedule_expression": expression})
 		}
 	}
 	return nil
 }
 
-func (s costInventory) containerWorkers(environment string, app provider.AppEntry, topics topic.Topics) error {
+func (s inventoryBuilder) containerWorkers(environment string, app provider.AppEntry, topics topic.Topics) error {
 	scope := s.tree.Scope(environment, pricing.ScopeApp, app.App)
 	for _, hosted := range app.Workers {
 		name := resources.WorkerName(hosted.Name)
-		platform := map[string]any{"cpu_architecture": container.CPUArchitecture(app.Arch), "operating_system_family": "LINUX"}
-		s.AddPlain(scope, cost.TerraformECSTaskDefinition, name, map[string]any{
-			"cpu": container.CPU, "memory": container.Memory, "requires_compatibilities": []any{"FARGATE"}, "runtime_platform": platform,
-		})
-		s.AddPlain(scope, cost.TerraformECSService, name, map[string]any{
-			"desired_count": worker.Floor(app.App, app.Instances, app.Workers), "launch_type": "FARGATE", "cpu": container.CPU, "memory": container.Memory, "runtime_platform": platform,
-		})
+		s.fargateService(scope, name, worker.Floor(app.App, app.Instances, app.Workers), fargatePlatform(app))
 		var queueNames []string
 		for _, queue := range topics.Served(hosted.Name) {
 			queueNames = append(queueNames, queue.Name)
 		}
 		for at, group := range slices.Collect(slices.Chunk(queueNames, worker.BacklogAlarmQueues)) {
-			s.AddPlain(scope, cost.TerraformMetricAlarm, name+"/"+strconv.Itoa(at), map[string]any{"metrics": len(group)})
+			s.AddPlain(scope, awsports.TerraformMetricAlarm, name+"/"+strconv.Itoa(at), map[string]any{"metric_query": worker.BacklogMetricQuery(group)})
 		}
 		if err := s.cronSchedules(scope, topics, hosted.Name); err != nil {
 			return err
@@ -255,23 +269,15 @@ func workerFunctionArgs(app provider.AppEntry, specs []provider.FunctionSpec) (f
 	return function.NewArgs(framework, spec)
 }
 
-func (s costInventory) container(scope string, app provider.AppEntry) {
+func (s inventoryBuilder) container(scope string, app provider.AppEntry) {
 	if !provider.IsWorkerApp(app.App, app.Workers) {
-		s.AddPlain(scope, cost.TerraformECSTaskDefinition, app.App, map[string]any{
-			"cpu":                      container.CPU,
-			"memory":                   container.Memory,
-			"requires_compatibilities": []any{"FARGATE"},
-			"runtime_platform":         map[string]any{"cpu_architecture": container.CPUArchitecture(app.Arch), "operating_system_family": "LINUX"},
-		})
-		s.AddPlain(scope, cost.TerraformECSService, app.App, map[string]any{
-			"desired_count":    app.Instances.Min,
-			"launch_type":      "FARGATE",
-			"cpu":              container.CPU,
-			"memory":           container.Memory,
-			"runtime_platform": map[string]any{"cpu_architecture": container.CPUArchitecture(app.Arch), "operating_system_family": "LINUX"},
-		})
+		s.fargateService(scope, app.App, app.Instances.Min, fargatePlatform(app))
 	}
-	s.AddPlain(scope, cost.TerraformECRRepository, app.App, map[string]any{"image_tag_mutability": "IMMUTABLE"})
+	s.AddPlain(scope, awsports.TerraformECRRepository, app.App, map[string]any{"image_tag_mutability": "IMMUTABLE"})
+}
+
+func fargatePlatform(app provider.AppEntry) map[string]any {
+	return map[string]any{"cpu_architecture": container.CPUArchitecture(app.Arch), "operating_system_family": "LINUX"}
 }
 
 func routesContainersPublicly(front edge.Kind) bool {

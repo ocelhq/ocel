@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	awscost "github.com/ocelhq/ocel/platform/aws/provider/cost"
-
 	awsports "github.com/ocelhq/ocel/platform/aws/provider/ports"
 
 	"github.com/ocelhq/ocel/pkg/environment"
@@ -57,16 +55,16 @@ func ReadNetworkPart(ctx context.Context, store records.Store, region string, ti
 func NetworkInventory(tier environment.Tier) []pricing.Resource {
 	name := NetworkSlug + "-" + string(tier)
 	inventory := []pricing.Resource{
-		{Name: name, Type: awscost.TerraformVPC, Properties: map[string]any{}},
-		{Name: name, Type: awscost.TerraformInternetGateway, Properties: map[string]any{}},
+		{Name: name, Type: awsports.TerraformVPC, Properties: map[string]any{}},
+		{Name: name, Type: awsports.TerraformInternetGateway, Properties: map[string]any{}},
 	}
 	for _, role := range networkSubnetRoles {
 		for n := range NetworkZones {
-			inventory = append(inventory, pricing.Resource{Name: naming.Join(naming.WordSeparator, name, role, fmt.Sprint(n+1)), Type: awscost.TerraformSubnet, Properties: map[string]any{}})
+			inventory = append(inventory, pricing.Resource{Name: naming.Join(naming.WordSeparator, name, role, fmt.Sprint(n+1)), Type: awsports.TerraformSubnet, Properties: map[string]any{}})
 		}
 	}
 	for _, service := range NetworkEndpointServices {
-		inventory = append(inventory, pricing.Resource{Name: naming.Join(naming.WordSeparator, name, service), Type: awscost.TerraformVPCEndpoint, Properties: map[string]any{"vpc_endpoint_type": NetworkEndpointType}})
+		inventory = append(inventory, pricing.Resource{Name: naming.Join(naming.WordSeparator, name, service), Type: awsports.TerraformVPCEndpoint, Properties: map[string]any{"vpc_endpoint_type": NetworkEndpointType}})
 	}
 	return inventory
 }

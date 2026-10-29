@@ -5,14 +5,14 @@ import (
 )
 
 const (
-	costVendor   = "aws"
-	tfRestAPI    = "aws_api_gateway_rest_api"
-	endpointType = "REGIONAL"
+	inventoryVendor = "aws"
+	tfRestAPI       = "aws_api_gateway_rest_api"
+	endpointType    = "REGIONAL"
 )
 
 func Inventory(site pricing.EdgeSite) (pricing.EdgeInventory, error) {
 	return pricing.EdgeInventory{
-		Vendor: costVendor,
+		Vendor: inventoryVendor,
 		Region: site.Region,
 		Environment: []pricing.Resource{{
 			Name: site.Slug, Type: tfRestAPI,

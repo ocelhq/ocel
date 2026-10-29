@@ -12,7 +12,7 @@ import (
 func TestAServerlessAppUsingProvisionedPostgresIsBilledForTheTiersNATGateway(t *testing.T) {
 	t.Parallel()
 
-	set := inventoried(t, nil, inventoryRequest(t))
+	set := items(t, nil, inventoryRequest(t))
 
 	scopes := map[string]string{}
 	for _, r := range set.GetResources() {
@@ -51,11 +51,11 @@ func TestOnlyAServerlessAppReachingAVPCOnlyResourceOcelProvisionsPaysForTheNATGa
 
 			req := inventoryRequest(t)
 			req.Usages = tc.usages
-			set := inventoried(t, nil, req)
+			set := items(t, nil, req)
 
 			counts := countTypes(set)
 			if counts["aws_nat_gateway"] != tc.want || counts["aws_eip"] != tc.want {
-				t.Errorf("inventoried %d NAT gateways and %d elastic IPs, want %d of each", counts["aws_nat_gateway"], counts["aws_eip"], tc.want)
+				t.Errorf("listed %d NAT gateways and %d elastic IPs, want %d of each", counts["aws_nat_gateway"], counts["aws_eip"], tc.want)
 			}
 		})
 	}
@@ -66,8 +66,8 @@ func TestAPreviewServerlessAppReachingPostgresIsBilledForOneNATGateway(t *testin
 
 	req := inventoryRequest(t)
 	req.Deploy.Tier = environment.TierPreview
-	counts := countTypes(inventoried(t, nil, req))
+	counts := countTypes(items(t, nil, req))
 	if counts["aws_nat_gateway"] != 1 || counts["aws_eip"] != 1 {
-		t.Errorf("inventoried %d NAT gateways and %d elastic IPs, want the one pair a preview tier keeps", counts["aws_nat_gateway"], counts["aws_eip"])
+		t.Errorf("listed %d NAT gateways and %d elastic IPs, want the one pair a preview tier keeps", counts["aws_nat_gateway"], counts["aws_eip"])
 	}
 }

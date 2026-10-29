@@ -16,7 +16,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/refusal"
 	"github.com/ocelhq/ocel/platform/gcp/provider/component"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/googleretry"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/bootstrap"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
@@ -104,11 +103,11 @@ func NewPart(b bootstrap.Engine, tier environment.Tier, patches Patches) bootstr
 
 func Inventory(names names.Names, tier environment.Tier, region string) []pricing.Resource {
 	items := []pricing.Resource{
-		{Name: names.Network(tier), Type: cost.NetworkType, Properties: map[string]any{"auto_create_subnetworks": false}},
-		{Name: names.Subnetwork(tier), Type: cost.SubnetworkType, Properties: map[string]any{"region": region, "ip_cidr_range": SubnetRange}},
+		{Name: names.Network(tier), Type: gcloud.NetworkType, Properties: map[string]any{"auto_create_subnetworks": false}},
+		{Name: names.Subnetwork(tier), Type: gcloud.SubnetworkType, Properties: map[string]any{"region": region, "ip_cidr_range": SubnetRange}},
 	}
 	for _, policy := range connectionPolicies {
-		items = append(items, pricing.Resource{Name: names.ConnectionPolicy(tier, policy.name), Type: cost.ConnectionPolicyType, Properties: map[string]any{"location": region, "service_class": policy.class}})
+		items = append(items, pricing.Resource{Name: names.ConnectionPolicy(tier, policy.name), Type: gcloud.ConnectionPolicyType, Properties: map[string]any{"location": region, "service_class": policy.class}})
 	}
 	return items
 }

@@ -428,7 +428,7 @@ func TestDeletingATiersRuntimeLayersDeletesOnlyTheOnesItRecorded(t *testing.T) {
 	}
 }
 
-func TestTheRuntimeLayersPartHoldsEveryVersionOfTheLayersItsTierRecordedAndIsPriced(t *testing.T) {
+func TestTheRuntimeLayersPartHoldsEveryVersionOfTheLayersItsTierRecordedAndListsThem(t *testing.T) {
 	layers, records := newFakeLayers(), newFakeRecords()
 	own, _ := seedTiersRuntimeLayers(t, layers, records)
 
@@ -458,7 +458,7 @@ func TestTheRuntimeLayersPartHoldsEveryVersionOfTheLayersItsTierRecordedAndIsPri
 	}
 	inventories, err := InventoryParts(defaultNamespace, environment.TierProduction, nil)
 	if err != nil || len(inventories[RuntimeLayersPart]) == 0 {
-		t.Errorf("InventoryParts() = %v, %v, want the runtime layers inventoried to be priced", inventories, err)
+		t.Errorf("InventoryParts() = %v, %v, want the runtime layers listed", inventories, err)
 	}
 }
 

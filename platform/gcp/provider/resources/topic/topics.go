@@ -18,7 +18,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/refusal"
 	"github.com/ocelhq/ocel/pkg/stackrecords"
 	"github.com/ocelhq/ocel/platform/gcp/provider/component"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/bootstrap"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/credential"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
@@ -301,7 +300,7 @@ func inventoryTopics(inventory component.Inventory, declared []provider.Resource
 		if err != nil {
 			return err
 		}
-		inventory.Tree.Add(inventory.Environment, inventory.Vendor, cost.PubSubTopicType, name, inventory.Region, retained.topic, retained.topicUnknown...)
+		inventory.Tree.Add(inventory.Environment, inventory.Vendor, gcloud.PubSubTopicType, name, inventory.Region, retained.topic, retained.topicUnknown...)
 		for _, consumer := range topic.spec.Consumers {
 			subscription, err := scope.Subscription(topic.declared, consumer.Name)
 			if err != nil {
@@ -309,10 +308,10 @@ func inventoryTopics(inventory component.Inventory, declared []provider.Resource
 			}
 			properties := map[string]any{"ack_deadline_seconds": int(topics.PushAckDeadline.Seconds()), "enable_message_ordering": topic.spec.Ordered}
 			maps.Copy(properties, retained.subscription)
-			inventory.Tree.Add(inventory.Environment, inventory.Vendor, cost.PubSubSubscriptionType, subscription, inventory.Region, properties, retained.subscriptionUnknown...)
+			inventory.Tree.Add(inventory.Environment, inventory.Vendor, gcloud.PubSubSubscriptionType, subscription, inventory.Region, properties, retained.subscriptionUnknown...)
 		}
 		if topic.spec.Cron != "" {
-			inventory.Tree.Add(inventory.Environment, inventory.Vendor, cost.SchedulerJobType, name, inventory.Region, map[string]any{"region": inventory.Region, "schedule": topic.spec.Cron})
+			inventory.Tree.Add(inventory.Environment, inventory.Vendor, gcloud.SchedulerJobType, name, inventory.Region, map[string]any{"region": inventory.Region, "schedule": topic.spec.Cron})
 		}
 	}
 	return nil

@@ -51,7 +51,7 @@ func TestTheContainerInfrastructureIsAPartAddedByTheFirstContainerDeployAndUsedB
 		t.Errorf("containers used by %v, want both container projects", part.UsedBy)
 	}
 	if len(part.Resources) == 0 || part.Inventory == nil || len(part.Inventory.Resources) == 0 || !part.RetiresWithLastUser {
-		t.Errorf("containers = %+v, want its resources, the inventory that prices them, and it retiring with its last user", part)
+		t.Errorf("containers = %+v, want its resources, the inventory that lists them, and it retiring with its last user", part)
 	}
 	recorded, present, err := stackrecords.ReadBootstrapPart(ctx, cfg.KeyValues, tier, sharedparts.ContainersPart)
 	if err != nil || !present || recorded.State != stackrecords.PartReady || recorded.AddedBy != spec.Ref.Project {

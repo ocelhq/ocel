@@ -9,7 +9,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/pricing"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/bootstrap"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/run"
@@ -86,8 +85,8 @@ func describeBastionPart(ctx context.Context, b bootstrap.Engine, tier environme
 		},
 		Inventory: &provider.PartInventory{Vendor: string(gcloud.Vendor), Region: b.Clients.Region, Resources: []pricing.Resource{{
 			Name:       b.Clients.Bastion(tier),
-			Type:       cost.CloudRunServiceType,
-			Properties: run.PricedProperties(true, 0, run.RevisionMemory, run.IngressInternal),
+			Type:       gcloud.CloudRunServiceType,
+			Properties: run.ServiceProperties(true, 0, run.RevisionMemory, run.IngressInternal),
 		}}},
 	}, true, nil
 }

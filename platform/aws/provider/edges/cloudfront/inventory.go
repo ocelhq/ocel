@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	costVendor          = "aws"
+	inventoryVendor     = "aws"
 	tfDistribution      = "aws_cloudfront_distribution"
 	priceClass          = "PriceClass_All"
 	previewWildcardItem = "preview-wildcard"
@@ -14,7 +14,7 @@ const (
 
 func Inventory(site pricing.EdgeSite) (pricing.EdgeInventory, error) {
 	inventory := pricing.EdgeInventory{
-		Vendor:      costVendor,
+		Vendor:      inventoryVendor,
 		Region:      site.Region,
 		BillsEgress: true,
 		Environment: []pricing.Resource{distribution(site.Slug)},

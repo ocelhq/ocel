@@ -21,7 +21,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/records"
 	"github.com/ocelhq/ocel/pkg/refusal"
 	"github.com/ocelhq/ocel/platform/gcp/provider/component"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/grants"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/names"
@@ -520,14 +519,14 @@ func inventoryBuckets(inventory component.Inventory, declared []provider.Resourc
 		if err != nil {
 			return err
 		}
-		inventory.Tree.Add(inventory.Environment, inventory.Vendor, cost.StorageBucketType, bucket, inventory.Region,
+		inventory.Tree.Add(inventory.Environment, inventory.Vendor, gcloud.StorageBucketType, bucket, inventory.Region,
 			map[string]any{"location": inventory.Region, "storage_class": patched.Desired.StorageClass, "versioning": map[string]any{"enabled": patched.Desired.VersioningEnabled}},
-			surface.ListPriced(unknown, pricedPaths)...)
+			surface.UnknownProperties(unknown, inventoryPaths)...)
 	}
 	return nil
 }
 
-var pricedPaths = map[string]string{
+var inventoryPaths = map[string]string{
 	"storageClass":       "storage_class",
 	"versioning.enabled": "versioning",
 }
