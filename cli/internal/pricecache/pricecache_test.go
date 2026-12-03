@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -393,5 +394,69 @@ func TestALookupNeverServesAnotherConsolesCachedAnswer(t *testing.T) {
 	}
 	if got := lookup(NewOffline(path, second.URL)); got.Price.SKU != "SKU-SECOND" {
 		t.Errorf("offline answer for the second console = %+v, want its cached price", got)
+	}
+}
+
+type interruptedCatalog struct {
+	pricing.Catalog
+	interrupt func()
+}
+
+func (c *interruptedCatalog) Lookup(ctx context.Context, queries []pricing.Query) ([]pricing.Answer, error) {
+	if interrupt := c.interrupt; interrupt != nil {
+		c.interrupt = nil
+		interrupt()
+	}
+	return c.Catalog.Lookup(ctx, queries)
+}
+
+func TestALookupKeepsWhatAnotherCachedWhileItWaitedOnTheConsole(t *testing.T) {
+	path := cachePath(t)
+	at := &clock{time.Now()}
+	interrupted := &interruptedCatalog{Catalog: catalog}
+	server := pricecachetest.Serve(t, interrupted)
+	interrupted.interrupt = func() {
+		if _, err := newCatalog(t, path, server.URL, "", at).Lookup(context.Background(), []pricing.Query{query("Storage")}); err != nil {
+			t.Errorf("the lookup made meanwhile = %v", err)
+		}
+	}
+
+	if _, err := newCatalog(t, path, server.URL, "", at).Lookup(context.Background(), []pricing.Query{query("Requests")}); err != nil {
+		t.Fatal(err)
+	}
+
+	offline := NewOffline(path, server.URL)
+	offline.now = at.now
+	answers, err := offline.Lookup(context.Background(), []pricing.Query{query("Requests"), query("Storage")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, service := range []string{"Requests", "Storage"} {
+		if answers[i].Kind != pricing.AnswerPriced {
+			t.Errorf("%s = %+v, want the price its lookup cached", service, answers[i])
+		}
+	}
+}
+
+func TestFiftyLookupsAtOnceEachCacheTheirAnswer(t *testing.T) {
+	path := cachePath(t)
+	at := &clock{time.Now()}
+	server := pricecachetest.Serve(t, catalog)
+	start := make(chan struct{})
+	var running sync.WaitGroup
+	for i := range 50 {
+		lookup := newCatalog(t, path, server.URL, "", at)
+		running.Go(func() {
+			<-start
+			if _, err := lookup.Lookup(context.Background(), []pricing.Query{query(fmt.Sprintf("Service-%d", i))}); err != nil {
+				t.Errorf("lookup %d = %v", i, err)
+			}
+		})
+	}
+	close(start)
+	running.Wait()
+
+	if kept := len(readCache(path)); kept != 50 {
+		t.Errorf("the cache kept %d answers, want all 50", kept)
 	}
 }

@@ -100,6 +100,7 @@ func (c *Catalog) Lookup(ctx context.Context, queries []pricing.Query) ([]pricin
 		if err != nil {
 			return nil, err
 		}
+		fetched := make(map[string]cached, len(pending))
 		for i, query := range pending {
 			key := query.Key()
 			raw, err := protojson.Marshal(received[i])
@@ -111,9 +112,9 @@ func (c *Catalog) Lookup(ctx context.Context, queries []pricing.Query) ([]pricin
 				return nil, fmt.Errorf("the price catalog at %s answered a price this CLI cannot read: %w", c.baseURL, err)
 			}
 			byKey[key] = fresh.answer
-			cache[fresh.slot()] = fresh
+			fetched[fresh.slot()] = fresh
 		}
-		writeCache(c.path, cache)
+		addToCache(ctx, c.path, fetched)
 	}
 
 	answers := make([]pricing.Answer, len(queries))

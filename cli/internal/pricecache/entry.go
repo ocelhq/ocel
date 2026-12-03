@@ -2,6 +2,7 @@ package pricecache
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -9,10 +10,17 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gofrs/flock"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/ocelhq/ocel/pkg/pricing"
 	consolev1 "github.com/ocelhq/ocel/pkg/proto/console/v1"
+)
+
+const (
+	cacheLockName    = "answers.lock"
+	cacheLockTimeout = 5 * time.Second
+	cacheLockRetry   = 5 * time.Millisecond
 )
 
 type cacheFile struct {
@@ -80,6 +88,27 @@ func readCache(path string) map[string]cached {
 		}
 	}
 	return cache
+}
+
+func addToCache(ctx context.Context, path string, fetched map[string]cached) {
+	dir := filepath.Dir(path)
+	if os.MkdirAll(dir, 0o700) != nil {
+		return
+	}
+	lock := flock.New(filepath.Join(dir, cacheLockName))
+	ctx, cancel := context.WithTimeout(ctx, cacheLockTimeout)
+	defer cancel()
+	if locked, err := lock.TryLockContext(ctx, cacheLockRetry); err != nil || !locked {
+		return
+	}
+	defer func() { _ = lock.Unlock() }()
+	cache := readCache(path)
+	for slot, fresh := range fetched {
+		if !cache[slot].FetchedAt.After(fresh.FetchedAt) {
+			cache[slot] = fresh
+		}
+	}
+	writeCache(path, cache)
 }
 
 func writeCache(path string, cache map[string]cached) {
