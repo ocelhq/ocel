@@ -53,23 +53,40 @@ func renderDiff(stdout io.Writer, label string, currentSet, proposedSet *costv1.
 	current, proposed := chosen.GetCurrent(), chosen.GetProposed()
 	fmt.Fprintf(stdout, "%s · %s profile · %s per month\n\n", label, pricing.ProfileName(profile), proposed.GetCurrency())
 
-	if len(chosen.GetResources()) == 0 {
+	types := resourceTypes(currentSet, proposedSet)
+	before, after := estimatesByResource(current), estimatesByResource(proposed)
+	unpriced, unsupported := unpricedInBoth(chosen, before)
+	switch {
+	case len(chosen.GetResources()) == 0 && len(unpriced)+len(unsupported) > 0:
+		fmt.Fprintln(stdout, "No priced resource changes its monthly cost.")
+	case len(chosen.GetResources()) == 0:
 		fmt.Fprintln(stdout, "No resource changes its monthly cost.")
-	} else {
-		types := resourceTypes(currentSet, proposedSet)
-		before, after := estimatesByResource(current), estimatesByResource(proposed)
+	default:
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "RESOURCE\tTYPE\tCHANGE\tFIXED\tUSAGE")
 		for _, change := range chosen.GetResources() {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", change.GetResource(), types[change.GetResource()], changeLabel(change.GetChange()), changed(change.GetMonthlyFixedDelta()), changed(change.GetMonthlyUsageDelta()))
-			side := after[change.GetResource()]
-			if change.GetChange() == costv1.ResourceChange_CHANGE_REMOVED {
-				side = before[change.GetResource()]
-			}
-			writeUnpriced(tw, indent(1), side)
+			writeUnpricedSides(tw, before[change.GetResource()], after[change.GetResource()])
 		}
 		if err := tw.Flush(); err != nil {
 			return err
+		}
+	}
+	if len(unpriced) > 0 {
+		fmt.Fprintln(stdout, "\nUnpriced in both sets, so any change is unknown:")
+		for _, id := range unpriced {
+			fmt.Fprintf(stdout, "%s  %s\n", id, types[id])
+			writeUnpricedSides(stdout, before[id], after[id])
+		}
+	}
+	if len(unsupported) > 0 {
+		counts := map[string]int{}
+		for _, id := range unsupported {
+			counts[types[id]]++
+		}
+		fmt.Fprintln(stdout, "\nUnsupported in both sets, so any change is unknown:")
+		for _, typ := range slices.Sorted(maps.Keys(counts)) {
+			fmt.Fprintf(stdout, "  %s ×%d\n", typ, counts[typ])
 		}
 	}
 
@@ -173,11 +190,68 @@ func writeRow(tw io.Writer, indent string, resource *costv1.Resource, estimate *
 }
 
 func writeUnpriced(tw io.Writer, indent string, estimate *costv1.ResourceEstimate) {
+	for _, reason := range unpricedReasons(estimate) {
+		fmt.Fprintf(tw, "%s! %s\n", indent, reason)
+	}
+}
+
+func unpricedReasons(estimate *costv1.ResourceEstimate) []string {
+	var reasons []string
 	for _, component := range estimate.GetComponents() {
 		if pricing.Unpriced(component) {
-			fmt.Fprintf(tw, "%s! %s: %s\n", indent, component.GetName(), unpricedReason(component))
+			reasons = append(reasons, component.GetName()+": "+unpricedReason(component))
 		}
 	}
+	return reasons
+}
+
+func writeUnpricedSides(w io.Writer, before, after *costv1.ResourceEstimate) {
+	current, proposed := sideReasons(before), sideReasons(after)
+	for _, reason := range current {
+		side := "current"
+		if slices.Contains(proposed, reason) {
+			side = "current and proposed"
+		}
+		fmt.Fprintf(w, "%s! %s%s\n", indent(1), side, reason)
+	}
+	for _, reason := range proposed {
+		if !slices.Contains(current, reason) {
+			fmt.Fprintf(w, "%s! proposed%s\n", indent(1), reason)
+		}
+	}
+}
+
+func sideReasons(estimate *costv1.ResourceEstimate) []string {
+	if isUnsupported(estimate) {
+		return []string{": unsupported"}
+	}
+	reasons := unpricedReasons(estimate)
+	for i, reason := range reasons {
+		reasons[i] = " " + reason
+	}
+	return reasons
+}
+
+func isUnsupported(estimate *costv1.ResourceEstimate) bool {
+	return estimate.GetStatus() == costv1.ResourceEstimate_STATUS_UNSUPPORTED
+}
+
+func unpricedInBoth(diff *costv1.EstimateDiff, before map[string]*costv1.ResourceEstimate) (unpriced, unsupported []string) {
+	changed := make(map[string]bool, len(diff.GetResources()))
+	for _, change := range diff.GetResources() {
+		changed[change.GetResource()] = true
+	}
+	for _, after := range diff.GetProposed().GetResources() {
+		id := after.GetResource()
+		switch {
+		case changed[id] || before[id] == nil:
+		case isUnsupported(before[id]) && isUnsupported(after):
+			unsupported = append(unsupported, id)
+		case len(sideReasons(before[id]))+len(sideReasons(after)) > 0:
+			unpriced = append(unpriced, id)
+		}
+	}
+	return unpriced, unsupported
 }
 
 func unpricedReason(component *costv1.CostComponent) string {
