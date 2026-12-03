@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { declarationSite } from "../src/declaration/callsite.js";
 import { BindingType } from "../src/gen/proto/common/bindings/v1/bindings_pb.js";
+import { siteOfGroupedFile } from "./fixtures/callsite/(group)/index.js";
 import { siteOfThisFile } from "./fixtures/callsite/postgres/index.js";
 
 const declareMock = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
@@ -20,6 +22,19 @@ describe("declarationSite", () => {
     expect(siteOfThisFile()).toMatch(
       /[/\\]tests[/\\]fixtures[/\\]callsite[/\\]postgres[/\\]index\.ts:\d+$/,
     );
+  });
+
+  it("names a user file in a folder whose name is in parentheses", () => {
+    expect(siteOfGroupedFile()).toMatch(
+      /[/\\]tests[/\\]fixtures[/\\]callsite[/\\]\(group\)[/\\]index\.ts:\d+$/,
+    );
+  });
+
+  it("names no line when only node's own frames called the SDK", async () => {
+    const site = Promise.resolve().then(declarationSite);
+    await new Promise(setImmediate);
+
+    expect(await site).toBe("");
   });
 
   it("names the caller rather than the SDK module that declared for it", () => {

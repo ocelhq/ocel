@@ -44,9 +44,9 @@ function formatRunKey(topic: string, consumer: string): string {
 }
 
 function refuseRedeclared(declared: { source: string } | undefined, source: string, what: string) {
-  if (!declared || declared.source === source || isDiscovering()) return;
+  if (!declared?.source || !source || declared.source === source || isDiscovering()) return;
   throw new Error(
-    `${what} is declared twice, and a ${what.split(" ")[0]} is declared once: at ${declared.source || "an unknown line"} and at ${source || "an unknown line"}`,
+    `${what} is declared twice, and a ${what.split(" ")[0]} is declared once: at ${declared.source} and at ${source}`,
   );
 }
 
