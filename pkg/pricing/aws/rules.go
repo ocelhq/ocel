@@ -59,6 +59,14 @@ const (
 	lcuProcessedGBPerHour         = 1
 	lcuRuleEvaluationsPerSecond   = 1000
 
+	endpointType            = "vpc_endpoint_type"
+	endpointGateway         = "Gateway"
+	loadBalancerType        = "load_balancer_type"
+	loadBalancerApplication = "application"
+	billingMode             = "billing_mode"
+	billingProvisioned      = "PROVISIONED"
+	billingPerRequest       = "PAY_PER_REQUEST"
+
 	serverlessClass = "db.serverless"
 	usagetype       = "usagetype"
 )
@@ -114,7 +122,7 @@ var Rules = pricing.Rules{
 		"aws_vpc":                         free,
 		"aws_subnet":                      free,
 		"aws_internet_gateway":            free,
-		"aws_vpc_endpoint":                free,
+		"aws_vpc_endpoint":                vpcEndpoint,
 		"aws_dynamodb_table":              dynamoTable,
 		"aws_kms_key":                     kmsKey,
 		"aws_sqs_queue":                   queue,
@@ -372,7 +380,12 @@ func positive(text string) (decimal.Decimal, bool) {
 }
 
 func loadBalancer(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Application load balancer", Unit: "hours", Quantity: pricing.MonthlyHours,
+	name := "Application load balancer"
+	if r.StringAmong(loadBalancerType, loadBalancerApplication, loadBalancerApplication) != loadBalancerApplication {
+		name = "Load balancer"
+	}
+	needs := []string{loadBalancerType}
+	r.Add(pricing.Component{Name: name, Unit: "hours", Quantity: pricing.MonthlyHours, Needs: needs,
 		Price: regional(r, serviceELB, map[string]string{usagetype: "LoadBalancerUsage", "operation": "LoadBalancing:Application"})})
 	lcu := decimal.Max(
 		r.Usage(usageNewConnections, connectionBand).Div(decimal.NewFromInt(lcuNewConnectionsPerSecond)),
@@ -380,9 +393,19 @@ func loadBalancer(r *pricing.Subject) {
 		r.Usage(usageProcessedBytes, egressBand).Div(pricing.MonthlyHours).Div(decimal.NewFromInt(lcuProcessedGBPerHour)),
 		r.Usage(usageRuleEvaluations, ruleBand).Div(decimal.NewFromInt(lcuRuleEvaluationsPerSecond)),
 	)
-	r.Add(pricing.Component{Name: "Load balancer capacity units", Unit: "LCU-hours", UsageBased: true,
+	r.Add(pricing.Component{Name: "Load balancer capacity units", Unit: "LCU-hours", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceELB, map[string]string{usagetype: "LCUUsage", "operation": "LoadBalancing:Application"}),
 		Quantity: lcu.Mul(pricing.MonthlyHours)})
+}
+
+func vpcEndpoint(r *pricing.Subject) {
+	if !r.When(func() bool { return r.StringAmong(endpointType, endpointGateway, endpointGateway) != endpointGateway }) {
+		r.Free()
+		return
+	}
+	needs := []string{endpointType}
+	r.Add(pricing.Component{Name: "Endpoint", Unit: "hours", Needs: needs})
+	r.Add(pricing.Component{Name: "Data processed", Unit: "GB", UsageBased: true, Needs: needs})
 }
 
 func natGateway(r *pricing.Subject) {
@@ -399,15 +422,25 @@ func publicAddress(r *pricing.Subject) {
 }
 
 func dynamoTable(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Write request units", Unit: "WRU", UsageBased: true,
-		Price:    regional(r, serviceDynamoDB, map[string]string{"group": "DDB-WriteUnits", usagetype: "WriteRequestUnits"}),
-		Quantity: r.Usage(usageWriteUnits, tableWriteBand)})
-	r.Add(pricing.Component{Name: "Read request units", Unit: "RRU", UsageBased: true,
-		Price:    regional(r, serviceDynamoDB, map[string]string{"group": "DDB-ReadUnits", usagetype: "ReadRequestUnits"}),
-		Quantity: r.Usage(usageReadUnits, tableReadBand)})
+	tableThroughput(r)
 	r.Add(pricing.Component{Name: "Storage", Unit: "GB-month", UsageBased: true, Allowance: pricing.AllowanceAccount,
 		Price:    regional(r, serviceDynamoDB, map[string]string{usagetype: "TimedStorage-ByteHrs", "volumeType": "Amazon DynamoDB - Indexed DataStore"}),
 		Quantity: r.Usage(usageStorage, tableStoreBand)})
+}
+
+func tableThroughput(r *pricing.Subject) {
+	needs := []string{billingMode}
+	if r.StringAmong(billingMode, billingProvisioned, billingPerRequest) == billingProvisioned {
+		r.Add(pricing.Component{Name: "Write capacity units", Unit: "WCU-hours", Needs: needs})
+		r.Add(pricing.Component{Name: "Read capacity units", Unit: "RCU-hours", Needs: needs})
+		return
+	}
+	r.Add(pricing.Component{Name: "Write request units", Unit: "WRU", UsageBased: true, Needs: needs,
+		Price:    regional(r, serviceDynamoDB, map[string]string{"group": "DDB-WriteUnits", usagetype: "WriteRequestUnits"}),
+		Quantity: r.Usage(usageWriteUnits, tableWriteBand)})
+	r.Add(pricing.Component{Name: "Read request units", Unit: "RRU", UsageBased: true, Needs: needs,
+		Price:    regional(r, serviceDynamoDB, map[string]string{"group": "DDB-ReadUnits", usagetype: "ReadRequestUnits"}),
+		Quantity: r.Usage(usageReadUnits, tableReadBand)})
 }
 
 func kmsKey(r *pricing.Subject) {

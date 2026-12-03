@@ -338,6 +338,18 @@ func (s *Subject) StringOr(path, fallback string) string {
 	return s.String(path)
 }
 
+func (s *Subject) StringAmong(path, fallback string, priced ...string) string {
+	value := fallback
+	if raw, state := s.value(path); state != readAbsent && raw != "" {
+		value = s.String(path)
+	}
+	if value != "" && !slices.Contains(priced, value) {
+		name := s.prefix + path
+		s.root().absent(name, fmt.Sprintf("%s is %q, which has no pricing rule", name, value))
+	}
+	return value
+}
+
 func (s *Subject) Quantity(path string, parse func(string) (decimal.Decimal, bool)) decimal.Decimal {
 	raw, state := s.value(path)
 	if state == readUnknown {

@@ -465,3 +465,29 @@ func TestAccessManagementIsFree(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAStandardBucketGetsStandardPrices(t *testing.T) {
+	unknown := resource("unknown", "google_storage_bucket", "us-central1", nil)
+	unknown.Unknown = []string{"storage_class"}
+	est := estimate(t, &costv1.ResourceSet{Source: "terraform", Scopes: inventory("us-central1").GetScopes(), Resources: []*costv1.Resource{
+		resource("unset", "google_storage_bucket", "us-central1", nil),
+		resource("standard", "google_storage_bucket", "us-central1", map[string]any{"storage_class": "STANDARD"}),
+		resource("archive", "google_storage_bucket", "us-central1", map[string]any{"storage_class": "ARCHIVE"}),
+		unknown,
+	}})
+
+	for _, name := range []string{"Storage", "Class A operations", "Class B operations"} {
+		for _, id := range []string{"unset", "standard"} {
+			if c := component(byID(est, id), name); pricing.Unpriced(c) {
+				t.Errorf("%s %s = %v, want it priced", id, name, c)
+			}
+		}
+		if c := component(byID(est, "archive"), name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_MISSING ||
+			c.GetPriceDetail() != `storage_class is "ARCHIVE", which has no pricing rule` {
+			t.Errorf("archive %s = %v %q, want it unpriced naming the class", name, c.GetPriceStatus(), c.GetPriceDetail())
+		}
+		if c := component(byID(est, "unknown"), name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_UNKNOWN_INPUT {
+			t.Errorf("unknown %s = %v, want it to depend on storage_class", name, c.GetPriceStatus())
+		}
+	}
+}

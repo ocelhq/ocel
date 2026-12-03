@@ -506,3 +506,88 @@ func TestADiffAddingAccessManagementAddsNothing(t *testing.T) {
 		}
 	}
 }
+
+func variants(resources ...*costv1.Resource) *costv1.ResourceSet {
+	return &costv1.ResourceSet{Source: "terraform", Scopes: []*costv1.Scope{{Id: "stack", Kind: "module", Name: "root"}}, Resources: resources}
+}
+
+func awaiting(path string, r *costv1.Resource) *costv1.Resource {
+	r.Unknown = []string{path}
+	return r
+}
+
+func checkUnpriced(t *testing.T, r *costv1.ResourceEstimate, detail string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if c := component(r, name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_MISSING || c.GetPriceDetail() != detail {
+			t.Errorf("%s %s = %v %q, want it unpriced because %s", r.GetResource(), name, c.GetPriceStatus(), c.GetPriceDetail(), detail)
+		}
+	}
+}
+
+func checkAwaits(t *testing.T, r *costv1.ResourceEstimate, path string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if c := component(r, name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_UNKNOWN_INPUT || !slices.Equal(c.GetDependsOnUnknown(), []string{path}) {
+			t.Errorf("%s %s = %v on %v, want it to depend on %s", r.GetResource(), name, c.GetPriceStatus(), c.GetDependsOnUnknown(), path)
+		}
+	}
+}
+
+func TestOnlyAGatewayEndpointIsFree(t *testing.T) {
+	est := estimate(t, catalog(t), variants(
+		resource("unset", "aws_vpc_endpoint", "us-east-1", nil),
+		resource("gateway", "aws_vpc_endpoint", "us-east-1", map[string]any{"vpc_endpoint_type": "Gateway"}),
+		resource("interface", "aws_vpc_endpoint", "us-east-1", map[string]any{"vpc_endpoint_type": "Interface"}),
+		awaiting("vpc_endpoint_type", resource("unknown", "aws_vpc_endpoint", "us-east-1", nil)),
+	))
+
+	for _, id := range []string{"unset", "gateway"} {
+		if status := byID(est, id).GetStatus(); status != costv1.ResourceEstimate_STATUS_FREE {
+			t.Errorf("%s = %v, want free", id, status)
+		}
+	}
+	checkUnpriced(t, byID(est, "interface"), `vpc_endpoint_type is "Interface", which has no pricing rule`, "Endpoint", "Data processed")
+	checkAwaits(t, byID(est, "unknown"), "vpc_endpoint_type", "Endpoint", "Data processed")
+}
+
+func TestOnlyAnApplicationLoadBalancerGetsApplicationPrices(t *testing.T) {
+	est := estimate(t, catalog(t), variants(
+		resource("unset", "aws_lb", "us-east-1", nil),
+		resource("network", "aws_lb", "us-east-1", map[string]any{"load_balancer_type": "network"}),
+		resource("gateway", "aws_lb", "us-east-1", map[string]any{"load_balancer_type": "gateway"}),
+		awaiting("load_balancer_type", resource("unknown", "aws_lb", "us-east-1", nil)),
+	))
+
+	for _, name := range []string{"Application load balancer", "Load balancer capacity units"} {
+		if c := component(byID(est, "unset"), name); pricing.Unpriced(c) {
+			t.Errorf("unset %s = %v, want Terraform's default type priced", name, c)
+		}
+	}
+	checkUnpriced(t, byID(est, "network"), `load_balancer_type is "network", which has no pricing rule`, "Load balancer", "Load balancer capacity units")
+	checkUnpriced(t, byID(est, "gateway"), `load_balancer_type is "gateway", which has no pricing rule`, "Load balancer", "Load balancer capacity units")
+	checkAwaits(t, byID(est, "unknown"), "load_balancer_type", "Load balancer", "Load balancer capacity units")
+}
+
+func TestATableWithReservedCapacityIsNotPricedByRequest(t *testing.T) {
+	est := estimate(t, catalog(t), variants(
+		resource("unset", "aws_dynamodb_table", "us-east-1", map[string]any{"read_capacity": 5, "write_capacity": 5}),
+		resource("provisioned", "aws_dynamodb_table", "us-east-1", map[string]any{"billing_mode": "PROVISIONED", "read_capacity": 500, "write_capacity": 500}),
+		awaiting("billing_mode", resource("unknown", "aws_dynamodb_table", "us-east-1", nil)),
+	))
+
+	for _, id := range []string{"unset", "provisioned"} {
+		table := byID(est, id)
+		checkUnpriced(t, table, `billing_mode is "PROVISIONED", which has no pricing rule`, "Write capacity units", "Read capacity units")
+		if component(table, "Write capacity units").GetUsageBased() || component(table, "Read capacity units").GetUsageBased() {
+			t.Errorf("%s bills reserved capacity by usage: %v", id, table.GetComponents())
+		}
+		if component(table, "Write request units") != nil || component(table, "Read request units") != nil {
+			t.Errorf("%s is priced by request: %v", id, table.GetComponents())
+		}
+		if storage := component(table, "Storage"); pricing.Unpriced(storage) {
+			t.Errorf("%s Storage = %v, want it priced whatever the billing mode", id, storage)
+		}
+	}
+	checkAwaits(t, byID(est, "unknown"), "billing_mode", "Write request units", "Read request units")
+}

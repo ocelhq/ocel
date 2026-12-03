@@ -36,6 +36,9 @@ const (
 	minInstances       = "template.scaling.min_instance_count"
 	mebibytesPerGiB    = 1024
 
+	storageClass         = "storage_class"
+	storageClassStandard = "STANDARD"
+
 	memorystoreAppendOnly    = "AOF"
 	sqlPrivateServiceConnect = "settings.ip_configuration.psc_config.psc_enabled"
 
@@ -335,12 +338,14 @@ func firestoreDatabase(r *pricing.Subject) {
 }
 
 func storageBucket(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Storage", Unit: "GiB-month", UsageBased: true,
+	r.StringAmong(storageClass, storageClassStandard, storageClassStandard)
+	needs := []string{storageClass}
+	r.Add(pricing.Component{Name: "Storage", Unit: "GiB-month", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceStorage, unitGiBMonths, "Standard Storage "+locations[r.Region()].storage),
 		Quantity: r.Usage(usageStorage, storageBand)})
-	r.Add(pricing.Component{Name: "Class A operations", Unit: "operations", UsageBased: true, Allowance: pricing.AllowanceAccount,
+	r.Add(pricing.Component{Name: "Class A operations", Unit: "operations", UsageBased: true, Needs: needs, Allowance: pricing.AllowanceAccount,
 		Price: global(serviceStorage, unitCount, "Regional Standard Class A Operations"), Quantity: r.Usage(usageClassA, classABand)})
-	r.Add(pricing.Component{Name: "Class B operations", Unit: "operations", UsageBased: true, Allowance: pricing.AllowanceAccount,
+	r.Add(pricing.Component{Name: "Class B operations", Unit: "operations", UsageBased: true, Needs: needs, Allowance: pricing.AllowanceAccount,
 		Price: global(serviceStorage, unitCount, "Regional Standard Class B Operations"), Quantity: r.Usage(usageClassB, classBBand)})
 }
 
