@@ -54,7 +54,7 @@ func Inventory(ctx context.Context, pass transform.Pass, namespace, region strin
 	if err != nil {
 		return err
 	}
-	inventory := inventoryBuilder{tree: tree, region: region, patched: patched}
+	inventory := patchedTree{tree: tree, region: region, patched: patched}
 	for _, each := range registry.Components() {
 		if each.Inventory == nil {
 			continue
@@ -95,13 +95,13 @@ func Inventory(ctx context.Context, pass transform.Pass, namespace, region strin
 	return nil
 }
 
-type inventoryBuilder struct {
+type patchedTree struct {
 	tree    *pricing.Tree
 	region  string
 	patched inventoryPatches
 }
 
-func (s inventoryBuilder) Add(scope, typ, name string, properties map[string]any, ref ocelpulumi.ResourceRef) *costv1.Resource {
+func (s patchedTree) Add(scope, typ, name string, properties map[string]any, ref ocelpulumi.ResourceRef) *costv1.Resource {
 	unknown := s.patched.unknown[ref]
 	for key, value := range s.patched.patches[ref] {
 		field := snake(key)
@@ -127,11 +127,11 @@ func mergeProperty(listed, patch any) any {
 	return merged
 }
 
-func (s inventoryBuilder) AddPlain(scope, typ, name string, properties map[string]any) *costv1.Resource {
+func (s patchedTree) AddPlain(scope, typ, name string, properties map[string]any) *costv1.Resource {
 	return s.tree.Add(scope, awsports.Vendor, typ, name, s.region, properties)
 }
 
-func (s inventoryBuilder) fargateService(scope, name string, desiredCount int, platform map[string]any) {
+func (s patchedTree) fargateService(scope, name string, desiredCount int, platform map[string]any) {
 	definition := s.AddPlain(scope, awsports.TerraformECSTaskDefinition, name, map[string]any{
 		"cpu": container.CPU, "memory": container.Memory, "requires_compatibilities": []any{"FARGATE"}, "runtime_platform": platform,
 	})
@@ -139,7 +139,7 @@ func (s inventoryBuilder) fargateService(scope, name string, desiredCount int, p
 	service.References = map[string]string{"task_definition": definition.GetId()}
 }
 
-func (s inventoryBuilder) functions(scope string, at component.Stack, app provider.AppEntry, specs []provider.FunctionSpec) error {
+func (s patchedTree) functions(scope string, at component.Stack, app provider.AppEntry, specs []provider.FunctionSpec) error {
 	framework := app.Manifest.GetFramework().GetName()
 	if len(specs) == 0 {
 		specs = []provider.FunctionSpec{{Name: app.App}}
@@ -172,7 +172,7 @@ func (s inventoryBuilder) functions(scope string, at component.Stack, app provid
 	return nil
 }
 
-func (s inventoryBuilder) workers(environment string, req provider.InventoryRequest, topics topic.Topics) error {
+func (s patchedTree) workers(environment string, req provider.InventoryRequest, topics topic.Topics) error {
 	for _, app := range req.Deploy.Apps {
 		if len(app.Workers) == 0 {
 			continue
@@ -190,7 +190,7 @@ func (s inventoryBuilder) workers(environment string, req provider.InventoryRequ
 	return nil
 }
 
-func (s inventoryBuilder) appWorkers(environment string, req provider.InventoryRequest, app provider.AppEntry, topics topic.Topics) error {
+func (s patchedTree) appWorkers(environment string, req provider.InventoryRequest, app provider.AppEntry, topics topic.Topics) error {
 	scope := s.tree.Scope(environment, pricing.ScopeApp, app.App)
 	args, err := workerFunctionArgs(app, req.Functions[app.App])
 	if err != nil {
@@ -215,7 +215,7 @@ func (s inventoryBuilder) appWorkers(environment string, req provider.InventoryR
 	return nil
 }
 
-func (s inventoryBuilder) cronSchedules(scope string, topics topic.Topics, worker string) error {
+func (s patchedTree) cronSchedules(scope string, topics topic.Topics, worker string) error {
 	for _, cronTask := range topics.CronTasks(worker) {
 		expressions, err := task.SchedulerExpressions(cronTask.Spec.Cron)
 		if err != nil {
@@ -228,7 +228,7 @@ func (s inventoryBuilder) cronSchedules(scope string, topics topic.Topics, worke
 	return nil
 }
 
-func (s inventoryBuilder) containerWorkers(environment string, app provider.AppEntry, topics topic.Topics) error {
+func (s patchedTree) containerWorkers(environment string, app provider.AppEntry, topics topic.Topics) error {
 	scope := s.tree.Scope(environment, pricing.ScopeApp, app.App)
 	for _, hosted := range app.Workers {
 		name := resources.WorkerName(hosted.Name)
@@ -269,7 +269,7 @@ func workerFunctionArgs(app provider.AppEntry, specs []provider.FunctionSpec) (f
 	return function.NewArgs(framework, spec)
 }
 
-func (s inventoryBuilder) container(scope string, app provider.AppEntry) {
+func (s patchedTree) container(scope string, app provider.AppEntry) {
 	if !provider.IsWorkerApp(app.App, app.Workers) {
 		s.fargateService(scope, app.App, app.Instances.Min, fargatePlatform(app))
 	}
