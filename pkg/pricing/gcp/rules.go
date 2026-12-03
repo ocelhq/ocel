@@ -38,6 +38,8 @@ const (
 
 	storageClass         = "storage_class"
 	storageClassStandard = "STANDARD"
+	protectionLevel      = "version_template.protection_level"
+	protectionSoftware   = "SOFTWARE"
 
 	memorystoreAppendOnly    = "AOF"
 	sqlPrivateServiceConnect = "settings.ip_configuration.psc_config.psc_enabled"
@@ -350,9 +352,11 @@ func storageBucket(r *pricing.Subject) {
 }
 
 func cryptoKey(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Active key version", Unit: "version-months", Quantity: decimal.NewFromInt(1),
+	r.StringAmong(protectionLevel, protectionSoftware, protectionSoftware)
+	needs := []string{protectionLevel}
+	r.Add(pricing.Component{Name: "Active key version", Unit: "version-months", Quantity: decimal.NewFromInt(1), Needs: needs,
 		Price: regional(r, serviceKMS, unitMonths, "Active software symmetric key versions")})
-	r.Add(pricing.Component{Name: "Cryptographic operations", Unit: "operations", UsageBased: true,
+	r.Add(pricing.Component{Name: "Cryptographic operations", Unit: "operations", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceKMS, unitCount, "Cryptographic operations with a software symmetric key"),
 		Quantity: r.Usage(usageKeyOperations, accessBand)})
 }

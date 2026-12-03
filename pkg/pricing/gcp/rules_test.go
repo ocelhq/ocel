@@ -491,3 +491,29 @@ func TestOnlyAStandardBucketGetsStandardPrices(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyASoftwareKeyGetsSoftwarePrices(t *testing.T) {
+	protected := func(id, level string) *costv1.Resource {
+		return resource(id, "google_kms_crypto_key", "us-central1", map[string]any{"version_template": map[string]any{"protection_level": level}})
+	}
+	unknown := resource("unknown", "google_kms_crypto_key", "us-central1", nil)
+	unknown.Unknown = []string{"version_template.protection_level"}
+	est := estimate(t, &costv1.ResourceSet{Source: "terraform", Scopes: inventory("us-central1").GetScopes(), Resources: []*costv1.Resource{
+		resource("unset", "google_kms_crypto_key", "us-central1", nil), protected("software", "SOFTWARE"), protected("hsm", "HSM"), unknown,
+	}})
+
+	for _, name := range []string{"Active key version", "Cryptographic operations"} {
+		for _, id := range []string{"unset", "software"} {
+			if c := component(byID(est, id), name); pricing.Unpriced(c) {
+				t.Errorf("%s %s = %v, want it priced", id, name, c)
+			}
+		}
+		if c := component(byID(est, "hsm"), name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_MISSING ||
+			c.GetPriceDetail() != `version_template.protection_level is "HSM", which has no pricing rule` {
+			t.Errorf("hsm %s = %v %q, want it unpriced naming the protection level", name, c.GetPriceStatus(), c.GetPriceDetail())
+		}
+		if c := component(byID(est, "unknown"), name); c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_UNKNOWN_INPUT {
+			t.Errorf("unknown %s = %v, want it to depend on the protection level", name, c.GetPriceStatus())
+		}
+	}
+}

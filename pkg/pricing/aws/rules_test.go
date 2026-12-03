@@ -591,3 +591,84 @@ func TestATableWithReservedCapacityIsNotPricedByRequest(t *testing.T) {
 	}
 	checkAwaits(t, byID(est, "unknown"), "billing_mode", "Write request units", "Read request units")
 }
+
+func TestOnlyAStandardLogGroupGetsStandardPrices(t *testing.T) {
+	est := estimate(t, catalog(t), variants(
+		resource("standard", "aws_cloudwatch_log_group", "us-east-1", map[string]any{"log_group_class": "STANDARD"}),
+		resource("infrequent", "aws_cloudwatch_log_group", "us-east-1", map[string]any{"log_group_class": "INFREQUENT_ACCESS"}),
+		awaiting("log_group_class", resource("unknown", "aws_cloudwatch_log_group", "us-east-1", nil)),
+	))
+
+	for _, name := range []string{"Ingested", "Stored"} {
+		if c := component(byID(est, "standard"), name); pricing.Unpriced(c) {
+			t.Errorf("standard %s = %v, want it priced", name, c)
+		}
+	}
+	checkUnpriced(t, byID(est, "infrequent"), `log_group_class is "INFREQUENT_ACCESS", which has no pricing rule`, "Ingested", "Stored")
+	checkAwaits(t, byID(est, "unknown"), "log_group_class", "Ingested", "Stored")
+}
+
+func TestOnlyAStandardParameterIsFree(t *testing.T) {
+	est := estimate(t, catalog(t), variants(
+		resource("unset", "aws_ssm_parameter", "us-east-1", nil),
+		resource("standard", "aws_ssm_parameter", "us-east-1", map[string]any{"tier": "Standard"}),
+		resource("advanced", "aws_ssm_parameter", "us-east-1", map[string]any{"tier": "Advanced"}),
+		awaiting("tier", resource("unknown", "aws_ssm_parameter", "us-east-1", nil)),
+	))
+
+	for _, id := range []string{"unset", "standard"} {
+		if status := byID(est, id).GetStatus(); status != costv1.ResourceEstimate_STATUS_FREE {
+			t.Errorf("%s = %v, want free", id, status)
+		}
+	}
+	checkUnpriced(t, byID(est, "advanced"), `tier is "Advanced", which has no pricing rule`, "Parameter")
+	checkAwaits(t, byID(est, "unknown"), "tier", "Parameter")
+}
+
+func TestAnIOOptimizedClusterAndItsInstancesGetNoStandardPrices(t *testing.T) {
+	cluster := func(id string, storage any) *costv1.Resource {
+		return resource(id, "aws_rds_cluster", "us-east-1", map[string]any{"engine": "aurora-postgresql", "storage_type": storage,
+			"serverlessv2_scaling_configuration": map[string]any{"min_capacity": 0.5, "max_capacity": 4}})
+	}
+	instance := func(id, class, cluster string) *costv1.Resource {
+		return referencing(resource(id, "aws_rds_cluster_instance", "us-east-1", map[string]any{"engine": "aurora-postgresql", "instance_class": class}),
+			map[string]string{"cluster_identifier": cluster})
+	}
+	est := estimate(t, catalog(t), variants(
+		cluster("standard", ""), instance("standard-reader", "db.r6g.large", "standard"), instance("standard-writer", "db.serverless", "standard"),
+		cluster("optimized", "aurora-iopt1"), instance("optimized-reader", "db.r6g.large", "optimized"), instance("optimized-writer", "db.serverless", "optimized"),
+		instance("elsewhere", "db.r6g.large", "not-in-this-scan"),
+	))
+
+	for id, name := range map[string]string{"standard": "Storage", "standard-reader": "Instance", "standard-writer": "Aurora Serverless v2 capacity", "elsewhere": "Instance"} {
+		if c := component(byID(est, id), name); pricing.Unpriced(c) {
+			t.Errorf("%s %s = %v, want it priced", id, name, c)
+		}
+	}
+	checkUnpriced(t, byID(est, "optimized"), `storage_type is "aurora-iopt1", which has no pricing rule`, "Storage", "I/O requests")
+	ofCluster := `cluster_identifier.storage_type is "aurora-iopt1", which has no pricing rule`
+	checkUnpriced(t, byID(est, "optimized-reader"), ofCluster, "Instance")
+	checkUnpriced(t, byID(est, "optimized-writer"), ofCluster, "Aurora Serverless v2 capacity")
+}
+
+func TestAHighResolutionAlarmGetsNoStandardPrice(t *testing.T) {
+	query := func(id string, period int) map[string]any {
+		return map[string]any{"id": id, "metric": map[string]any{"metric_name": "Errors", "period": period}}
+	}
+	est := estimate(t, catalog(t), variants(
+		resource("minute", "aws_cloudwatch_metric_alarm", "us-east-1", map[string]any{"metric_name": "Errors", "period": 60}),
+		resource("seconds", "aws_cloudwatch_metric_alarm", "us-east-1", map[string]any{"metric_name": "Errors", "period": 10}),
+		resource("minute-queries", "aws_cloudwatch_metric_alarm", "us-east-1", map[string]any{"metric_query": []any{query("a", 60), query("b", 300)}}),
+		resource("seconds-queries", "aws_cloudwatch_metric_alarm", "us-east-1", map[string]any{"metric_query": []any{query("a", 60), query("b", 30)}}),
+		resource("seconds-query", "aws_cloudwatch_metric_alarm", "us-east-1", map[string]any{"metric_query": query("a", 10)}),
+	))
+
+	for _, id := range []string{"minute", "minute-queries"} {
+		if metrics := component(byID(est, id), "Alarm metrics"); pricing.Unpriced(metrics) {
+			t.Errorf("%s = %v, want it priced", id, metrics)
+		}
+	}
+	checkUnpriced(t, byID(est, "seconds"), "period is 10, which the rule cannot read", "Alarm metrics")
+	checkUnpriced(t, byID(est, "seconds-queries"), "metric_query.1.metric.period is 30, which the rule cannot read", "Alarm metrics")
+	checkUnpriced(t, byID(est, "seconds-query"), "metric_query.0.metric.period is 10, which the rule cannot read", "Alarm metrics")
+}

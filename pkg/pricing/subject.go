@@ -154,6 +154,10 @@ func (s *Subject) Reference(path string) (*Subject, bool) {
 	return &Subject{Resource: target, owner: r, prefix: name + "."}, true
 }
 
+func (s *Subject) HasReference(path string) bool {
+	return s.root().resources[s.Resource.GetReferences()[path]] != nil
+}
+
 func (s *Subject) Unknown(path string) bool {
 	if s.dangling {
 		return true

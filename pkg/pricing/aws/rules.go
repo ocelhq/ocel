@@ -67,6 +67,14 @@ const (
 	billingProvisioned      = "PROVISIONED"
 	billingPerRequest       = "PAY_PER_REQUEST"
 
+	logGroupClass     = "log_group_class"
+	logGroupStandard  = "STANDARD"
+	parameterTier     = "tier"
+	parameterStandard = "Standard"
+	clusterIdentifier = "cluster_identifier"
+	storageType       = "storage_type"
+	storageStandard   = "aurora"
+
 	serverlessClass = "db.serverless"
 	usagetype       = "usagetype"
 )
@@ -94,8 +102,9 @@ var (
 	minutesBand    = pricing.Band{Light: 100_000, Moderate: 1_000_000, Heavy: 10_000_000}
 	keyUpdateBand  = pricing.Band{Light: 100, Moderate: 1_000, Heavy: 10_000}
 
-	thousand        = decimal.NewFromInt(1000)
-	secondsPerMonth = pricing.MonthlyHours.Mul(decimal.NewFromInt(secondsPerHour))
+	thousand         = decimal.NewFromInt(1000)
+	secondsPerMinute = decimal.NewFromInt(60)
+	secondsPerMonth  = pricing.MonthlyHours.Mul(decimal.NewFromInt(secondsPerHour))
 
 	databaseEngines = map[string]string{"aurora-postgresql": "Aurora PostgreSQL", "aurora-mysql": "Aurora MySQL"}
 	storageEngines  = map[string]string{"aurora-postgresql": "Aurora PostgreSQL", "aurora-mysql": "Any"}
@@ -140,7 +149,7 @@ var Rules = pricing.Rules{
 		"aws_elasticache_replication_group": replicationGroup,
 		"aws_elasticache_parameter_group":   free,
 		"aws_elasticache_subnet_group":      free,
-		"aws_ssm_parameter":                 free,
+		"aws_ssm_parameter":                 parameter,
 		"aws_iam_role":                      free,
 		"aws_iam_policy":                    free,
 		"aws_iam_role_policy":               free,
@@ -184,10 +193,12 @@ func lambdaFunction(r *pricing.Subject) {
 }
 
 func logGroup(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Ingested", Unit: "GB", UsageBased: true,
+	r.StringAmong(logGroupClass, logGroupStandard, logGroupStandard)
+	needs := []string{logGroupClass}
+	r.Add(pricing.Component{Name: "Ingested", Unit: "GB", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceCloudWatch, map[string]string{usagetype: "DataProcessing-Bytes", "version": "Current"}),
 		Quantity: r.Usage(usageLogsIngested, logsBand)})
-	r.Add(pricing.Component{Name: "Stored", Unit: "GB-month", UsageBased: true,
+	r.Add(pricing.Component{Name: "Stored", Unit: "GB-month", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceCloudWatch, map[string]string{usagetype: "TimedStorage-ByteHrs", "version": "Current"}),
 		Quantity: r.Usage(usageStorage, logStorageBand)})
 }
@@ -221,22 +232,28 @@ func storageEngine(r *pricing.Subject) string {
 }
 
 func auroraCluster(r *pricing.Subject) {
-	r.Add(pricing.Component{Name: "Storage", Unit: "GB-month", UsageBased: true,
+	r.StringAmong(storageType, storageStandard, storageStandard)
+	needs := []string{storageType}
+	r.Add(pricing.Component{Name: "Storage", Unit: "GB-month", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceRDS, map[string]string{usagetype: "Aurora:StorageUsage", "databaseEngine": storageEngine(r)}),
 		Quantity: r.Usage(usageStorage, storageBand)})
 	perSecond := r.Usage(usageWritesPerSecond, writeRateBand).Add(r.Usage(usageReadsPerSecond, readRateBand))
-	r.Add(pricing.Component{Name: "I/O requests", Unit: "requests", UsageBased: true,
+	r.Add(pricing.Component{Name: "I/O requests", Unit: "requests", UsageBased: true, Needs: needs,
 		Price:    regional(r, serviceRDS, map[string]string{usagetype: "Aurora:StorageIOUsage", "databaseEngine": storageEngine(r)}),
 		Quantity: perSecond.Mul(secondsPerMonth)})
 }
 
 func auroraInstance(r *pricing.Subject) {
+	if r.HasReference(clusterIdentifier) {
+		cluster, _ := r.Reference(clusterIdentifier)
+		cluster.StringAmong(storageType, storageStandard, storageStandard)
+	}
 	if class := r.String("instance_class"); class != serverlessClass {
 		r.Add(pricing.Component{Name: "Instance", Unit: "hours", Quantity: pricing.MonthlyHours,
 			Price: regional(r, serviceRDS, map[string]string{usagetype: "InstanceUsage:" + class, "databaseEngine": databaseEngine(r)})})
 		return
 	}
-	cluster, _ := r.Reference("cluster_identifier")
+	cluster, _ := r.Reference(clusterIdentifier)
 	minimum := cluster.Number("serverlessv2_scaling_configuration.min_capacity")
 	maximum := cluster.Number("serverlessv2_scaling_configuration.max_capacity")
 	middle, _ := minimum.Add(maximum).Div(decimal.NewFromInt(2)).Float64()
@@ -408,6 +425,16 @@ func vpcEndpoint(r *pricing.Subject) {
 	r.Add(pricing.Component{Name: "Data processed", Unit: "GB", UsageBased: true, Needs: needs})
 }
 
+func parameter(r *pricing.Subject) {
+	if !r.When(func() bool {
+		return r.StringAmong(parameterTier, parameterStandard, parameterStandard) != parameterStandard
+	}) {
+		r.Free()
+		return
+	}
+	r.Add(pricing.Component{Name: "Parameter", Unit: "hours", Needs: []string{parameterTier}})
+}
+
 func natGateway(r *pricing.Subject) {
 	r.Add(pricing.Component{Name: "NAT gateway", Unit: "hours", Quantity: pricing.MonthlyHours,
 		Price: regional(r, serviceEC2, map[string]string{usagetype: "NatGateway-Hours"})})
@@ -478,10 +505,12 @@ func metricAlarm(r *pricing.Subject) {
 
 func alarmMetrics(r *pricing.Subject) decimal.Decimal {
 	if r.StringOr("metric_name", "") != "" {
+		r.QuantityOr("period", standardResolution, secondsPerMinute)
 		return decimal.NewFromInt(1)
 	}
 	metrics := 0
-	for _, query := range r.List("metric_query") {
+	for i, query := range r.List("metric_query") {
+		r.QuantityOr("metric_query."+strconv.Itoa(i)+".metric.period", standardResolution, secondsPerMinute)
 		entry, _ := query.(map[string]any)
 		switch metric := entry["metric"].(type) {
 		case map[string]any:
@@ -491,6 +520,11 @@ func alarmMetrics(r *pricing.Subject) decimal.Decimal {
 		}
 	}
 	return decimal.NewFromInt(int64(metrics))
+}
+
+func standardResolution(text string) (decimal.Decimal, bool) {
+	period, ok := positive(text)
+	return period, ok && period.GreaterThanOrEqual(secondsPerMinute)
 }
 
 func schedule(r *pricing.Subject) {
