@@ -672,3 +672,50 @@ func TestAHighResolutionAlarmGetsNoStandardPrice(t *testing.T) {
 	checkUnpriced(t, byID(est, "seconds-queries"), "metric_query.1.metric.period is 30, which the rule cannot read", "Alarm metrics")
 	checkUnpriced(t, byID(est, "seconds-query"), "metric_query.0.metric.period is 10, which the rule cannot read", "Alarm metrics")
 }
+
+func TestACapacityProviderBaseNeverRunsMoreTasksThanTheServiceWants(t *testing.T) {
+	based := func(id string, desired int) *costv1.Resource {
+		return fargateService(id, map[string]any{"desired_count": desired, "capacity_provider_strategy": []any{
+			map[string]any{"capacity_provider": "FARGATE", "weight": 1, "base": 10},
+		}})
+	}
+	est := estimate(t, catalog(t), variants(
+		resource("task", "aws_ecs_task_definition", "us-east-1", map[string]any{"cpu": "1024", "memory": "2048"}),
+		based("stopped", 0), based("below", 2), based("above", 12),
+		fargateService("unweighted", map[string]any{"desired_count": 2, "capacity_provider_strategy": []any{
+			map[string]any{"capacity_provider": "FARGATE", "weight": 0, "base": 10},
+		}}),
+	))
+
+	if status := byID(est, "stopped").GetStatus(); status != costv1.ResourceEstimate_STATUS_FREE {
+		t.Errorf("stopped = %v, want it free with no task wanted", status)
+	}
+	for id, want := range map[string]string{"below": "1460", "above": "8760", "unweighted": "1460"} {
+		if vcpu := component(byID(est, id), "vCPU"); vcpu.GetMonthlyQuantity() != want {
+			t.Errorf("%s = %v, want %s vCPU-hours", id, vcpu, want)
+		}
+	}
+}
+
+func TestOnlyALinuxTaskGetsLinuxPrices(t *testing.T) {
+	task := func(id string, platform map[string]any) *costv1.Resource {
+		return resource(id, "aws_ecs_task_definition", "us-east-1", map[string]any{"cpu": "1024", "memory": "2048", "runtime_platform": platform})
+	}
+	running := func(id, task string) *costv1.Resource {
+		return referencing(resource(id, "aws_ecs_service", "us-east-1", map[string]any{"desired_count": 1, "launch_type": "FARGATE"}), map[string]string{"task_definition": task})
+	}
+	est := estimate(t, catalog(t), variants(
+		task("linux-task", map[string]any{"operating_system_family": "LINUX"}), running("linux", "linux-task"),
+		task("windows-task", map[string]any{"operating_system_family": "WINDOWS_SERVER_2022_CORE", "cpu_architecture": "X86_64"}), running("windows", "windows-task"),
+		awaiting("runtime_platform.operating_system_family", task("unknown-task", map[string]any{"cpu_architecture": "X86_64"})), running("unknown", "unknown-task"),
+	))
+
+	for _, name := range []string{"vCPU", "Memory"} {
+		if c := component(byID(est, "linux"), name); pricing.Unpriced(c) {
+			t.Errorf("linux %s = %v, want it priced", name, c)
+		}
+	}
+	family := "task_definition.runtime_platform.operating_system_family"
+	checkUnpriced(t, byID(est, "windows"), family+` is "WINDOWS_SERVER_2022_CORE", which has no pricing rule`, "vCPU", "Memory")
+	checkAwaits(t, byID(est, "unknown"), family, "vCPU", "Memory")
+}

@@ -202,6 +202,11 @@ func (s *Subject) pend(path string) {
 	}
 }
 
+func (s *Subject) MarkUnpriced(path, reason string) {
+	name := s.prefix + path
+	s.root().absent(name, name+" "+reason)
+}
+
 func (s *Subject) MarkUnset(path, consequence string) {
 	if !s.touch(path) {
 		name := s.prefix + path
@@ -348,8 +353,7 @@ func (s *Subject) StringAmong(path, fallback string, priced ...string) string {
 		value = s.String(path)
 	}
 	if value != "" && !slices.Contains(priced, value) {
-		name := s.prefix + path
-		s.root().absent(name, fmt.Sprintf("%s is %q, which has no pricing rule", name, value))
+		s.MarkUnpriced(path, fmt.Sprintf("is %q, which has no pricing rule", value))
 	}
 	return value
 }
@@ -413,6 +417,17 @@ func (s *Subject) List(path string) []any {
 		s.require(path, raw)
 	}
 	return nil
+}
+
+func (s *Subject) CountListed(path string) int {
+	raw, _ := walk(s.Resource.GetProperties().AsMap(), path)
+	switch typed := raw.(type) {
+	case []any:
+		return len(typed)
+	case map[string]any:
+		return 1
+	}
+	return 0
 }
 
 func (s *Subject) Has(path string) bool {

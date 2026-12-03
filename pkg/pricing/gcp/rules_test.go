@@ -517,3 +517,67 @@ func TestOnlyASoftwareKeyGetsSoftwarePrices(t *testing.T) {
 		}
 	}
 }
+
+func cloudRunContainers(id string, containers ...any) *costv1.Resource {
+	return resource(id, "google_cloud_run_v2_service", "us-central1", map[string]any{
+		"template": map[string]any{"containers": containers, "scaling": map[string]any{"min_instance_count": 1}},
+	})
+}
+
+func limitedContainer(cpu, memory string, idle any) map[string]any {
+	return map[string]any{"resources": map[string]any{"cpu_idle": idle, "limits": map[string]any{"cpu": cpu, "memory": memory}}}
+}
+
+func TestACloudRunServicePaysForEveryContainerItRuns(t *testing.T) {
+	blurred := cloudRunContainers("blurred", limitedContainer("1", "512Mi", true), map[string]any{"resources": map[string]any{"cpu_idle": true, "limits": map[string]any{"memory": "1Gi"}}})
+	blurred.Unknown = []string{"template.containers.1.image", "template.containers.1.resources.limits.cpu"}
+	imageless := cloudRunContainers("imageless", limitedContainer("1", "512Mi", true), limitedContainer("2", "1Gi", true))
+	imageless.Unknown = []string{"template.containers.0.image", "template.containers.1.image"}
+	est := estimate(t, &costv1.ResourceSet{Source: "terraform", Scopes: inventory("us-central1").GetScopes(), Resources: []*costv1.Resource{
+		cloudRunContainers("requests", limitedContainer("1", "512Mi", true), limitedContainer("2", "1Gi", true)),
+		cloudRunContainers("instances", limitedContainer("1", "512Mi", false), limitedContainer("2", "1Gi", false)),
+		cloudRunContainers("default-sidecar", limitedContainer("1", "512Mi", false), map[string]any{"name": "proxy"}),
+		imageless, blurred,
+	}})
+
+	for id, want := range map[string]map[string]string{
+		"requests": {"CPU during requests": "600000", "Memory during requests": "300000",
+			"CPU, idle minimum instances": "7884000", "Memory, idle minimum instances": "3942000"},
+		"imageless":       {"CPU during requests": "600000", "Memory during requests": "300000"},
+		"instances":       {"CPU, always allocated": "7884000", "Memory, always allocated": "3942000"},
+		"default-sidecar": {"CPU, always allocated": "5256000", "Memory, always allocated": "2628000"},
+	} {
+		for name, quantity := range want {
+			if c := component(byID(est, id), name); c.GetMonthlyQuantity() != quantity || pricing.Unpriced(c) {
+				t.Errorf("%s %s = %v, want %s priced across its containers", id, name, c, quantity)
+			}
+		}
+	}
+	if cpu := component(byID(est, "blurred"), "CPU during requests"); cpu.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_UNKNOWN_INPUT {
+		t.Errorf("blurred cpu = %v, want it unknown over the sidecar's limit", cpu)
+	}
+	if memory := component(byID(est, "blurred"), "Memory during requests"); memory.GetMonthlyQuantity() != "300000" || pricing.Unpriced(memory) {
+		t.Errorf("blurred memory = %v, want it priced with both limits known", memory)
+	}
+}
+
+func TestACloudRunServiceWhoseContainersDisagreeOnCPUIdleIsUnpricedSayingSo(t *testing.T) {
+	est := estimate(t, &costv1.ResourceSet{Source: "terraform", Scopes: inventory("us-central1").GetScopes(), Resources: []*costv1.Resource{
+		cloudRunContainers("mixed", limitedContainer("1", "512Mi", true), limitedContainer("1", "512Mi", false)),
+	}})
+
+	checked := 0
+	for _, c := range byID(est, "mixed").GetComponents() {
+		if !strings.Contains(c.GetName(), "CPU") && !strings.Contains(c.GetName(), "Memory") {
+			continue
+		}
+		checked++
+		if c.GetPriceStatus() != costv1.CostComponent_PRICE_STATUS_MISSING ||
+			c.GetPriceDetail() != "template.containers.1.resources.cpu_idle differs from another container's, so the rule cannot tell how the service is billed" {
+			t.Errorf("%s = %v %q, want it unpriced because the containers disagree", c.GetName(), c.GetPriceStatus(), c.GetPriceDetail())
+		}
+	}
+	if checked == 0 {
+		t.Errorf("mixed = %v, want its CPU and memory shown unpriced", byID(est, "mixed"))
+	}
+}

@@ -48,6 +48,7 @@ const (
 	fargateCPUUnits = 1024
 	fargateMemoryMB = 1024
 	fargateX86      = "X86_64"
+	fargateLinux    = "LINUX"
 	secondsPerHour  = 3600
 
 	fargateLaunchType   = "FARGATE"
@@ -305,7 +306,8 @@ func secret(r *pricing.Subject) {
 		Quantity: r.Usage(usageRequests, apiCallsBand)})
 }
 
-func fargateArchitecture(task *pricing.Subject) string {
+func fargatePlatform(task *pricing.Subject) string {
+	task.StringAmong("runtime_platform.operating_system_family", fargateLinux, fargateLinux)
 	if task.StringOr("runtime_platform.cpu_architecture", fargateX86) == "ARM64" {
 		return "ARM-"
 	}
@@ -331,13 +333,13 @@ func fargateService(r *pricing.Subject) {
 		}
 		hours := func() decimal.Decimal { return fargateTasks(r, capacity.provider).Mul(pricing.MonthlyHours) }
 		task, _ := r.Reference("task_definition")
-		architecture := fargateArchitecture(task)
+		platform := fargatePlatform(task)
 		r.Add(pricing.Component{Name: capacity.vCPU, Unit: "vCPU-hours",
-			Price:    regional(r, serviceECS, map[string]string{usagetype: capacity.usagetype + architecture + "vCPU-Hours:perCPU"}),
+			Price:    regional(r, serviceECS, map[string]string{usagetype: capacity.usagetype + platform + "vCPU-Hours:perCPU"}),
 			Quantity: hours().Mul(task.Quantity("cpu", fargateVCPU))})
-		architecture = fargateArchitecture(task)
+		platform = fargatePlatform(task)
 		r.Add(pricing.Component{Name: capacity.memory, Unit: "GB-hours",
-			Price:    regional(r, serviceECS, map[string]string{usagetype: capacity.usagetype + architecture + "GB-Hours"}),
+			Price:    regional(r, serviceECS, map[string]string{usagetype: capacity.usagetype + platform + "GB-Hours"}),
 			Quantity: hours().Mul(task.Quantity("memory", fargateGB))})
 	}
 }
@@ -369,6 +371,7 @@ func fargateTasks(r *pricing.Subject, provider string) decimal.Decimal {
 			ownBase, ownWeight = ownBase.Add(entryBase), ownWeight.Add(entryWeight)
 		}
 	}
+	ownBase = decimal.Min(ownBase, count)
 	if weight.IsZero() {
 		return ownBase
 	}

@@ -28,13 +28,10 @@ const (
 	usageMessages        = "monthly_messages"
 	usageTaskOperations  = "monthly_task_operations"
 
-	ingressEverywhere  = "INGRESS_TRAFFIC_ALL"
-	containerResources = "template.containers.0.resources"
-	cpuIdle            = "template.containers.0.resources.cpu_idle"
-	cpuLimit           = "template.containers.0.resources.limits.cpu"
-	memoryLimit        = "template.containers.0.resources.limits.memory"
-	minInstances       = "template.scaling.min_instance_count"
-	mebibytesPerGiB    = 1024
+	ingressEverywhere = "INGRESS_TRAFFIC_ALL"
+	runContainers     = "template.containers"
+	minInstances      = "template.scaling.min_instance_count"
+	mebibytesPerGiB   = 1024
 
 	storageClass         = "storage_class"
 	storageClassStandard = "STANDARD"
@@ -195,18 +192,49 @@ func requestBased(r *pricing.Subject, unit, text string) pricing.Query {
 	return regional(r, serviceCloudRun, unit, text)
 }
 
-func cloudRunService(r *pricing.Subject) {
-	cpu := func() decimal.Decimal { return r.QuantityOr(cpuLimit, cores, decimal.NewFromInt(1)) }
-	memoryGiB := func() decimal.Decimal { return r.QuantityOr(memoryLimit, gibibytes, decimal.NewFromFloat(0.5)) }
-	minimum := func() decimal.Decimal { return r.NumberOr(minInstances, decimal.Zero) }
-	idlesBetweenRequests := func() bool {
-		if r.Unknown(containerResources) || r.Has(containerResources+".0") {
-			return r.BoolOr(cpuIdle, false)
-		}
-		return true
+func containerResources(r *pricing.Subject) []string {
+	paths := make([]string, max(r.CountListed(runContainers), 1))
+	for i := range paths {
+		paths[i] = runContainers + "." + strconv.Itoa(i) + ".resources"
 	}
-	billing := []string{cpuIdle}
-	if !idlesBetweenRequests() {
+	return paths
+}
+
+func sumLimits(r *pricing.Subject, limit string, parse func(string) (decimal.Decimal, bool), unset decimal.Decimal) decimal.Decimal {
+	var total decimal.Decimal
+	for _, resources := range containerResources(r) {
+		total = total.Add(r.QuantityOr(resources+".limits."+limit, parse, unset))
+	}
+	return total
+}
+
+func idlesBetweenRequests(r *pricing.Subject) bool {
+	idles, decided := true, false
+	for _, resources := range containerResources(r) {
+		if !r.Unknown(resources) && !r.Has(resources+".0") {
+			continue
+		}
+		cpuIdle := resources + ".cpu_idle"
+		idle := r.BoolOr(cpuIdle, false)
+		if decided && idle != idles && !r.Unknown(cpuIdle) {
+			r.MarkUnpriced(cpuIdle, "differs from another container's, so the rule cannot tell how the service is billed")
+		}
+		if !decided {
+			idles, decided = idle, true
+		}
+	}
+	return idles
+}
+
+func cloudRunService(r *pricing.Subject) {
+	cpu := func() decimal.Decimal { return sumLimits(r, "cpu", cores, decimal.NewFromInt(1)) }
+	memoryGiB := func() decimal.Decimal { return sumLimits(r, "memory", gibibytes, decimal.NewFromFloat(0.5)) }
+	minimum := func() decimal.Decimal { return r.NumberOr(minInstances, decimal.Zero) }
+	var billing []string
+	for _, resources := range containerResources(r) {
+		billing = append(billing, resources+".cpu_idle")
+	}
+	if !idlesBetweenRequests(r) {
 		seconds := func() decimal.Decimal {
 			warm, _ := minimum().Mul(pricing.MonthlyHours).Float64()
 			alive := pricing.Band{Light: max(warm, aliveBand.Light), Moderate: max(warm, aliveBand.Moderate), Heavy: max(warm, aliveBand.Heavy)}
@@ -227,11 +255,11 @@ func cloudRunService(r *pricing.Subject) {
 		r.Add(pricing.Component{Name: "Memory during requests", Unit: "GiB-seconds", UsageBased: true, Needs: billing,
 			Price: requestBased(r, unitGiBSeconds, requestMemory), Quantity: seconds().Mul(memoryGiB())})
 	}
-	if r.When(func() bool { return minimum().IsPositive() }, idlesBetweenRequests) {
+	if r.When(func() bool { return minimum().IsPositive() }, func() bool { return idlesBetweenRequests(r) }) {
 		seconds := func() decimal.Decimal {
 			return minimum().Mul(pricing.MonthlyHours).Mul(decimal.NewFromInt(secondsPerHour))
 		}
-		idle := []string{cpuIdle, minInstances}
+		idle := append([]string{minInstances}, billing...)
 		r.Add(pricing.Component{Name: "CPU, idle minimum instances", Unit: "vCPU-seconds", Needs: idle,
 			Price: requestBased(r, unitSeconds, idleCPU), Quantity: seconds().Mul(cpu())})
 		r.Add(pricing.Component{Name: "Memory, idle minimum instances", Unit: "GiB-seconds", Needs: idle,
