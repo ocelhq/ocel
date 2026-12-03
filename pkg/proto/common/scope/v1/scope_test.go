@@ -9,7 +9,6 @@ import (
 	scopev1 "github.com/ocelhq/ocel/pkg/proto/common/scope/v1"
 	endpointv1 "github.com/ocelhq/ocel/pkg/proto/endpoint/v1"
 	contractv1 "github.com/ocelhq/ocel/pkg/proto/provider/contract/v1"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
 	variablestorev1 "github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1"
 	runnerv1 "github.com/ocelhq/ocel/pkg/proto/runner/v1"
 )
@@ -39,7 +38,6 @@ func TestEveryMethodAnEndpointServesDeclaresTheScopeItNeeds(t *testing.T) {
 	services := []protoreflect.ServiceDescriptor{
 		contractv1.File_provider_contract_v1_contract_proto.Services().ByName("ProviderService"),
 		variablestorev1.File_provider_variablestore_v1_variablestore_proto.Services().ByName("VariableStoreService"),
-		costv1.File_provider_cost_v1_cost_proto.Services().ByName("CostService"),
 		runnerv1.File_runner_v1_runner_proto.Services().ByName("RunnerService"),
 		runnerv1.File_runner_v1_jobagent_proto.Services().ByName("JobAgentService"),
 		endpointv1.File_endpoint_v1_endpoint_proto.Services().ByName("SshCertificateService"),

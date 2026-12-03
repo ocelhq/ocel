@@ -13,10 +13,10 @@ import (
 
 	resourcesv1 "github.com/ocelhq/ocel/pkg/proto/app/resources/v1"
 	topicv1 "github.com/ocelhq/ocel/pkg/proto/app/topic/v1"
+	costv1 "github.com/ocelhq/ocel/pkg/proto/common/cost/v1"
 	environmentv1 "github.com/ocelhq/ocel/pkg/proto/common/environment/v1"
 	contractv1 "github.com/ocelhq/ocel/pkg/proto/provider/contract/v1"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 	"github.com/ocelhq/ocel/pkg/provider/providerserver"
@@ -248,7 +248,7 @@ func TestAManifestTheBuildEmitsReachesTheProviderWithEveryTopicTaskAndWorker(t *
 	}
 
 	recorded := &provider.InventoryRequest{}
-	client := inventoryServed(t, inventoryRecorded{Provider: fake.NewProvider(fake.Options{Region: "nowhere"}), inventoried: recorded})
+	client := inventoryServed(t, inventoryRecorded{Provider: fake.NewProvider(fake.Options{Region: "nowhere"}), taken: recorded})
 	if _, err := client.Inventory(t.Context(), &contractv1.InventoryRequest{
 		Manifest:    m,
 		Environment: &environmentv1.Environment{Tier: environmentv1.Tier_TIER_PRODUCTION},
@@ -287,18 +287,15 @@ func TestAManifestTheBuildEmitsReachesTheProviderWithEveryTopicTaskAndWorker(t *
 
 type inventoryRecorded struct {
 	provider.Provider
-	inventoried *provider.InventoryRequest
+	taken *provider.InventoryRequest
 }
 
 func (s inventoryRecorded) Hooks() provider.Hooks {
 	hooks := s.Provider.Hooks()
-	inventory := hooks.Cost.Inventory
-	hooks.Cost = &provider.CostHooks{
-		Inventory: func(ctx context.Context, req provider.InventoryRequest) (*costv1.ResourceSet, error) {
-			*s.inventoried = req
-			return inventory(ctx, req)
-		},
-		Estimate: hooks.Cost.Estimate,
+	inventory := hooks.Inventory
+	hooks.Inventory = func(ctx context.Context, req provider.InventoryRequest) (*costv1.ResourceSet, error) {
+		*s.taken = req
+		return inventory(ctx, req)
 	}
 	return hooks
 }

@@ -35,42 +35,42 @@ func (p *Topic) askedOf(ctx context.Context, in resources.ProvisionRequest, topi
 	}}, nil
 }
 
-type retentionProperties struct {
+type retention struct {
 	topic               map[string]any
 	topicUnknown        []string
 	subscription        map[string]any
 	subscriptionUnknown []string
 }
 
-func pricedRetention(inventory component.Inventory, resource provider.Resource) (retentionProperties, error) {
+func pricedRetention(inventory component.Inventory, resource provider.Resource) (retention, error) {
 	result := inventory.Transforms.For(string(resource.Type), resource.Name)
 	named := string(resource.Type) + " " + resource.Name
 	known, topicUnknown := topics.TopicSurface.SplitOutputs(result.Patches[topics.TopicSurface.Name])
 	topic, err := topics.TopicSurface.Patch(named, pubsub.Topic{}, known, nil, surface.Recorded{})
 	if err != nil {
-		return retentionProperties{}, err
+		return retention{}, err
 	}
 	known, subscriptionUnknown := topics.SubscriptionSurface.SplitOutputs(result.Patches[topics.SubscriptionSurface.Name])
 	subscription, err := topics.SubscriptionSurface.Patch(named, pubsub.Subscription{}, known, nil, surface.Recorded{})
 	if err != nil {
-		return retentionProperties{}, err
+		return retention{}, err
 	}
-	retained := retentionProperties{
+	retained := retention{
 		topic: map[string]any{},
 		subscription: map[string]any{
 			"message_retention_duration": cmp.Or(subscription.Desired.MessageRetentionDuration, topics.DefaultSubscriptionRetention),
 			"retain_acked_messages":      subscription.Desired.RetainAckedMessages,
 		},
-		topicUnknown:        surface.ListPriced(topicUnknown, pricedPaths),
-		subscriptionUnknown: surface.ListPriced(subscriptionUnknown, pricedPaths),
+		topicUnknown:        surface.UnknownProperties(topicUnknown, inventoryPaths),
+		subscriptionUnknown: surface.UnknownProperties(subscriptionUnknown, inventoryPaths),
 	}
-	if retention := topic.Desired.MessageRetentionDuration; retention != "" {
-		retained.topic["message_retention_duration"] = retention
+	if duration := topic.Desired.MessageRetentionDuration; duration != "" {
+		retained.topic["message_retention_duration"] = duration
 	}
 	return retained, nil
 }
 
-var pricedPaths = map[string]string{
+var inventoryPaths = map[string]string{
 	"messageRetentionDuration": "message_retention_duration",
 	"retainAckedMessages":      "retain_acked_messages",
 }

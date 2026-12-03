@@ -14,6 +14,7 @@ import (
 
 	"github.com/ocelhq/ocel/cli/internal/console"
 	"github.com/ocelhq/ocel/cli/internal/deployreport"
+	"github.com/ocelhq/ocel/cli/internal/pricecache/pricecachetest"
 	environmentv1 "github.com/ocelhq/ocel/pkg/proto/common/environment/v1"
 	consolev1 "github.com/ocelhq/ocel/pkg/proto/console/v1"
 	"github.com/ocelhq/ocel/pkg/proto/console/v1/consolev1connect"
@@ -30,6 +31,7 @@ type FakeConsole struct {
 	URL         string
 	ProviderURL string
 	Runner      *FakeRunner
+	Prices      *pricecachetest.Console
 
 	Credential        *consolev1.IssueCredentialResponse
 	CredentialRefusal *connect.Error
@@ -67,6 +69,7 @@ func ServeConsole(t *testing.T) *FakeConsole {
 	fake := &FakeConsole{
 		Organizations: []console.Organization{{ID: "org_1", Name: "Acme Inc", Slug: "acme"}},
 		Runner:        ServeRunner(t),
+		Prices:        pricecachetest.New(nil),
 	}
 	validated := connect.WithInterceptors(connectvalidate.NewInterceptor())
 	path, handler := consolev1connect.NewDeploymentServiceHandler(fake, validated)
@@ -99,6 +102,7 @@ func ServeConsole(t *testing.T) *FakeConsole {
 		path, handler := mount()
 		mux.Handle("/api/connect"+path, http.StripPrefix("/api/connect", handler))
 	}
+	fake.Prices.Mount(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	fake.URL = srv.URL

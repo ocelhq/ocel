@@ -376,9 +376,9 @@ func DeleteRuntimeLayers(ctx context.Context, layers LayerTeardownAPI, store rec
 }
 
 func InventoryRuntimeLayers() []pricing.Resource {
-	inventory := make([]pricing.Resource, 0, len(runtimeArches()))
+	items := make([]pricing.Resource, 0, len(runtimeArches()))
 	for _, architecture := range runtimeArches() {
-		inventory = append(inventory, pricing.Resource{Name: "RuntimeLayer" + runtimeArchTokens[architecture], Type: pricedTypes[runtimeLayerType].token, Properties: map[string]any{}})
+		items = append(items, pricing.Resource{Name: "RuntimeLayer" + runtimeArchTokens[architecture], Type: pricedTypes[runtimeLayerType].token, Properties: map[string]any{}})
 	}
-	return inventory
+	return items
 }

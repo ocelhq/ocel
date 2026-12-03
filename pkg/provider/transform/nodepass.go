@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,8 +26,8 @@ import (
 var runner []byte
 
 const (
-	bundleFileName = "transform.mjs"
-	runnerFileName = "transform-runner.mjs"
+	bundlePattern = "transform-*.mjs"
+	runnerModule  = "ocel:transform-runner"
 )
 
 type NodePass struct {
@@ -46,6 +47,7 @@ func (p NodePass) Evaluate(ctx context.Context, req Request) ([]Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer os.Remove(bundle)
 
 	payload, err := json.Marshal(req)
 	if err != nil {
@@ -96,15 +98,9 @@ func (p NodePass) bundle() (string, error) {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", fmt.Errorf("create %s: %w", buildoutput.StateDir, err)
 	}
-	runnerPath := filepath.Join(outDir, runnerFileName)
-	if err := os.WriteFile(runnerPath, runner, 0o644); err != nil {
-		return "", fmt.Errorf("write the transform runner: %w", err)
-	}
-	outfile := filepath.Join(outDir, bundleFileName)
-
 	result := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
-			Contents:   p.entry(runnerPath),
+			Contents:   p.entry(),
 			ResolveDir: p.Root,
 			Sourcefile: "ocel-transform-entry.ts",
 			Loader:     api.LoaderTS,
@@ -113,19 +109,41 @@ func (p NodePass) bundle() (string, error) {
 		External: p.External,
 		Platform: api.PlatformNode,
 		Format:   api.FormatESModule,
-		Outfile:  outfile,
-		Write:    true,
+		Plugins:  []api.Plugin{{Name: "ocel-transform-runner", Setup: serveRunner}},
 	})
 	if len(result.Errors) > 0 {
 		msgs := api.FormatMessages(result.Errors, api.FormatMessagesOptions{Color: false})
 		return "", fmt.Errorf("bundle transforms failed:\n%s", strings.Join(msgs, "\n"))
 	}
-	return outfile, nil
+	return writeBundle(outDir, result.OutputFiles[0].Contents)
 }
 
-func (p NodePass) entry(runnerPath string) string {
+func serveRunner(build api.PluginBuild) {
+	build.OnResolve(api.OnResolveOptions{Filter: "^" + runnerModule + "$"}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+		return api.OnResolveResult{Path: args.Path, Namespace: "ocel"}, nil
+	})
+	build.OnLoad(api.OnLoadOptions{Filter: "^" + runnerModule + "$", Namespace: "ocel"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {
+		contents := string(runner)
+		return api.OnLoadResult{Contents: &contents, Loader: api.LoaderJS}, nil
+	})
+}
+
+func writeBundle(dir string, contents []byte) (string, error) {
+	file, err := os.CreateTemp(dir, bundlePattern)
+	if err != nil {
+		return "", fmt.Errorf("create the transform bundle: %w", err)
+	}
+	_, err = file.Write(contents)
+	if err := errors.Join(err, file.Close()); err != nil {
+		os.Remove(file.Name())
+		return "", fmt.Errorf("write the transform bundle: %w", err)
+	}
+	return file.Name(), nil
+}
+
+func (p NodePass) entry() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "import { loadModule, runEvaluate } from %q;\n", runnerPath)
+	fmt.Fprintf(&b, "import { loadModule, runEvaluate } from %q;\n", runnerModule)
 	for i, module := range p.Modules {
 		fmt.Fprintf(&b, "import m%d from %q;\n", i, p.resolve(module))
 	}

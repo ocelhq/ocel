@@ -8,6 +8,7 @@ import "app/resources/v1/variables.proto";
 import "app/topic/v1/topic.proto";
 import "buf/validate/validate.proto";
 import "common/bindings/v1/bindings.proto";
+import "common/cost/v1/cost.proto";
 import "common/environment/v1/environment.proto";
 import "common/plan/v1/plan.proto";
 import "common/progress/v1/progress.proto";
@@ -15,7 +16,6 @@ import "common/scope/v1/scope.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
-import "provider/cost/v1/cost.proto";
 
 service ProviderService {
     rpc Configure(ConfigureRequest) returns (ConfigureResponse) {
@@ -158,7 +158,7 @@ service ProviderService {
       option (common.scope.v1.required) = SCOPE_APPS_WRITE;
     }
 
-    rpc Inventory(InventoryRequest) returns (provider.cost.v1.ResourceSet) {
+    rpc Inventory(InventoryRequest) returns (common.cost.v1.ResourceSet) {
       option (common.scope.v1.required) = SCOPE_APPS_READ;
     }
 
@@ -228,7 +228,7 @@ message ConfigureResponse {
 }
 
 message ProviderFacts {
-  bool prices_deploys = 1;
+  bool takes_inventory = 1;
 
   repeated string computes = 2;
 
@@ -655,6 +655,8 @@ message DescribeBootstrapResponse {
   BootstrapStatus bootstrap = 1;
 
   repeated BootstrapPart parts = 2;
+
+  common.cost.v1.ResourceSet inventory = 3;
 }
 
 enum BootstrapPartState {
@@ -685,10 +687,6 @@ message BootstrapPart {
   repeated PhysicalResource resources = 7;
 
   repeated string used_by = 8;
-
-  optional string idle_monthly_fixed = 9;
-
-  string currency = 10;
 
   bool retires_with_last_user = 11;
 

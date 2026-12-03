@@ -5,7 +5,6 @@ import (
 
 	"github.com/ocelhq/ocel/pkg/pricing"
 	"github.com/ocelhq/ocel/pkg/provider"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
 )
 
@@ -74,8 +73,8 @@ func init() {
 		KindQueue:          queueKind,
 		KindTierTag:        tierTagKind,
 		KindLogView:        logViewKind,
-		KindService:        {noun: "Cloud Run service", terraform: cost.CloudRunServiceType},
-		KindSchedule:       {noun: "Cloud Scheduler job", terraform: cost.SchedulerJobType},
+		KindService:        {noun: "Cloud Run service", terraform: gcloud.CloudRunServiceType},
+		KindSchedule:       {noun: "Cloud Scheduler job", terraform: gcloud.SchedulerJobType},
 	}
 }
 

@@ -12,7 +12,7 @@ const (
 )
 
 func Inventory(namespace string, site pricing.EdgeSite) (pricing.EdgeInventory, error) {
-	shared := InventoryLoadBalancer(namespace, site.Tier)
+	shared := LoadBalancerInventory(namespace, site.Tier)
 	if site.Tier == environment.TierPreview {
 		entry, err := albresources.PreviewEntryName(namespace, previewBaseName)
 		if err != nil {
@@ -28,7 +28,7 @@ func Inventory(namespace string, site pricing.EdgeSite) (pricing.EdgeInventory, 
 		Apps:        make(map[string][]pricing.Resource, len(site.Apps)),
 	}
 	for _, app := range site.Apps {
-		hosts, err := InventoryHosts(namespace, site.Slug, site.Tier, app.Hostnames)
+		hosts, err := HostsInventory(namespace, site.Slug, site.Tier, app.Hostnames)
 		if err != nil {
 			return pricing.EdgeInventory{}, err
 		}
@@ -54,9 +54,9 @@ const (
 	tfLBEdgeExtension      = "google_network_services_lb_edge_extension"
 )
 
-func InventoryLoadBalancer(namespace string, tier environment.Tier) []pricing.Resource {
+func LoadBalancerInventory(namespace string, tier environment.Tier) []pricing.Resource {
 	balancer := albresources.LoadBalancerNames(namespace, tier)
-	inventory := []pricing.Resource{
+	items := []pricing.Resource{
 		{Name: balancer.Address, Type: tfGlobalAddress, Properties: map[string]any{"address_type": "EXTERNAL"}},
 		{Name: balancer.NotFound, Type: tfBackendService, Properties: backendProperties(false)},
 		{Name: balancer.AssetsBackend, Type: tfBackendBucket, Properties: map[string]any{"enable_cdn": true}},
@@ -72,11 +72,11 @@ func InventoryLoadBalancer(namespace string, tier environment.Tier) []pricing.Re
 		{Name: balancer.GatePlugin, Type: tfWasmPlugin, Properties: map[string]any{}},
 		{Name: balancer.GateExtension, Type: tfLBEdgeExtension, Properties: map[string]any{"load_balancing_scheme": albresources.ExternalManaged}},
 	}
-	return inventory
+	return items
 }
 
-func InventoryHosts(namespace, slug string, tier environment.Tier, hostnames []string) ([]pricing.Resource, error) {
-	var inventory []pricing.Resource
+func HostsInventory(namespace, slug string, tier environment.Tier, hostnames []string) ([]pricing.Resource, error) {
+	var items []pricing.Resource
 	for _, hostname := range hostnames {
 		entry, err := albresources.EntryName(namespace, slug, tier, hostname)
 		if err != nil {
@@ -90,13 +90,13 @@ func InventoryHosts(namespace, slug string, tier environment.Tier, hostnames []s
 		if err != nil {
 			return nil, err
 		}
-		inventory = append(inventory,
+		items = append(items,
 			pricing.Resource{Name: entry, Type: tfCertificateMapEntry, Properties: map[string]any{}},
 			pricing.Resource{Name: neg, Type: tfNetworkEndpointGroup, Properties: map[string]any{"network_endpoint_type": albresources.ServerlessNEG}},
 			pricing.Resource{Name: backend, Type: tfBackendService, Properties: backendProperties(true)},
 		)
 	}
-	return inventory, nil
+	return items, nil
 }
 
 func backendProperties(cdn bool) map[string]any {

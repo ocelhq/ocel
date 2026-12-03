@@ -42,18 +42,18 @@ func Inventory(ns Namespace, tier environment.Tier, parts []string, options ...I
 	if err != nil {
 		return nil, err
 	}
-	inventory := slices.Concat(inventories[provider.BasePart], inventories[RuntimeLayersPart])
+	items := slices.Concat(inventories[provider.BasePart], inventories[RuntimeLayersPart])
 	for _, name := range parts {
-		inventory = append(inventory, inventories[name]...)
+		items = append(items, inventories[name]...)
 	}
-	return inventory, nil
+	return items, nil
 }
 
 func inventoryTemplate(template cfn.Template) ([]pricing.Resource, error) {
 	var out []pricing.Resource
 	for _, resource := range template.Resources {
-		typ, priced := pricedTypes[resource.Type]
-		if !priced {
+		typ, listed := pricedTypes[resource.Type]
+		if !listed {
 			continue
 		}
 		properties := map[string]any{}

@@ -97,8 +97,8 @@ func sharedDatabasePart(b bootstrap.Engine, tier environment.Tier, layouts []Lay
 				strings.Join(users, ", "), SharedDatabasePartName, tier, removal.Retry)
 		},
 	}
-	if entry, priced := (bootstrap.Resource{Kind: bootstrap.KindDatabase, Name: database}).Priced(b.Clients.Region); priced {
-		part.Inventory = []pricing.Resource{entry}
+	if listed, known := (bootstrap.Resource{Kind: bootstrap.KindDatabase, Name: database}).Priced(b.Clients.Region); known {
+		part.Inventory = []pricing.Resource{listed}
 	}
 	return part
 }

@@ -20,7 +20,6 @@ import (
 	scopev1 "github.com/ocelhq/ocel/pkg/proto/common/scope/v1"
 	contractv1 "github.com/ocelhq/ocel/pkg/proto/provider/contract/v1"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
 	variablestorev1 "github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/providerserver"
@@ -167,7 +166,6 @@ const enumVariants = 4
 
 var served = []protoreflect.ServiceDescriptor{
 	contractv1.File_provider_contract_v1_contract_proto.Services().ByName("ProviderService"),
-	costv1.File_provider_cost_v1_cost_proto.Services().ByName("CostService"),
 	variablestorev1.File_provider_variablestore_v1_variablestore_proto.Services().ByName("VariableStoreService"),
 }
 

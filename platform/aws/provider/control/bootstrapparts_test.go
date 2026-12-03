@@ -53,7 +53,7 @@ func TestAnAWSBootstrapsBaseHoldsTheResourcesOfItsCoreStack(t *testing.T) {
 		t.Errorf("base resources = %+v, want %+v", base.Resources, want)
 	}
 	if base.Inventory == nil || len(base.Inventory.Resources) == 0 {
-		t.Errorf("base inventory = %+v, want what the core stack's template prices", base.Inventory)
+		t.Errorf("base inventory = %+v, want what the core stack's template provisions", base.Inventory)
 	}
 }
 
@@ -82,6 +82,6 @@ func TestAnAWSBootstrapsPartsStillReadWhenItsStacksResourcesCannotBeListed(t *te
 		t.Errorf("base resources = %+v, want them unknown", base.Resources)
 	}
 	if base.Inventory == nil || len(base.Inventory.Resources) == 0 {
-		t.Errorf("base inventory = %+v, want the core stack still priced", base.Inventory)
+		t.Errorf("base inventory = %+v, want the core stack still listed", base.Inventory)
 	}
 }

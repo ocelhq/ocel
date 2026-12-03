@@ -78,7 +78,7 @@ func (p *Provider) Hooks() provider.Hooks {
 		CheckBucket:          s3store.Check,
 		EnvSource:            &provider.EnvSourceHooks{ProveIdentity: p.GoogleCredentials.ProveIdentity, EnsureSync: p.EnsureEnvSourceSync},
 		BindingAccess:        &provider.BindingAccessHooks{ForwardPorts: p.ForwardPorts, ServeProxy: p.ServeBindingProxy},
-		Cost:                 &provider.CostHooks{Inventory: p.InventoryDeploy, Estimate: control.EstimateCost},
+		Inventory:            p.InventoryDeploy,
 		Retirement:           &provider.RetirementHooks{Plan: p.PlanRetirement, Retire: p.Retire},
 		ProjectRemoval:       &provider.ProjectRemovalHooks{Plan: p.PlanProjectRemoval, Remove: p.RemoveProject},
 		ListProjectResources: p.ListProjectResources,

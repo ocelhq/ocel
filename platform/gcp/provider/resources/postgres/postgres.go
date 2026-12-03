@@ -26,7 +26,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/refusal"
 	"github.com/ocelhq/ocel/pkg/seal"
 	"github.com/ocelhq/ocel/platform/gcp/provider/component"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/googleretry"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/bootstrap"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
@@ -131,6 +130,9 @@ func pricedProperties(region string, instance *sqladmin.DatabaseInstance) map[st
 			"availability_type": settings.AvailabilityType,
 			"disk_type":         settings.DataDiskType,
 			"disk_size":         settings.DataDiskSizeGb,
+			"ip_configuration": map[string]any{
+				"psc_config": map[string]any{"psc_enabled": settings.IpConfiguration != nil && settings.IpConfiguration.PscConfig != nil && settings.IpConfiguration.PscConfig.PscEnabled},
+			},
 		},
 	}
 }
@@ -822,12 +824,12 @@ func inventoryPostgres(inventory component.Inventory, declared []provider.Resour
 		if err != nil {
 			return err
 		}
-		inventory.Tree.Add(inventory.Environment, inventory.Vendor, cost.SQLInstanceType, instance, inventory.Region, pricedProperties(inventory.Region, &patched.Desired), surface.ListPriced(unknown, pricedSettings)...)
+		inventory.Tree.Add(inventory.Environment, inventory.Vendor, gcloud.SQLInstanceType, instance, inventory.Region, pricedProperties(inventory.Region, &patched.Desired), surface.UnknownProperties(unknown, inventorySettings)...)
 	}
 	return nil
 }
 
-var pricedSettings = map[string]string{
+var inventorySettings = map[string]string{
 	"settings.tier":             "settings.tier",
 	"settings.edition":          "settings.edition",
 	"settings.availabilityType": "settings.availability_type",

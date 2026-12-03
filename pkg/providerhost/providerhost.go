@@ -16,7 +16,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/endpoint"
 	"github.com/ocelhq/ocel/pkg/environment"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	"github.com/ocelhq/ocel/pkg/proto/provider/cost/v1/costv1connect"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/providerserver"
 	"github.com/ocelhq/ocel/pkg/records"
@@ -142,7 +141,6 @@ func New(config Config) (*Host, error) {
 func (h *Host) Mounts() []endpoint.Mount {
 	return []endpoint.Mount{
 		{Path: "/" + contractv1connect.ProviderServiceName + "/", Handler: h},
-		{Path: "/" + costv1connect.CostServiceName + "/", Handler: h},
 	}
 }
 
@@ -165,7 +163,7 @@ func (h *Host) Close() {
 
 func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	procedure := r.URL.Path
-	if !strings.HasPrefix(procedure, "/"+contractv1connect.ProviderServiceName+"/") && !strings.HasPrefix(procedure, "/"+costv1connect.CostServiceName+"/") {
+	if !strings.HasPrefix(procedure, "/"+contractv1connect.ProviderServiceName+"/") {
 		h.fail(w, r, connect.CodeUnimplemented, "this endpoint hosts no %s", procedure)
 		return
 	}
