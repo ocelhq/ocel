@@ -1,9 +1,9 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/runtime/rpc", () => ({
   rpc: { resource: { declare: vi.fn(() => Promise.resolve({})) } },
@@ -13,7 +13,7 @@ const { task } = await import("../src/task/index.js");
 const { topic } = await import("../src/topic/index.js");
 const { worker } = await import("../src/worker/index.js");
 
-async function bundleTasks(outDir: string): Promise<{ evaluate: () => void }> {
+async function bundleTasks(outDir: string): Promise<void> {
   await build({
     configFile: false,
     logLevel: "silent",
@@ -28,10 +28,14 @@ async function bundleTasks(outDir: string): Promise<{ evaluate: () => void }> {
     build: {
       ssr: fileURLToPath(new URL("./fixtures/bundled/tasks.ts", import.meta.url)),
       outDir,
-      rollupOptions: { output: { entryFileNames: "chunk.mjs" } },
+      rollupOptions: { output: { entryFileNames: "first.mjs" } },
     },
   });
-  return import(/* @vite-ignore */ pathToFileURL(join(outDir, "chunk.mjs")).href);
+  await copyFile(join(outDir, "first.mjs"), join(outDir, "second.mjs"));
+}
+
+function loadChunk(dir: string, name: string): Promise<{ evaluate: () => void }> {
+  return import(/* @vite-ignore */ pathToFileURL(join(dir, name)).href);
 }
 
 describe("declaring a run twice", () => {
@@ -75,23 +79,41 @@ describe("declaring a run twice", () => {
     expect(declareAgain).not.toThrow();
   });
 
-  it("takes one declaration a bundler copied into two chunks, each loaded by its own route", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ocel-bundled-"));
-    try {
-      const first = await bundleTasks(join(dir, "first"));
-      const second = await bundleTasks(join(dir, "second"));
-      first.evaluate();
-
-      expect(() => second.evaluate()).not.toThrow();
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
   it("takes a second declaration during discovery, which the dev server refuses instead", () => {
     vi.stubEnv("OCEL_PHASE", "discovery");
     worker("discovered-worker");
 
     expect(() => worker("discovered-worker")).not.toThrow();
+  });
+});
+
+describe("declaring a run in a bundle", () => {
+  let dir: string;
+  let first: { evaluate: () => void };
+  let second: { evaluate: () => void };
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "ocel-bundled-"));
+    await bundleTasks(dir);
+    first = await loadChunk(dir, "first.mjs");
+    second = await loadChunk(dir, "second.mjs");
+  }, 120_000);
+
+  beforeEach(() => {
+    vi.stubEnv("OCEL_PHASE", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("takes one declaration copied into two chunks, each loaded by its own route", () => {
+    first.evaluate();
+
+    expect(() => second.evaluate()).not.toThrow();
   });
 });
