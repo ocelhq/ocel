@@ -11,7 +11,7 @@ services:
   openfga:
     image: openfga/openfga:v1.23.0
     command: run
-    ports: ["127.0.0.1:55452:8080"]
+    ports: ["127.0.0.1:55452:8080", "127.0.0.1:55458:8081"]
   permify:
     image: ghcr.io/permify/permify:v1.7.6
     command: serve

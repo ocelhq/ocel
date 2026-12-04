@@ -14,7 +14,8 @@ case $language in
   typescript) start=(node server.ts) ;;
   python) start=(.venv/bin/python server.py) ; (cd python && uv sync --quiet) ;;
   go) start=(./authz-experiments) ; (cd go && GOWORK=off go build -o authz-experiments .) ;;
-  rust) start=(target/debug/authz-experiments) ; (cd rust && cargo build --quiet) ;;
+  # The Cerbos crate makes its code with protoc while it builds.
+  rust) start=(target/debug/authz-experiments) ; (cd rust && mise exec protoc@36.1 -- cargo build --quiet) ;;
 esac
 
 (cd "$language" && exec "${start[@]}") >"results/$language-$tool.log" 2>&1 &

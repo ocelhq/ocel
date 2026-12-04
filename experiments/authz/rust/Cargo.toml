@@ -1,0 +1,26 @@
+[package]
+name = "authz-experiments"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8"
+casbin = "2.20.0"
+cedar-policy = "4.15.0"
+cerbos = "0.5.0"
+chrono = { version = "0.4", features = ["serde"] }
+openfga-client = "0.6.1"
+oso-cloud = "0.5.4"
+prost-types = "0.14"
+regorus = "0.15.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spicedb-grpc-tonic = "1.0.0"
+sqlx = { version = "0.8", features = ["chrono", "postgres", "runtime-tokio"] }
+tokio = { version = "1", features = ["full"] }
+tonic = "0.14"
