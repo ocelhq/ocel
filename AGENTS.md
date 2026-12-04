@@ -116,6 +116,9 @@ which are tooling.
 - **`skills/`** — the agent skills Ocel publishes for its users, one directory per skill:
   installed with `npx skills add ocelhq/ocel` or `ocel skill install`, and embedded in the
   `ocel` binary. The repo's own maintainer skills stay in `.claude/skills/`, marked internal.
+- **`experiments/`** — runnable comparisons behind a design decision, one directory per question.
+  Nothing in the repo imports them, CI doesn't run them, and each brings its own modules and
+  lockfiles.
 - **`docs/agents/`** — configuration the agent skills read. Not product documentation;
   nothing that explains the code belongs here.
 - **`.github/`** — CI. **`.changes/`** — the release mechanism; the workflow runs the

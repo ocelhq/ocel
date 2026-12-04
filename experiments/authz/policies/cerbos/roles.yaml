@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://api.cerbos.dev/latest/cerbos/policy/v1/Policy.schema.json
+# What someone is to a doc. P is the person, R is the thing.
+apiVersion: api.cerbos.dev/v1
+derivedRoles:
+  name: roles
+  definitions:
+    - name: author
+      parentRoles: ["*"]
+      condition:
+        match:
+          expr: R.attr.authorId == P.id
+    - name: owner
+      parentRoles: ["*"]
+      condition:
+        match:
+          expr: R.attr.folderId in P.attr.owns
+    - name: editor
+      parentRoles: ["*"]
+      condition:
+        match:
+          any:
+            of:
+              - expr: R.attr.folderId in P.attr.editsFolders
+              - expr: R.attr.id in P.attr.editsDocs
+    - name: viewer
+      parentRoles: ["*"]
+      condition:
+        match:
+          any:
+            of:
+              - expr: R.attr.folderId in P.attr.viewsFolders
+              - expr: R.attr.id in P.attr.viewsDocs

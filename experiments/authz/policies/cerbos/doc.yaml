@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=https://api.cerbos.dev/latest/cerbos/policy/v1/Policy.schema.json
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: doc
+  version: default
+  importDerivedRoles: [roles]
+  rules:
+    - actions: [view, edit, delete, publish, share, lock]
+      effect: EFFECT_ALLOW
+      roles: [admin]
+    - actions: [view, edit, delete, share]
+      effect: EFFECT_ALLOW
+      derivedRoles: [author]
+    - actions: [view, edit, share]
+      effect: EFFECT_ALLOW
+      derivedRoles: [owner]
+    - actions: [view, edit]
+      effect: EFFECT_ALLOW
+      derivedRoles: [editor]
+    - actions: [view]
+      effect: EFFECT_ALLOW
+      derivedRoles: [viewer]
+    - actions: [view]
+      effect: EFFECT_ALLOW
+      roles: [member]
+      condition:
+        match:
+          expr: R.attr.status == "published"
+
+    # Roles customers make. A rule can't see which action was asked for, so there is one each.
+    - actions: [view]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"view" in P.attr.actions' } }
+    - actions: [edit]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"edit" in P.attr.actions' } }
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"delete" in P.attr.actions' } }
+    - actions: [publish]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"publish" in P.attr.actions' } }
+    - actions: [share]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"share" in P.attr.actions' } }
+    - actions: [lock]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"lock" in P.attr.actions' } }
+
+    # A deny always wins.
+    - actions: ["*"]
+      effect: EFFECT_DENY
+      roles: ["*"]
+      condition:
+        match:
+          expr: R.attr.companyId != P.attr.companyId
+    - actions: [edit, delete]
+      effect: EFFECT_DENY
+      roles: ["*"]
+      condition:
+        match:
+          expr: R.attr.locked
+    - actions: [publish]
+      effect: EFFECT_DENY
+      derivedRoles: [author]

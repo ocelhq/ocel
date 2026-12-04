@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://api.cerbos.dev/latest/cerbos/policy/v1/Policy.schema.json
+# One policy can't ask another, so the app sends the doc's fields along with the comment,
+# and this repeats who can edit a doc.
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: comment
+  version: default
+  importDerivedRoles: [roles]
+  rules:
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: R.attr.writtenBy == P.id } }
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      roles: [admin]
+      condition: { match: { expr: "!R.attr.locked" } }
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      derivedRoles: [author, owner, editor]
+      condition: { match: { expr: "!R.attr.locked" } }
+    - actions: [delete]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: '"edit" in P.attr.actions && !R.attr.locked' } }
+    - actions: ["*"]
+      effect: EFFECT_DENY
+      roles: ["*"]
+      condition: { match: { expr: R.attr.companyId != P.attr.companyId } }

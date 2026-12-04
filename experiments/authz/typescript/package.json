@@ -1,0 +1,31 @@
+{
+  "name": "authz-experiments",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@authzed/authzed-node": "1.6.1",
+    "@casl/ability": "7.1.4",
+    "@cedar-policy/cedar-wasm": "4.15.0",
+    "@cerbos/grpc": "0.29.4",
+    "@cerbos/orm-drizzle": "0.6.1",
+    "@open-policy-agent/opa": "^2.0.0",
+    "@openfga/sdk": "0.9.8",
+    "@openfga/syntax-transformer": "0.2.3",
+    "@permify/permify-node": "1.7.4",
+    "casbin": "5.51.1",
+    "drizzle-orm": "0.45.4",
+    "express": "^5.1.0",
+    "oso-cloud": "2.7.0",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "typescript": "^5.9.0"
+  }
+}

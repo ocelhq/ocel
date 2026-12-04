@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://api.cerbos.dev/latest/cerbos/policy/v1/Policy.schema.json
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: folder
+  version: default
+  rules:
+    - actions: [view, add, share]
+      effect: EFFECT_ALLOW
+      roles: [admin]
+    - actions: [view, add, share]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: R.id in P.attr.owns } }
+    - actions: [view, add]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: R.id in P.attr.editsFolders } }
+    - actions: [view]
+      effect: EFFECT_ALLOW
+      roles: ["*"]
+      condition: { match: { expr: R.id in P.attr.viewsFolders } }
+    - actions: ["*"]
+      effect: EFFECT_DENY
+      roles: ["*"]
+      condition: { match: { expr: R.attr.companyId != P.attr.companyId } }

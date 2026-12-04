@@ -1,0 +1,64 @@
+use expiration
+
+definition person {}
+
+definition team {
+  relation member: person
+}
+
+/** A role a customer made. What it allows is on the company, as can_view, can_edit and so on. */
+definition role {
+  relation member: person
+}
+
+definition company {
+  relation admin: person
+  relation member: person
+
+  relation can_view: role#member
+  relation can_edit: role#member
+  relation can_delete: role#member
+  relation can_publish: role#member
+  relation can_share: role#member
+  relation can_lock: role#member
+
+  permission manage = admin
+}
+
+definition folder {
+  relation company: company
+  relation parent: folder
+  relation owner: person
+  relation editor: person | team#member | person with expiration | team#member with expiration
+  relation viewer: person | team#member | person with expiration | team#member with expiration
+
+  permission share = owner + parent->share + company->admin
+  permission add = share + editor + parent->add
+  permission view = add + viewer + parent->view
+}
+
+definition doc {
+  relation company: company
+  relation folder: folder
+  relation author: person
+  relation editor: person | team#member | person with expiration | team#member with expiration
+  relation viewer: person | team#member | person with expiration | team#member with expiration
+  relation published: company
+  relation locked: person:*
+
+  permission owned = author + folder->share
+
+  permission view = owned + editor + viewer + folder->view + published->member + company->can_view
+  permission edit = (owned + editor + folder->add + company->can_edit) - locked
+  permission delete = (author + company->admin + company->can_delete) - locked
+  permission publish = (company->admin + company->can_publish) - author
+  permission share = owned + company->can_share
+  permission lock = company->admin + company->can_lock
+}
+
+definition comment {
+  relation doc: doc
+  relation author: person
+
+  permission delete = author + doc->edit
+}

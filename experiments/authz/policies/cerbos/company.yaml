@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://api.cerbos.dev/latest/cerbos/policy/v1/Policy.schema.json
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: company
+  version: default
+  rules:
+    - actions: [manage]
+      effect: EFFECT_ALLOW
+      roles: [admin]
+      condition: { match: { expr: R.id == P.attr.companyId } }

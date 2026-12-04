@@ -1,0 +1,30 @@
+name: authz-experiments
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: postgres }
+    ports: ["127.0.0.1:55450:5432"]
+  spicedb:
+    image: authzed/spicedb:v1.57.1
+    command: serve --grpc-preshared-key=local --datastore-engine=memory
+    ports: ["127.0.0.1:55451:50051"]
+  openfga:
+    image: openfga/openfga:v1.23.0
+    command: run
+    ports: ["127.0.0.1:55452:8080"]
+  permify:
+    image: ghcr.io/permify/permify:v1.7.6
+    command: serve
+    ports: ["127.0.0.1:55453:3478"]
+  cerbos:
+    image: ghcr.io/cerbos/cerbos:0.58.0
+    volumes: ["./policies/cerbos:/policies:ro"]
+    ports: ["127.0.0.1:55454:3593"]
+  opa:
+    image: openpolicyagent/opa:1.23.0
+    command: run --server --addr=0.0.0.0:8181 /policies
+    volumes: ["./policies/opa:/policies:ro"]
+    ports: ["127.0.0.1:55455:8181"]
+  oso:
+    image: public.ecr.aws/osohq/dev-server@sha256:665ddc759af9f8006da2910f5905d97212c1abee15a71a9217b3a8c7e112042c
+    ports: ["127.0.0.1:55456:8080"]

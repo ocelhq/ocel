@@ -1,0 +1,63 @@
+model
+  schema 1.1
+
+type person
+
+type team
+  relations
+    define member: [person]
+
+# A role a customer made. What it allows is on the company, as can_view, can_edit and so on.
+type role
+  relations
+    define member: [person]
+
+type company
+  relations
+    define admin: [person]
+    define member: [person]
+    define can_view: [role#member]
+    define can_edit: [role#member]
+    define can_delete: [role#member]
+    define can_publish: [role#member]
+    define can_share: [role#member]
+    define can_lock: [role#member]
+    define manage: admin
+
+type folder
+  relations
+    define company: [company]
+    define parent: [folder]
+    define owner: [person]
+    define editor: [person, team#member, person with not_ended, team#member with not_ended]
+    define viewer: [person, team#member, person with not_ended, team#member with not_ended]
+    define share: owner or share from parent or admin from company
+    define add: share or editor or add from parent
+    define view: add or viewer or view from parent
+
+type doc
+  relations
+    define company: [company]
+    define folder: [folder]
+    define author: [person]
+    define editor: [person, team#member, person with not_ended, team#member with not_ended]
+    define viewer: [person, team#member, person with not_ended, team#member with not_ended]
+    define published: [company]
+    define locked: [person:*]
+    define owned: author or share from folder
+    define view: owned or editor or viewer or view from folder or member from published or can_view from company
+    define edit: (owned or editor or add from folder or can_edit from company) but not locked
+    define delete: (author or admin from company or can_delete from company) but not locked
+    define publish: (admin from company or can_publish from company) but not author
+    define share: owned or can_share from company
+    define lock: admin from company or can_lock from company
+
+type comment
+  relations
+    define doc: [doc]
+    define author: [person]
+    define delete: author or edit from doc
+
+condition not_ended(now: timestamp, until: timestamp) {
+  now < until
+}

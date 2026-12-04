@@ -1,0 +1,82 @@
+entity person {}
+
+entity team {
+  relation member @person
+}
+
+// A role a customer made. What it allows is on the company, as can_view, can_edit and so on.
+entity role {
+  relation member @person
+}
+
+entity company {
+  relation admin @person
+  relation member @person
+
+  relation can_view @role#member
+  relation can_edit @role#member
+  relation can_delete @role#member
+  relation can_publish @role#member
+  relation can_share @role#member
+  relation can_lock @role#member
+
+  permission manage = admin
+}
+
+// A relationship can't end by itself here, so a share with an end date is a thing of its own.
+entity share {
+  relation with @person @team#member
+
+  attribute until double
+
+  permission active = with and not_ended(until)
+}
+
+rule not_ended(until double) {
+  context.data.now < until
+}
+
+entity folder {
+  relation company @company
+  relation parent @folder
+  relation owner @person
+  relation editor @person @team#member
+  relation viewer @person @team#member
+  relation editor_until @share
+  relation viewer_until @share
+
+  permission share = owner or parent.share or company.admin
+  permission add = share or editor or editor_until.active or parent.add
+  permission view = add or viewer or viewer_until.active or parent.view
+}
+
+entity doc {
+  relation company @company
+  relation folder @folder
+  relation author @person
+  relation editor @person @team#member
+  relation viewer @person @team#member
+  relation editor_until @share
+  relation viewer_until @share
+  relation published @company
+
+  attribute locked boolean
+
+  permission owned = author or folder.share
+  permission edits = owned or editor or editor_until.active or folder.add or company.can_edit
+  permission deletes = author or company.admin or company.can_delete
+
+  permission view = owned or editor or editor_until.active or viewer or viewer_until.active or folder.view or published.member or company.can_view
+  permission edit = edits not locked
+  permission delete = deletes not locked
+  permission publish = (company.admin or company.can_publish) not author
+  permission share = owned or company.can_share
+  permission lock = company.admin or company.can_lock
+}
+
+entity comment {
+  relation doc @doc
+  relation author @person
+
+  permission delete = author or doc.edit
+}

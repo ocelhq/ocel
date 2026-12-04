@@ -1,0 +1,52 @@
+entity Company;
+entity Team;
+entity Role;
+
+entity Person in [Team, Role] = {
+  company: Company,
+  role: String,
+};
+
+entity Folder in [Folder, Company];
+
+entity Doc in [Folder] = {
+  company: Company,
+  author: Person,
+  published: Bool,
+  locked: Bool,
+};
+
+entity Comment in [Doc] = {
+  doc: Doc,
+  author: Person,
+};
+
+action view, edit, share appliesTo {
+  principal: Person,
+  resource: [Doc, Folder],
+  context: { only?: Set<String>, action: String },
+};
+
+action delete appliesTo {
+  principal: Person,
+  resource: [Doc, Comment],
+  context: { only?: Set<String>, action: String },
+};
+
+action publish, lock appliesTo {
+  principal: Person,
+  resource: Doc,
+  context: { only?: Set<String>, action: String },
+};
+
+action add appliesTo {
+  principal: Person,
+  resource: Folder,
+  context: { only?: Set<String>, action: String },
+};
+
+action manage appliesTo {
+  principal: Person,
+  resource: Company,
+  context: { only?: Set<String>, action: String },
+};

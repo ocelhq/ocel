@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# ./run.sh <language> <tool>    starts one app and checks it against every rule
+set -euo pipefail
+cd "$(dirname "$0")"
+language=$1 tool=$2
+export TOOL=$tool PORT=${PORT:-4000}
+export URL=http://127.0.0.1:$PORT OUT=$PWD/results/$language-$tool.json
+mkdir -p results
+
+case $language in
+  typescript) start=(node server.ts) ;;
+  python) start=(.venv/bin/python server.py) ; (cd python && uv sync --quiet) ;;
+  go) start=(./authz-experiments) ; (cd go && GOWORK=off go build -o authz-experiments .) ;;
+  rust) start=(target/debug/authz-experiments) ; (cd rust && cargo build --quiet) ;;
+esac
+
+(cd "$language" && exec "${start[@]}") >"results/$language-$tool.log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null || true' EXIT
+
+for _ in $(seq 100); do
+  curl -s -o /dev/null "$URL/ready" && break
+  kill -0 $server 2>/dev/null || { cat "results/$language-$tool.log"; exit 1; }
+  sleep 0.2
+done
+node app/check.mjs
