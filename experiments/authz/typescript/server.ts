@@ -258,4 +258,4 @@ app.use(
 
 await store.reset();
 await authz.start();
-app.listen(Number(process.env.PORT ?? 4000), "127.0.0.1");
+app.listen(Number(process.env.PORT ?? 55400), "127.0.0.1");

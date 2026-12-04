@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 
-const base = process.env.URL ?? "http://127.0.0.1:4000";
+const base = process.env.URL ?? "http://127.0.0.1:55400";
 
 async function call(who, method, path, body, only) {
   const response = await fetch(base + path, {

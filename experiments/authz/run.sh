@@ -3,9 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 language=$1 tool=$2
-export TOOL=$tool PORT=${PORT:-4000}
+export TOOL=$tool PORT=${PORT:-55400}
 export URL=http://127.0.0.1:$PORT OUT=$PWD/results/$language-$tool.json
 mkdir -p results
+
+# Permify's and SpiceDB's Go clients each register validate.proto, and one binary here has both.
+export GOLANG_PROTOBUF_REGISTRATION_CONFLICT=warn
 
 case $language in
   typescript) start=(node server.ts) ;;
@@ -16,7 +19,7 @@ esac
 
 (cd "$language" && exec "${start[@]}") >"results/$language-$tool.log" 2>&1 &
 server=$!
-trap 'kill $server 2>/dev/null || true' EXIT
+trap 'kill $server 2>/dev/null; wait $server 2>/dev/null || true' EXIT
 
 for _ in $(seq 100); do
   curl -s -o /dev/null "$URL/ready" && break

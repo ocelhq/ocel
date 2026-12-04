@@ -15,7 +15,7 @@ services:
   permify:
     image: ghcr.io/permify/permify:v1.7.6
     command: serve
-    ports: ["127.0.0.1:55453:3478"]
+    ports: ["127.0.0.1:55453:3478", "127.0.0.1:55457:3476"]
   cerbos:
     image: ghcr.io/cerbos/cerbos:0.58.0
     volumes: ["./policies/cerbos:/policies:ro"]

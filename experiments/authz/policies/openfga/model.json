@@ -1,0 +1,360 @@
+{
+  "schema_version": "1.1",
+  "type_definitions": [
+    { "type": "person" },
+    {
+      "metadata": {
+        "relations": { "member": { "directly_related_user_types": [{ "type": "person" }] } }
+      },
+      "relations": { "member": { "this": {} } },
+      "type": "team"
+    },
+    {
+      "metadata": {
+        "relations": { "member": { "directly_related_user_types": [{ "type": "person" }] } }
+      },
+      "relations": { "member": { "this": {} } },
+      "type": "role"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "admin": { "directly_related_user_types": [{ "type": "person" }] },
+          "can_delete": {
+            "directly_related_user_types": [{ "relation": "member", "type": "role" }]
+          },
+          "can_edit": { "directly_related_user_types": [{ "relation": "member", "type": "role" }] },
+          "can_lock": { "directly_related_user_types": [{ "relation": "member", "type": "role" }] },
+          "can_publish": {
+            "directly_related_user_types": [{ "relation": "member", "type": "role" }]
+          },
+          "can_share": {
+            "directly_related_user_types": [{ "relation": "member", "type": "role" }]
+          },
+          "can_view": { "directly_related_user_types": [{ "relation": "member", "type": "role" }] },
+          "manage": {},
+          "member": { "directly_related_user_types": [{ "type": "person" }] }
+        }
+      },
+      "relations": {
+        "admin": { "this": {} },
+        "can_delete": { "this": {} },
+        "can_edit": { "this": {} },
+        "can_lock": { "this": {} },
+        "can_publish": { "this": {} },
+        "can_share": { "this": {} },
+        "can_view": { "this": {} },
+        "manage": { "computedUserset": { "relation": "admin" } },
+        "member": { "this": {} }
+      },
+      "type": "company"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "add": {},
+          "company": { "directly_related_user_types": [{ "type": "company" }] },
+          "editor": {
+            "directly_related_user_types": [
+              { "type": "person" },
+              { "relation": "member", "type": "team" },
+              { "condition": "not_ended", "type": "person" },
+              { "condition": "not_ended", "relation": "member", "type": "team" }
+            ]
+          },
+          "owner": { "directly_related_user_types": [{ "type": "person" }] },
+          "parent": { "directly_related_user_types": [{ "type": "folder" }] },
+          "share": {},
+          "view": {},
+          "viewer": {
+            "directly_related_user_types": [
+              { "type": "person" },
+              { "relation": "member", "type": "team" },
+              { "condition": "not_ended", "type": "person" },
+              { "condition": "not_ended", "relation": "member", "type": "team" }
+            ]
+          }
+        }
+      },
+      "relations": {
+        "add": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "share" } },
+              { "computedUserset": { "relation": "editor" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "add" },
+                  "tupleset": { "relation": "parent" }
+                }
+              }
+            ]
+          }
+        },
+        "company": { "this": {} },
+        "editor": { "this": {} },
+        "owner": { "this": {} },
+        "parent": { "this": {} },
+        "share": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "owner" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "share" },
+                  "tupleset": { "relation": "parent" }
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "admin" },
+                  "tupleset": { "relation": "company" }
+                }
+              }
+            ]
+          }
+        },
+        "view": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "add" } },
+              { "computedUserset": { "relation": "viewer" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "view" },
+                  "tupleset": { "relation": "parent" }
+                }
+              }
+            ]
+          }
+        },
+        "viewer": { "this": {} }
+      },
+      "type": "folder"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "author": { "directly_related_user_types": [{ "type": "person" }] },
+          "company": { "directly_related_user_types": [{ "type": "company" }] },
+          "delete": {},
+          "edit": {},
+          "editor": {
+            "directly_related_user_types": [
+              { "type": "person" },
+              { "relation": "member", "type": "team" },
+              { "condition": "not_ended", "type": "person" },
+              { "condition": "not_ended", "relation": "member", "type": "team" }
+            ]
+          },
+          "folder": { "directly_related_user_types": [{ "type": "folder" }] },
+          "lock": {},
+          "locked": { "directly_related_user_types": [{ "type": "person", "wildcard": {} }] },
+          "owned": {},
+          "publish": {},
+          "published": { "directly_related_user_types": [{ "type": "company" }] },
+          "share": {},
+          "view": {},
+          "viewer": {
+            "directly_related_user_types": [
+              { "type": "person" },
+              { "relation": "member", "type": "team" },
+              { "condition": "not_ended", "type": "person" },
+              { "condition": "not_ended", "relation": "member", "type": "team" }
+            ]
+          }
+        }
+      },
+      "relations": {
+        "author": { "this": {} },
+        "company": { "this": {} },
+        "delete": {
+          "difference": {
+            "base": {
+              "union": {
+                "child": [
+                  { "computedUserset": { "relation": "author" } },
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "admin" },
+                      "tupleset": { "relation": "company" }
+                    }
+                  },
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "can_delete" },
+                      "tupleset": { "relation": "company" }
+                    }
+                  }
+                ]
+              }
+            },
+            "subtract": { "computedUserset": { "relation": "locked" } }
+          }
+        },
+        "edit": {
+          "difference": {
+            "base": {
+              "union": {
+                "child": [
+                  { "computedUserset": { "relation": "owned" } },
+                  { "computedUserset": { "relation": "editor" } },
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "add" },
+                      "tupleset": { "relation": "folder" }
+                    }
+                  },
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "can_edit" },
+                      "tupleset": { "relation": "company" }
+                    }
+                  }
+                ]
+              }
+            },
+            "subtract": { "computedUserset": { "relation": "locked" } }
+          }
+        },
+        "editor": { "this": {} },
+        "folder": { "this": {} },
+        "lock": {
+          "union": {
+            "child": [
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "admin" },
+                  "tupleset": { "relation": "company" }
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "can_lock" },
+                  "tupleset": { "relation": "company" }
+                }
+              }
+            ]
+          }
+        },
+        "locked": { "this": {} },
+        "owned": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "author" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "share" },
+                  "tupleset": { "relation": "folder" }
+                }
+              }
+            ]
+          }
+        },
+        "publish": {
+          "difference": {
+            "base": {
+              "union": {
+                "child": [
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "admin" },
+                      "tupleset": { "relation": "company" }
+                    }
+                  },
+                  {
+                    "tupleToUserset": {
+                      "computedUserset": { "relation": "can_publish" },
+                      "tupleset": { "relation": "company" }
+                    }
+                  }
+                ]
+              }
+            },
+            "subtract": { "computedUserset": { "relation": "author" } }
+          }
+        },
+        "published": { "this": {} },
+        "share": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "owned" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "can_share" },
+                  "tupleset": { "relation": "company" }
+                }
+              }
+            ]
+          }
+        },
+        "view": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "owned" } },
+              { "computedUserset": { "relation": "editor" } },
+              { "computedUserset": { "relation": "viewer" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "view" },
+                  "tupleset": { "relation": "folder" }
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "member" },
+                  "tupleset": { "relation": "published" }
+                }
+              },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "can_view" },
+                  "tupleset": { "relation": "company" }
+                }
+              }
+            ]
+          }
+        },
+        "viewer": { "this": {} }
+      },
+      "type": "doc"
+    },
+    {
+      "metadata": {
+        "relations": {
+          "author": { "directly_related_user_types": [{ "type": "person" }] },
+          "delete": {},
+          "doc": { "directly_related_user_types": [{ "type": "doc" }] }
+        }
+      },
+      "relations": {
+        "author": { "this": {} },
+        "delete": {
+          "union": {
+            "child": [
+              { "computedUserset": { "relation": "author" } },
+              {
+                "tupleToUserset": {
+                  "computedUserset": { "relation": "edit" },
+                  "tupleset": { "relation": "doc" }
+                }
+              }
+            ]
+          }
+        },
+        "doc": { "this": {} }
+      },
+      "type": "comment"
+    }
+  ],
+  "conditions": {
+    "not_ended": {
+      "expression": "now \u003c until",
+      "name": "not_ended",
+      "parameters": {
+        "now": { "type_name": "TYPE_NAME_TIMESTAMP" },
+        "until": { "type_name": "TYPE_NAME_TIMESTAMP" }
+      }
+    }
+  }
+}

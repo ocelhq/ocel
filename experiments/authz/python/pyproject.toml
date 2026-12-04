@@ -1,0 +1,22 @@
+[project]
+name = "authz-experiments"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+  "authzed==1.25.0",
+  "casbin==1.43.0",
+  "cedarpy==4.12.2",
+  "cerbos==0.16.1",
+  "cerbos-sqlalchemy==0.7.1",
+  "fastapi",
+  "openfga-sdk==0.11.0",
+  "httpx",
+  "oso-cloud==2.6.0",
+  "permify==1.7.5",
+  "psycopg[binary]",
+  "sqlalchemy>=2",
+  "uvicorn",
+]
+
+[tool.uv]
+package = false
