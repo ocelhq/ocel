@@ -122,7 +122,7 @@ jobs:
 
       - name: The uv a python fixture's environment is synced with
         if: steps.due.outputs.run == 'true' && inputs.target == 'dev'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: The Docker the image build and the emulator share
         if: steps.due.outputs.run == 'true' && inputs.target == 'gcp'
