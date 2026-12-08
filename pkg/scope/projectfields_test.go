@@ -34,7 +34,7 @@ func TestEveryFieldAProviderCallNamesItsProjectWithIsMarkedAsTheProjectSlug(t *t
 	}
 	for _, service := range servedServices() {
 		for i := range service.Methods().Len() {
-			if string(service.ParentFile().Package()) == "provider.contract.v1" || string(service.ParentFile().Package()) == "provider.cost.v1" {
+			if string(service.ParentFile().Package()) == "provider.contract.v1" {
 				walk(service.Methods().Get(i).Input())
 			}
 		}

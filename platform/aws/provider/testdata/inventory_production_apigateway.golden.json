@@ -250,11 +250,10 @@
       "region": "us-east-1",
       "properties": {
         "engine": "aurora-postgresql",
-        "instance_class": "db.serverless",
-        "serverlessv2_scaling_configuration": {
-          "max_capacity": 8,
-          "min_capacity": 0.5
-        }
+        "instance_class": "db.serverless"
+      },
+      "references": {
+        "cluster_identifier": "project:shop/environment:prod/aws_rds_cluster:main"
       }
     },
     {
@@ -264,9 +263,7 @@
       "type": "aws_secretsmanager_secret",
       "name": "main",
       "region": "us-east-1",
-      "properties": {
-        "managed_by": "rds"
-      }
+      "properties": {}
     },
     {
       "id": "project:shop/environment:prod/aws_s3_bucket:uploads",

@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 
-	awscost "github.com/ocelhq/ocel/platform/aws/provider/cost"
-
 	awsports "github.com/ocelhq/ocel/platform/aws/provider/ports"
 
 	"github.com/ocelhq/ocel/pkg/arch"
@@ -68,17 +66,17 @@ func findContainerFronts(namespace string, tier environment.Tier, resources []pr
 
 func ContainersInventory(_ environment.Tier, fronts RaisedFronts) []pricing.Resource {
 	inventory := []pricing.Resource{
-		{Name: awsports.ContainersSlug, Type: awscost.TerraformECSCluster, Properties: map[string]any{}},
+		{Name: awsports.ContainersSlug, Type: awsports.TerraformECSCluster, Properties: map[string]any{}},
 	}
 	if fronts.Private {
-		inventory = append(inventory, pricing.Resource{Name: awsports.ContainersSlug, Type: awscost.TerraformLoadBalancer, Properties: map[string]any{"load_balancer_type": "application", "internal": true}})
+		inventory = append(inventory, pricing.Resource{Name: awsports.ContainersSlug, Type: awsports.TerraformLoadBalancer, Properties: map[string]any{"load_balancer_type": "application", "internal": true}})
 	}
-	inventory = append(inventory, pricing.Resource{Name: awsports.ContainersSlug, Type: awscost.TerraformLogGroup, Properties: map[string]any{"retention_in_days": ContainersLogRetentionDays}})
+	inventory = append(inventory, pricing.Resource{Name: awsports.ContainersSlug, Type: awsports.TerraformLogGroup, Properties: map[string]any{"retention_in_days": ContainersLogRetentionDays}})
 	if fronts.Public {
 		public := naming.Join(naming.WordSeparator, awsports.ContainersSlug, "public")
 		inventory = append(inventory,
-			pricing.Resource{Name: public, Type: awscost.TerraformLoadBalancer, Properties: map[string]any{"load_balancer_type": "application", "internal": false}},
-			pricing.Resource{Name: naming.Join(naming.WordSeparator, awsports.ContainersSlug, "liveness"), Type: awscost.TerraformLambdaFunction, Properties: map[string]any{
+			pricing.Resource{Name: public, Type: awsports.TerraformLoadBalancer, Properties: map[string]any{"load_balancer_type": "application", "internal": false}},
+			pricing.Resource{Name: naming.Join(naming.WordSeparator, awsports.ContainersSlug, "liveness"), Type: awsports.TerraformLambdaFunction, Properties: map[string]any{
 				"runtime":           awsports.LambdaNodeRuntime,
 				"memory_size":       awsports.LambdaDefaultMemoryMB,
 				"architectures":     []any{arch.X8664},

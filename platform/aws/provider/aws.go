@@ -52,7 +52,7 @@ func (p *Provider) Hooks() provider.Hooks {
 	hooks.EnsureImageRegistry = p.EnsureImageRegistry
 	hooks.OpenRegistryImages = p.OpenRegistryImages
 	hooks.BindingAccess = &provider.BindingAccessHooks{ForwardPorts: p.ForwardPorts, ServeProxy: hooks.BindingAccess.ServeProxy}
-	hooks.Cost = &provider.CostHooks{Inventory: p.InventoryDeploy, Estimate: hooks.Cost.Estimate}
+	hooks.Inventory = p.InventoryDeploy
 	hooks.Retirement = &provider.RetirementHooks{Plan: p.PlanRetirement, Retire: p.Retire}
 	return hooks
 }

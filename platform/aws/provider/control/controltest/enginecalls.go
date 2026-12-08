@@ -53,8 +53,8 @@ func EngineCalls(ctx context.Context, p provider.Provider) (map[string]func() er
 			_, err := hooks.BindingAccess.ForwardPorts(ctx, provider.PortForwardRequest{Tier: environment.TierProduction, Bindings: []provider.Binding{{Name: "main", Type: provider.BindingPostgres}}}, progress.Discard())
 			return err
 		},
-		"Hooks().Cost.Inventory": func() error {
-			_, err := hooks.Cost.Inventory(ctx, provider.InventoryRequest{Edge: edges.DefaultKind, Deploy: provider.DeploySpec{Tier: environment.TierProduction, Slug: "shop", Env: "prod"}})
+		"Hooks().Inventory": func() error {
+			_, err := hooks.Inventory(ctx, provider.InventoryRequest{Edge: edges.DefaultKind, Deploy: provider.DeploySpec{Tier: environment.TierProduction, Slug: "shop", Env: "prod"}})
 			return err
 		},
 		"Hooks().Retirement.Plan":   func() error { _, err := hooks.Retirement.Plan(ctx, live, progress.Discard()); return err },

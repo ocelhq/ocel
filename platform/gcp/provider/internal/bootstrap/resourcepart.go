@@ -97,13 +97,13 @@ func (p ResourcePart) Items(names names.Names, tier environment.Tier) []Resource
 }
 
 func (p ResourcePart) Inventory(names names.Names, tier environment.Tier, region string) []pricing.Resource {
-	var inventory []pricing.Resource
+	var items []pricing.Resource
 	for _, item := range p.items(names, tier) {
-		if each, priced := item.Priced(region); priced {
-			inventory = append(inventory, each)
+		if each, known := item.Priced(region); known {
+			items = append(items, each)
 		}
 	}
-	return inventory
+	return items
 }
 
 func (p ResourcePart) Removable() RemovablePart {

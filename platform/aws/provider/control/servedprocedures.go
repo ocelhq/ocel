@@ -2,7 +2,6 @@ package control
 
 import (
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	"github.com/ocelhq/ocel/pkg/proto/provider/cost/v1/costv1connect"
 )
 
 func ServedProcedures() []string {
@@ -40,6 +39,5 @@ func ServedProcedures() []string {
 		contractv1connect.ProviderServiceListProjectsProcedure,
 		contractv1connect.ProviderServiceGetProjectProcedure,
 		contractv1connect.ProviderServiceDescribeProjectProcedure,
-		costv1connect.CostServicePriceProcedure,
 	}
 }

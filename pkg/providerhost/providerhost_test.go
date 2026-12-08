@@ -24,7 +24,6 @@ import (
 	endpointv1 "github.com/ocelhq/ocel/pkg/proto/endpoint/v1"
 	contractv1 "github.com/ocelhq/ocel/pkg/proto/provider/contract/v1"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 	"github.com/ocelhq/ocel/pkg/provider/providerserver"
@@ -93,7 +92,6 @@ func everyProcedure() []string {
 	var procedures []string
 	for _, service := range []protoreflect.ServiceDescriptor{
 		contractv1.File_provider_contract_v1_contract_proto.Services().ByName("ProviderService"),
-		costv1.File_provider_cost_v1_cost_proto.Services().ByName("CostService"),
 	} {
 		methods := service.Methods()
 		for i := range methods.Len() {

@@ -23,7 +23,6 @@ import (
 	consolev1 "github.com/ocelhq/ocel/pkg/proto/console/v1"
 	"github.com/ocelhq/ocel/pkg/proto/console/v1/consolev1connect"
 	"github.com/ocelhq/ocel/pkg/proto/provider/contract/v1/contractv1connect"
-	"github.com/ocelhq/ocel/pkg/proto/provider/cost/v1/costv1connect"
 	"github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1/variablestorev1connect"
 	"github.com/ocelhq/ocel/pkg/providerhost"
 )
@@ -188,7 +187,7 @@ func TestTheConnectorServesControlCallsAndVariables(t *testing.T) {
 	t.Cleanup(host.Close)
 
 	cfg := aws.Config{Region: "eu-west-2", Credentials: credentials.NewStaticCredentialsProvider("AKID", "secret", "")}
-	want := []string{contractv1connect.ProviderServiceName, costv1connect.CostServiceName, variablestorev1connect.VariableStoreServiceName}
+	want := []string{contractv1connect.ProviderServiceName, variablestorev1connect.VariableStoreServiceName}
 	if got := (endpoint.Spec{Mounts: mounts(host, cfg, nil)}).Services(); !slices.Equal(got, want) {
 		t.Errorf("the connector serves %v, want %v", got, want)
 	}

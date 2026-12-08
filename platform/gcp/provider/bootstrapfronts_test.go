@@ -608,7 +608,7 @@ func TestTheCloudflareOriginPartHoldsNoLoadBalancerAndOnlyTheCloudflareEdgePulls
 	stack := provider.BootstrapStack{Name: read.Project + "/" + string(read.Tier) + "/" + bootstrap.CloudflareOriginPart, Part: bootstrap.CloudflareOriginPart, Present: true}
 	for _, part := range bootstrap.SurveyedParts(b, read, []provider.BootstrapStack{stack}) {
 		if part.Name == bootstrap.CloudflareOriginPart && part.Inventory != nil {
-			t.Errorf("the described %q part is inventoried as %+v, want no priced load balancer", bootstrap.CloudflareOriginPart, part.Inventory)
+			t.Errorf("the described %q part is listed as %+v, want no load balancer", bootstrap.CloudflareOriginPart, part.Inventory)
 		}
 	}
 }

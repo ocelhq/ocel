@@ -8,7 +8,6 @@ import (
 	scopev1 "github.com/ocelhq/ocel/pkg/proto/common/scope/v1"
 	endpointv1 "github.com/ocelhq/ocel/pkg/proto/endpoint/v1"
 	contractv1 "github.com/ocelhq/ocel/pkg/proto/provider/contract/v1"
-	costv1 "github.com/ocelhq/ocel/pkg/proto/provider/cost/v1"
 	variablestorev1 "github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1"
 	"github.com/ocelhq/ocel/pkg/proto/provider/variablestore/v1/variablestorev1connect"
 	runnerv1 "github.com/ocelhq/ocel/pkg/proto/runner/v1"
@@ -19,7 +18,6 @@ func servedServices() []protoreflect.ServiceDescriptor {
 	var services []protoreflect.ServiceDescriptor
 	for _, file := range []protoreflect.FileDescriptor{
 		contractv1.File_provider_contract_v1_contract_proto,
-		costv1.File_provider_cost_v1_cost_proto,
 		variablestorev1.File_provider_variablestore_v1_variablestore_proto,
 		runnerv1.File_runner_v1_runner_proto,
 		runnerv1.File_runner_v1_jobagent_proto,

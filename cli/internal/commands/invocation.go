@@ -51,6 +51,7 @@ type Invocation struct {
 	CloudOffer        func(ctx context.Context, creds console.Credentials) (*console.CloudOffer, error)
 	CloudSessions     *CloudSessions
 	JobContext        *jobcontext.Context
+	Prices            Prices
 }
 
 func (i Invocation) LoadProject(ctx context.Context, cwd string) (*project.Project, error) {

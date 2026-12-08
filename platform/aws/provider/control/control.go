@@ -116,7 +116,7 @@ func (p *Provider) Hooks() provider.Hooks {
 		OpenRegistryImages:  refuseOpeningRegistryImages,
 		EnvSource:           &provider.EnvSourceHooks{ProveIdentity: p.ProveIdentity, EnsureSync: p.EnsureEnvSourceSync},
 		BindingAccess:       &provider.BindingAccessHooks{ForwardPorts: refuseForwardingPorts, ServeProxy: p.ServeBindingProxy},
-		Cost:                &provider.CostHooks{Inventory: refuseTakingInventory, Estimate: p.EstimateCost},
+		Inventory:           refuseTakingInventory,
 		Retirement:          &provider.RetirementHooks{Plan: refusePlanningRetirement, Retire: refuseRetiring},
 		ContainerReleases:   &provider.ContainerReleaseHooks{ScaleUp: p.ScaleUpContainerReleases, ScaleDown: p.ScaleDownContainerReleases},
 

@@ -1,11 +1,16 @@
 package transform
 
 import (
+	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/provider/transform/transformtest"
 )
 
@@ -230,4 +235,44 @@ func TestNodePassEvaluate(t *testing.T) {
 			t.Errorf("tags = %v, want team", got)
 		}
 	})
+}
+
+func TestEvaluationsOfOneProjectAtOnceEachRunTheirOwnTransforms(t *testing.T) {
+	t.Parallel()
+
+	const evaluations = 12
+	modules := map[string]string{}
+	for i := range evaluations {
+		modules[fmt.Sprintf("m%d.transform.ts", i)] = fmt.Sprintf(`
+			import { defineTransform } from "@ocel/transforms"
+			export default defineTransform({ aws: { function: { lambda: { memorySize: %d } } } })
+		`, 1000+i)
+	}
+	root := transformtest.Root(t, modules)
+	start := make(chan struct{})
+	var running sync.WaitGroup
+	for i := range evaluations {
+		pass := NodePass{Root: root, Modules: []string{fmt.Sprintf("./m%d.transform.ts", i)}, External: []string{"@pulumi/*"}}
+		running.Go(func() {
+			<-start
+			results, err := pass.Evaluate(t.Context(), functionRequest())
+			if err != nil {
+				t.Errorf("evaluation %d = %v", i, err)
+				return
+			}
+			if got := results[0].Patches["lambda"]["memorySize"]; got != float64(1000+i) {
+				t.Errorf("evaluation %d set memorySize %v, want its own module's %d", i, got, 1000+i)
+			}
+		})
+	}
+	close(start)
+	running.Wait()
+
+	left, err := os.ReadDir(filepath.Join(root, buildoutput.StateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Errorf("the evaluations left %v behind", left)
+	}
 }

@@ -133,7 +133,7 @@ func (p *Provider) Hooks() provider.Hooks {
 		CheckBucket:          refuseCheckBucket,
 		EnvSource:            &provider.EnvSourceHooks{ProveIdentity: p.GoogleCredentials.ProveIdentity, EnsureSync: refuseEnsureEnvSourceSync},
 		BindingAccess:        &provider.BindingAccessHooks{ForwardPorts: refuseForwardPorts, ServeProxy: refuseServeBindingProxy},
-		Cost:                 &provider.CostHooks{Inventory: refuseInventory, Estimate: EstimateCost},
+		Inventory:            refuseInventory,
 		Retirement:           &provider.RetirementHooks{Plan: refusePlanRetirement, Retire: refuseRetire},
 		ProjectRemoval:       &provider.ProjectRemovalHooks{Plan: refusePlanProjectRemoval, Remove: refuseRemoveProject},
 		ListProjectResources: p.ListProjectResources,

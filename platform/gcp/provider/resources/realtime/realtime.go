@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/ocelhq/ocel/pkg/environment"
@@ -18,7 +17,6 @@ import (
 	"github.com/ocelhq/ocel/pkg/records"
 	"github.com/ocelhq/ocel/pkg/refusal"
 	"github.com/ocelhq/ocel/platform/gcp/provider/component"
-	"github.com/ocelhq/ocel/platform/gcp/provider/cost"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/bootstrap"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/gcloud"
 	"github.com/ocelhq/ocel/platform/gcp/provider/internal/names"
@@ -345,33 +343,30 @@ func inventoryRealtime(inventory component.Inventory, declared []provider.Resour
 		if err != nil {
 			return err
 		}
-		tree.Add(environment, inventory.Vendor, cost.SecretManagerSecretType, signing, region, secret.Properties)
+		tree.Add(environment, inventory.Vendor, gcloud.SecretManagerSecretType, signing, region, secret.Properties)
 	}
 	keys, err := names.RealtimeKeysSecret(req.Deploy.Tier, req.Deploy.Slug, req.Deploy.Env)
 	if err != nil {
 		return err
 	}
-	tree.Add(environment, inventory.Vendor, cost.SecretManagerSecretType, keys, region, secret.Properties)
+	tree.Add(environment, inventory.Vendor, gcloud.SecretManagerSecretType, keys, region, secret.Properties)
 	gateway, err := names.RealtimeGateway(req.Deploy.Slug, req.Deploy.Env)
 	if err != nil {
 		return err
 	}
-	tree.Add(environment, inventory.Vendor, cost.PubSubTopicType, gateway, region, map[string]any{})
-	tree.Add(environment, inventory.Vendor, cost.PubSubSubscriptionType, gateway, region, map[string]any{})
-	tree.Add(environment, inventory.Vendor, cost.CloudRunServiceType, gateway, region, map[string]any{
-		"location":      region,
-		"ingress":       run.IngressEverywhere,
-		"holds_sockets": true,
-		"template": map[string]any{
-			"scaling":                          map[string]any{"min_instance_count": 0, "max_instance_count": realtimeGatewayInstances},
-			"max_instance_request_concurrency": realtimeGatewayConcurrency,
-			"containers": []any{map[string]any{
-				"resources": map[string]any{
-					"cpu_idle": true,
-					"limits":   map[string]any{"cpu": realtimeGatewayCPU, "memory": strconv.Itoa(realtimeGatewayMemoryMiB) + "Mi"},
-				},
-			}},
-		},
-	})
+	tree.Add(environment, inventory.Vendor, gcloud.PubSubTopicType, gateway, region, map[string]any{})
+	tree.Add(environment, inventory.Vendor, gcloud.PubSubSubscriptionType, gateway, region, map[string]any{})
+	ref := provider.StackRef{Project: req.Deploy.Slug, Tier: req.Deploy.Tier, Name: req.Deploy.Infra}
+	serving, err := realtimeGatewayServing(names, ref, gateway, "", "", "", "")
+	if err != nil {
+		return err
+	}
+	sent, err := run.ServiceOf(serving)
+	if err != nil {
+		return err
+	}
+	properties := run.PropertiesOf(sent)
+	properties["location"] = region
+	tree.Add(environment, inventory.Vendor, gcloud.CloudRunServiceType, gateway, region, properties)
 	return nil
 }

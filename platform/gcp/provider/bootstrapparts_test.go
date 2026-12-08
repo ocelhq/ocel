@@ -34,10 +34,10 @@ func TestAGCPBootstrapsPartsAreTheBaseItemsEachInstalledPartAndEachEdgePart(t *t
 		t.Errorf("base holds %d resources, want one per base item", len(base.Resources))
 	}
 	if base.Inventory == nil || len(base.Inventory.Resources) != len(base.Resources) || base.Inventory.Region != "europe-west1" {
-		t.Errorf("base inventory = %+v, want every base item priced in the tier's region", base.Inventory)
+		t.Errorf("base inventory = %+v, want every base item listed in the tier's region", base.Inventory)
 	}
 	if origin := parts[1]; origin.Inventory != nil || origin.Summary == "" {
-		t.Errorf("%s = %+v, want it summarised and unpriced: it holds secrets and an asset reader, and no load balancer", bootstrap.CloudflareOriginPart, origin)
+		t.Errorf("%s = %+v, want it summarised and listing nothing: it holds secrets and an asset reader, and no load balancer", bootstrap.CloudflareOriginPart, origin)
 	}
 	if edgePart := parts[2]; !edgePart.Current || edgePart.Inventory != nil {
 		t.Errorf("edge part = %+v, want it current and its idle cost unknown", edgePart)
