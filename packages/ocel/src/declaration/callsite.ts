@@ -1,4 +1,5 @@
-const frameRE = /\(?((?:\/|file:|[A-Za-z]:\\)[^()]+?):(\d+):\d+\)?$/;
+const frameRE = /^at (?:async )?(?:[^(]* \()?((?:\/|file:|[A-Za-z]:\\).+?):(\d+):\d+\)?$/;
+const unbundledRE = /[/\\]declaration[/\\]callsite\.[jt]s$/;
 
 interface Site {
   file: string;
@@ -22,7 +23,8 @@ function isUnder(file: string, dir: string): boolean {
 /**
  * The file and line of the innermost frame outside this package and outside
  * `node_modules` — the user code whose call reached the SDK. Undefined when the
- * stack names no such frame.
+ * stack names no such frame, and in a bundle without source maps, where every line
+ * is the bundler's.
  */
 export function callSite(): Site | undefined {
   let ownRoot: string | undefined;
@@ -30,6 +32,7 @@ export function callSite(): Site | undefined {
     const site = parseFrame(frame);
     if (!site) continue;
     if (ownRoot === undefined) {
+      if (!unbundledRE.test(site.file)) return undefined;
       ownRoot = parentOf(parentOf(site.file));
       continue;
     }

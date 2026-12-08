@@ -25,14 +25,14 @@ runs:
         set -euo pipefail
         deadline=$((SECONDS + LIMIT * 60))
         while :; do
-          uploaded=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=binaries" --jq '.total_count' || echo 0)
-          if [ "$uploaded" != 0 ]; then
+          if uploaded=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=binaries" --jq '.total_count') &&
+            [ "$uploaded" != 0 ]; then
             echo "the binaries are uploaded"
             exit 0
           fi
-          ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --paginate \
-            --jq '.jobs[] | select(.name | endswith("Binaries")) | select(.status == "completed" and .conclusion != "success") | .conclusion' || true)
-          if [ -n "$ended" ]; then
+          if ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --paginate \
+            --jq '.jobs[] | select(.name | endswith("Binaries")) | select(.status == "completed" and .conclusion != "success") | .conclusion') &&
+            [ -n "$ended" ]; then
             echo "::error::the Binaries job of this run ended $ended, so there is nothing to wait for"
             exit 1
           fi
