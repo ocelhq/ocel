@@ -56,16 +56,30 @@ export function createRouter(app: App): Router {
     afterFiles: app.routes.afterFiles.map(toPathWithoutSlash),
     fallback: app.routes.fallback.map(toPathWithoutSlash),
   };
+  const slashedRoutes = {
+    ...routes,
+    beforeMiddleware: routes.beforeMiddleware.map(fromPathWithoutSlash),
+    beforeFiles: routes.beforeFiles.map(fromPathWithoutSlash),
+    afterFiles: routes.afterFiles.map(fromPathWithoutSlash),
+    onMatch: routes.onMatch.map(fromPathWithoutSlash),
+    fallback: routes.fallback.map(fromPathWithoutSlash),
+  };
   return async (url, requestHeaders, askProxy) => {
     const location = await canonicalPath(url, requestHeaders, slashes);
     if (location) return { kind: "redirect", status: 308, location, headers: new Headers() };
-    return decide({ ...app, routes }, paths, url, requestHeaders, askProxy);
+    const matching = app.trailingSlash || url.pathname.endsWith("/") ? slashedRoutes : routes;
+    return decide({ ...app, routes: matching }, paths, url, requestHeaders, askProxy);
   };
 }
 
 const toPathWithoutSlash = <Rule extends { destination?: string }>(rule: Rule): Rule => ({
   ...rule,
   destination: rule.destination?.replace(/^(\/[^?]+)\/(?=\?|$)/, "$1"),
+});
+
+const fromPathWithoutSlash = <Rule extends { sourceRegex: string }>(rule: Rule): Rule => ({
+  ...rule,
+  sourceRegex: rule.sourceRegex.replace(/(?<!\\)\\\/\(\?:\\\/\)\?\$$/, "(?:\\/)?$"),
 });
 
 const isSlashRule = (rule: object) => "priority" in rule && rule.priority === true;

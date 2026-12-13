@@ -6,12 +6,14 @@ const config: NextConfig = {
     return [
       { source: "/blog/:slug", headers: [{ key: "x-from-config", value: "blog :slug" }] },
       { source: "/robots.txt", headers: [{ key: "x-robots", value: "yes" }] },
+      { source: "/slashed/:slug/", headers: [{ key: "x-slashed", value: "yes" }] },
     ];
   },
   async redirects() {
     return [
       { source: "/old-blog/:slug", destination: "/blog/:slug", permanent: true },
       { source: "/old-photo.png", destination: "/photo.png", permanent: true },
+      { source: "/old-slashed/:slug/", destination: "/blog/:slug/", permanent: true },
       { source: "/temporary", destination: "/time?moved=1", permanent: false },
       {
         source: "/only-for-cookie",
@@ -24,7 +26,9 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [{ source: "/robots-alias", destination: "/robots.txt" }],
-      afterFiles: [{ source: "/shut/:name", destination: "/closed/:name/" },
+      afterFiles: [
+        { source: "/shut/:name", destination: "/closed/:name/" },
+        { source: "/slashed/:slug/", destination: "/blog/:slug/" },
         { source: "/articles/:slug", destination: "/blog/:slug?from=articles" }],
       fallback: [{ source: "/elsewhere/:path*", destination: `${process.env.ELSEWHERE ?? "http://127.0.0.1:1"}/:path*` }],
     };
