@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
@@ -42,13 +43,12 @@ type Functions struct {
 	bucket  *account.Bucket
 	client  *lambdaweb.Client
 	logs    compute.Logs
-	report  func(string)
 }
 
 var _ compute.Functions = (*Functions)(nil)
 
-func New(a account.Account, bucket *account.Bucket, report func(string)) *Functions {
-	return &Functions{account: a, bucket: bucket, client: lambdaweb.NewFromConfig(a.Config), logs: compute.NewLogs(a.Config), report: report}
+func New(a account.Account, bucket *account.Bucket) *Functions {
+	return &Functions{account: a, bucket: bucket, client: lambdaweb.NewFromConfig(a.Config), logs: compute.NewLogs(a.Config)}
 }
 
 func (f *Functions) LogGroups(app provider.AppID) []string {
@@ -126,6 +126,8 @@ func (f *Functions) revisionConfig(p compute.Package, object account.Object) *ty
 }
 
 func (f *Functions) createRevision(ctx context.Context, p compute.Package, config *types.RevisionConfig) (revision, checkEndpoint string, err error) {
+	ctx, end := progress.Start(ctx, "creating the release")
+	defer end(&err)
 	name := naming.Function(p.Build.App)
 	checkEndpoint = newCheckEndpoint()
 	_, exists, err := f.FindRepository(ctx, p.Build.App)
@@ -134,7 +136,6 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 	}
 
 	if !exists {
-		f.report("Creating the web function " + name)
 		err := compute.RetryUntilRoleIsReady(ctx, func() error {
 			created, err := f.client.CreateWebFunction(ctx, &lambdaweb.CreateWebFunctionInput{
 				FunctionName:   &name,
@@ -150,6 +151,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 		if err != nil {
 			return "", "", apierror.Wrap(err, "create the web function %s", name)
 		}
+		progress.Change(ctx, "created web function %s", name)
 		return revision, checkEndpoint, f.awaitRevision(ctx, name, revision)
 	}
 
@@ -346,7 +348,11 @@ func (f *Functions) deleteFunction(ctx context.Context, name string) error {
 		o.MinDelay, o.MaxDelay = compute.PollInterval, 4*compute.PollInterval
 	})
 	err = waiter.Wait(ctx, &lambdaweb.GetWebFunctionInput{FunctionName: &name}, settleTimeout)
-	return apierror.Wrap(err, "wait for %s to be deleted", name)
+	if err != nil {
+		return apierror.Wrap(err, "wait for %s to be deleted", name)
+	}
+	progress.Change(ctx, "deleted web function %s", name)
+	return nil
 }
 
 func (f *Functions) listEndpoints(ctx context.Context, name string) ([]types.FunctionEndpointSummary, error) {

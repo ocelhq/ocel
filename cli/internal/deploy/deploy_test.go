@@ -3,16 +3,17 @@ package deploy
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/framework"
+	"github.com/ocelhq/ocel/cli/internal/interrupt"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
@@ -28,13 +29,20 @@ func newDeployment() *deployment {
 
 func (d *deployment) run(t *testing.T, apps ...project.App) error {
 	t.Helper()
-	return Run(t.Context(), Options{
+	return d.runIn(t.Context(), t, apps...)
+}
+
+func (d *deployment) runIn(ctx context.Context, t *testing.T, apps ...project.App) error {
+	t.Helper()
+	result, err := Run(ctx, Options{
 		Project:    project.Project{Dir: t.TempDir(), Apps: apps},
 		Provider:   d.provider,
 		Repository: d.repository,
-		Log:        io.Discard,
-		OnLive:     func(app, url string) { d.urls[app] = url },
 	})
+	for _, app := range result.Apps {
+		d.urls[app.Name] = app.URL
+	}
+	return err
 }
 
 func (d *deployment) wantLive(t *testing.T, app, want string) {
@@ -94,4 +102,27 @@ func TestAGuessedNameNeverReplacesAnotherRepositorysApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.wantLive(t, "web", "ours")
+}
+
+func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
+	for during, want := range map[string]string{
+		"Building web":          "The release that was live still is.",
+		"Releasing web":         "The release that was live still is.",
+		"Promoting web":         "The new release of web may be live already.",
+		"Deleting old releases": "The new release of web is live.",
+	} {
+		t.Run(during, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			d := newDeployment()
+			err := d.runIn(progress.WithObserver(ctx, func(e progress.Event) {
+				if e.Text == during {
+					cancel(interrupt.Err)
+				}
+			}), t, appThat("web", "web 1"))
+			var known *failure.Error
+			if !errors.As(err, &known) || known.Hint != want || !errors.Is(err, interrupt.Err) {
+				t.Errorf("got %#v, want %q", err, want)
+			}
+		})
+	}
 }

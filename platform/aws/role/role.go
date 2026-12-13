@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/iam/types"
 
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 )
@@ -33,7 +34,10 @@ func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string,
 		iamTags = append(iamTags, types.Tag{Key: aws.String(key), Value: aws.String(value)})
 	}
 	_, err = r.client.CreateRole(ctx, &iam.CreateRoleInput{RoleName: &name, AssumeRolePolicyDocument: aws.String(trustLambda), Tags: iamTags})
-	if err != nil && !apierror.AlreadyExists(err) {
+	switch {
+	case err == nil:
+		progress.Change(ctx, "created role %s", name)
+	case !apierror.AlreadyExists(err):
 		return "", apierror.Wrap(err, "create the role %s", name)
 	}
 
@@ -54,7 +58,14 @@ func (r *Roles) Delete(ctx context.Context, name string) error {
 		return apierror.Wrap(err, "delete the policy of the role %s", name)
 	}
 	_, err = r.client.DeleteRole(ctx, &iam.DeleteRoleInput{RoleName: &name})
-	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete the role %s", name)
+	if apierror.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return apierror.Wrap(err, "delete the role %s", name)
+	}
+	progress.Change(ctx, "deleted role %s", name)
+	return nil
 }
 
 func (r *Roles) writeLogsPolicy(logGroups []string) (string, error) {

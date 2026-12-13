@@ -12,12 +12,14 @@ const (
 	exitUsage   = 2
 )
 
+func isInterruption(err error) bool { return errors.Is(err, interrupt.Err) }
+
 func ExitCode(err error) int {
 	var known *failure.Error
 	switch {
 	case err == nil:
 		return 0
-	case errors.Is(err, interrupt.Err):
+	case isInterruption(err):
 		return interrupt.ExitCode
 	case errors.As(err, &known) && known.Code == failure.InvalidUsage:
 		return exitUsage

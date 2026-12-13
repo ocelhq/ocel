@@ -1,9 +1,8 @@
 package terminal
 
 import (
+	"context"
 	"errors"
-	"fmt"
-	"io"
 	"io/fs"
 	"strings"
 	"syscall"
@@ -14,21 +13,36 @@ import (
 
 const bugHint = "this is a bug in ocel; please report it"
 
-func PrintFailure(w io.Writer, err error) {
+func (s *Screen) Fail(err error, logFile string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.live.clear()
 	code, hint, output := describe(err)
+	if output == "" {
+		s.leaveGap()
+	}
 	if code == failure.Interrupted {
-		fmt.Fprintln(w, strings.TrimSpace("Interrupted. "+hint))
+		s.print(strings.TrimSpace("Interrupted. " + hint))
 		return
 	}
 	if output != "" {
-		fmt.Fprintf(w, "%s\n\n", indent(output))
+		s.print(indent(output))
+		s.print("")
 	}
-	if code == "" {
-		fmt.Fprintf(w, "Error: %v\n", err)
-	} else {
-		fmt.Fprintf(w, "Error: %v (%s)\n", err, code)
+
+	suffix := ""
+	if code != "" {
+		suffix = " " + s.paint(grey, "("+string(code)+")")
 	}
-	fmt.Fprintf(w, "Hint: %s\n", hint)
+	s.print(s.paint(boldRed, "Error:") + " " + err.Error() + suffix)
+	s.print(s.paint(bold, "Hint:") + " " + hint)
+	if logFile != "" {
+		s.print(s.paint(grey, "Log:  "+logFile))
+	}
+}
+
+func wasInterrupted(err error) bool {
+	return errors.Is(err, interrupt.Err) || errors.Is(err, context.Canceled)
 }
 
 func describe(err error) (code failure.Code, hint, output string) {

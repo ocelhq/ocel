@@ -6,6 +6,7 @@ import (
 )
 
 type Provider interface {
+	Destination() string
 	FindRepository(ctx context.Context, app AppID) (repository string, exists bool, err error)
 	CreateRelease(ctx context.Context, build Build) (Release, error)
 	Promote(ctx context.Context, release Release) (url string, err error)
@@ -13,12 +14,7 @@ type Provider interface {
 	DeleteApp(ctx context.Context, app AppID) error
 }
 
-type Open func(ctx context.Context, settings Settings) (Provider, error)
-
-type Settings struct {
-	Options json.RawMessage
-	Report  func(message string)
-}
+type Open func(ctx context.Context, options json.RawMessage) (Provider, error)
 
 type AppID struct {
 	Name        string

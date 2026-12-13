@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
 const (
@@ -27,7 +29,9 @@ func RetryUntilRoleIsReady(ctx context.Context, create func() error) error {
 	}
 }
 
-func AwaitSwitchover(ctx context.Context, url string, isNewRelease func(http.Header) bool) error {
+func AwaitSwitchover(ctx context.Context, url string, isNewRelease func(http.Header) bool) (err error) {
+	ctx, end := progress.Start(ctx, "waiting for the URL to serve it")
+	defer end(&err)
 	answers := 0
 	for deadline := time.Now().Add(switchoverTimeout); time.Now().Before(deadline); {
 		header, err := head(ctx, url)

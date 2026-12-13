@@ -1,8 +1,8 @@
 package node
 
 import (
-	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -14,6 +14,7 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
 var installedExpress = files{
@@ -25,8 +26,9 @@ var installedExpress = files{
 func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir string, function buildoutput.Function, log string, err error) {
 	t.Helper()
 	outputDir := filepath.Join(appDir, ".ocel", "output", "api")
-	var out bytes.Buffer
-	if err := build.Run(t.Context(), builder, appDir, "", outputDir, &out); err != nil {
+	var out strings.Builder
+	ctx := progress.WithObserver(t.Context(), func(e progress.Event) { fmt.Fprintln(&out, e.Text) })
+	if err := build.Run(ctx, builder, appDir, "", outputDir); err != nil {
 		return "", buildoutput.Function{}, out.String(), err
 	}
 	function, err = buildoutput.Read(outputDir)

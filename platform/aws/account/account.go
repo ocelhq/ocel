@@ -19,6 +19,8 @@ type Account struct {
 	Config    aws.Config
 }
 
+func (a Account) ShortID() string { return a.ID[:4] + "…" + a.ID[len(a.ID)-4:] }
+
 func Open(ctx context.Context) (Account, error) {
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {

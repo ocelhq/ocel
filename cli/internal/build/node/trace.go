@@ -12,6 +12,7 @@ import (
 
 	"github.com/ocelhq/ocel/cli/internal/process"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
 //go:generate npm --prefix trace ci --no-audit --no-fund
@@ -20,7 +21,9 @@ import (
 //go:embed all:trace/dist
 var tracer embed.FS
 
-func trace(ctx context.Context, root, appDir string, p program) ([]string, error) {
+func trace(ctx context.Context, root, appDir string, p program) (files []string, err error) {
+	ctx, end := progress.Start(ctx, "finding the files it uses")
+	defer end(&err)
 	script, err := tracer.ReadFile("trace/dist/trace.mjs")
 	if err != nil {
 		return nil, errors.New("this ocel was built without its tracer; run go generate ./... and build it again")
@@ -57,6 +60,5 @@ func trace(ctx context.Context, root, appDir string, p program) ([]string, error
 		return nil, failure.New(failure.BuildFailed, "can't find the files %s uses", p.file).WithHint(buildHint).WithOutput(log.String()).WithCause(err)
 	}
 
-	var files []string
 	return files, json.Unmarshal(output.Bytes(), &files)
 }

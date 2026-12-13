@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -36,6 +37,7 @@ func TestChooseKind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			said := false
+			ctx := progress.WithObserver(t.Context(), func(progress.Event) { said = true })
 			p := &Provider{
 				account:    account.Account{Region: tc.region},
 				preference: tc.preference,
@@ -43,9 +45,8 @@ func TestChooseKind(t *testing.T) {
 					webKind:   deployedOrNot{exists: tc.deployedOn == webKind},
 					eventKind: deployedOrNot{exists: tc.deployedOn == eventKind},
 				},
-				report: func(string) { said = true },
 			}
-			got, err := p.chooseKind(t.Context(), provider.AppID{Name: "web"})
+			got, err := p.chooseKind(ctx, provider.AppID{Name: "web"})
 			if err != nil || got != tc.want || said != tc.says {
 				t.Errorf("got %s, %v, said %v; want %s, said %v", got, err, said, tc.want, tc.says)
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput/buildoutputtest"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/conformance"
 	"github.com/ocelhq/ocel/platform/aws/account"
@@ -24,9 +25,10 @@ func TestConformance(t *testing.T) {
 		t.Run(string(preference), func(t *testing.T) {
 			t.Setenv(preferenceVariable, string(preference))
 			started := time.Now()
-			p, err := Open(t.Context(), provider.Settings{Report: func(message string) {
-				t.Logf("%5.1fs %s", time.Since(started).Seconds(), message)
-			}})
+			ctx := progress.WithObserver(t.Context(), func(e progress.Event) {
+				t.Logf("%5.1fs %s", time.Since(started).Seconds(), e.Text)
+			})
+			p, err := Open(ctx, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -38,6 +40,7 @@ func TestConformance(t *testing.T) {
 				}
 			})
 			conformance.Run(t, conformance.Subject{
+				Context:  ctx,
 				Provider: p,
 				App:      app,
 				BuildThat: func(t *testing.T, responds string) string {
@@ -75,7 +78,7 @@ func deleteBucketIfCreatedHere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, bucket := s3.NewFromConfig(a.Config), a.Bucket(func(string) {}).Name
+	client, bucket := s3.NewFromConfig(a.Config), a.Bucket().Name
 	if _, err := client.HeadBucket(t.Context(), &s3.HeadBucketInput{Bucket: &bucket}); err == nil {
 		return
 	}

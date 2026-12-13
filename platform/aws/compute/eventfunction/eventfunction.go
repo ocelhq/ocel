@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/lambda/types"
 
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
@@ -37,13 +38,12 @@ type Functions struct {
 	bucket  *account.Bucket
 	client  *lambda.Client
 	logs    compute.Logs
-	report  func(string)
 }
 
 var _ compute.Functions = (*Functions)(nil)
 
-func New(a account.Account, bucket *account.Bucket, report func(string)) *Functions {
-	return &Functions{account: a, bucket: bucket, client: lambda.NewFromConfig(a.Config), logs: compute.NewLogs(a.Config), report: report}
+func New(a account.Account, bucket *account.Bucket) *Functions {
+	return &Functions{account: a, bucket: bucket, client: lambda.NewFromConfig(a.Config), logs: compute.NewLogs(a.Config)}
 }
 
 func (f *Functions) LogGroups(app provider.AppID) []string {
@@ -103,6 +103,8 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 func uploadPrefix(app provider.AppID) string { return naming.Function(app) + "/event/" }
 
 func (f *Functions) publish(ctx context.Context, p compute.Package, object account.Object) (version string, err error) {
+	ctx, end := progress.Start(ctx, "creating the release")
+	defer end(&err)
 	name := naming.Function(p.Build.App)
 	_, exists, err := f.FindRepository(ctx, p.Build.App)
 	if err != nil {
@@ -111,7 +113,6 @@ func (f *Functions) publish(ctx context.Context, p compute.Package, object accou
 	if exists {
 		version, err = f.update(ctx, name, p, object)
 	} else {
-		f.report("Creating the function " + name)
 		version, err = f.create(ctx, name, p, object)
 	}
 	if err != nil {
@@ -145,7 +146,11 @@ func (f *Functions) create(ctx context.Context, name string, p compute.Package, 
 		}
 		return err
 	})
-	return version, apierror.Wrap(err, "create the function %s", name)
+	if err != nil {
+		return "", apierror.Wrap(err, "create the function %s", name)
+	}
+	progress.Change(ctx, "created function %s", name)
+	return version, nil
 }
 
 func (f *Functions) update(ctx context.Context, name string, p compute.Package, object account.Object) (version string, err error) {
@@ -296,7 +301,11 @@ func (f *Functions) deleteVersion(ctx context.Context, app provider.AppID, versi
 
 func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
 	name := naming.Function(app)
-	if _, err := f.client.DeleteFunction(ctx, &lambda.DeleteFunctionInput{FunctionName: &name}); apierror.IgnoreNotFound(err) != nil {
+	_, err := f.client.DeleteFunction(ctx, &lambda.DeleteFunctionInput{FunctionName: &name})
+	switch {
+	case err == nil:
+		progress.Change(ctx, "deleted function %s", name)
+	case !apierror.IsNotFound(err):
 		return apierror.Wrap(err, "delete the function %s", name)
 	}
 	if err := f.bucket.DeleteAll(ctx, uploadPrefix(app)); err != nil {

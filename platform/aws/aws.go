@@ -30,7 +30,6 @@ type Provider struct {
 	roles      *role.Roles
 	functions  map[string]compute.Functions
 	promoted   map[provider.AppID]string
-	report     func(string)
 }
 
 var (
@@ -38,8 +37,8 @@ var (
 	_ provider.Open     = Open
 )
 
-func Open(ctx context.Context, settings provider.Settings) (provider.Provider, error) {
-	if err := refuseOptions(settings.Options); err != nil {
+func Open(ctx context.Context, options json.RawMessage) (provider.Provider, error) {
+	if err := refuseOptions(options); err != nil {
 		return nil, err
 	}
 	preference, err := readPreference(os.Getenv(preferenceVariable))
@@ -51,18 +50,16 @@ func Open(ctx context.Context, settings provider.Settings) (provider.Provider, e
 		return nil, err
 	}
 
-	settings.Report(fmt.Sprintf("Using AWS account %s in %s", a.ID, a.Region))
-	bucket := a.Bucket(settings.Report)
+	bucket := a.Bucket()
 	return &Provider{
 		account:    a,
 		preference: preference,
 		roles:      role.New(a),
 		functions: map[string]compute.Functions{
-			webKind:   webfunction.New(a, bucket, settings.Report),
-			eventKind: eventfunction.New(a, bucket, settings.Report),
+			webKind:   webfunction.New(a, bucket),
+			eventKind: eventfunction.New(a, bucket),
 		},
 		promoted: map[provider.AppID]string{},
-		report:   settings.Report,
 	}, nil
 }
 
@@ -76,6 +73,10 @@ func refuseOptions(options json.RawMessage) error {
 		return failure.New(failure.InvalidConfig, "the aws provider takes no options").WithHint("write \"provider\": \"aws\" in ocel.json").WithCause(err)
 	}
 	return nil
+}
+
+func (p *Provider) Destination() string {
+	return p.account.ShortID() + ", " + p.account.Region
 }
 
 func (p *Provider) FindRepository(ctx context.Context, app provider.AppID) (string, bool, error) {
@@ -134,7 +135,6 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, ke
 		switch {
 		case !exists:
 		case ok && kind != live:
-			p.report(fmt.Sprintf("Deleting the %s function of %s, which is no longer live", kind, app.Name))
 			err = functions.Delete(ctx, app)
 		default:
 			err = functions.DeleteOldReleases(ctx, app, keep)

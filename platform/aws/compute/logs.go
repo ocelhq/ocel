@@ -6,6 +6,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 )
 
@@ -32,6 +33,7 @@ func (l Logs) EnsureGroups(ctx context.Context, names []string, tags map[string]
 		if err != nil {
 			return apierror.Wrap(err, "expire the logs in %s", name)
 		}
+		progress.Change(ctx, "created log group %s", name)
 	}
 	return nil
 }
@@ -39,9 +41,13 @@ func (l Logs) EnsureGroups(ctx context.Context, names []string, tags map[string]
 func (l Logs) DeleteGroups(ctx context.Context, names []string) error {
 	for _, name := range names {
 		_, err := l.Client.DeleteLogGroup(ctx, &cloudwatchlogs.DeleteLogGroupInput{LogGroupName: &name})
-		if apierror.IgnoreNotFound(err) != nil {
+		if apierror.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
 			return apierror.Wrap(err, "delete the log group %s", name)
 		}
+		progress.Change(ctx, "deleted log group %s", name)
 	}
 	return nil
 }

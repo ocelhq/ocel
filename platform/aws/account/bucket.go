@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
@@ -17,7 +18,6 @@ type Bucket struct {
 	Name    string
 	account Account
 	client  *s3.Client
-	report  func(string)
 }
 
 type Object struct {
@@ -25,11 +25,13 @@ type Object struct {
 	VersionID string
 }
 
-func (a Account) Bucket(report func(string)) *Bucket {
-	return &Bucket{Name: naming.Bucket(a.ID, a.Region), account: a, client: s3.NewFromConfig(a.Config), report: report}
+func (a Account) Bucket() *Bucket {
+	return &Bucket{Name: naming.Bucket(a.ID, a.Region), account: a, client: s3.NewFromConfig(a.Config)}
 }
 
-func (b *Bucket) Upload(ctx context.Context, key, path string) (Object, error) {
+func (b *Bucket) Upload(ctx context.Context, key, path string) (_ Object, err error) {
+	ctx, end := progress.Start(ctx, "uploading")
+	defer end(&err)
 	if err := b.ensure(ctx); err != nil {
 		return Object{}, err
 	}
@@ -38,7 +40,11 @@ func (b *Bucket) Upload(ctx context.Context, key, path string) (Object, error) {
 		return Object{}, err
 	}
 	defer file.Close()
-	stored, err := b.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &b.Name, Key: &key, Body: file, ExpectedBucketOwner: &b.account.ID})
+	body, err := newUpload(ctx, file)
+	if err != nil {
+		return Object{}, err
+	}
+	stored, err := b.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &b.Name, Key: &key, Body: body, ExpectedBucketOwner: &b.account.ID})
 	if err != nil {
 		return Object{}, apierror.Wrap(err, "upload to the bucket %s", b.Name)
 	}
@@ -83,7 +89,6 @@ func (b *Bucket) ensure(ctx context.Context) error {
 		return apierror.Wrap(err, "read the bucket %s", b.Name)
 	}
 
-	b.report(fmt.Sprintf("Creating the bucket %s", b.Name))
 	if err := b.create(ctx); err != nil {
 		return err
 	}
@@ -105,8 +110,13 @@ func (b *Bucket) create(ctx context.Context) error {
 	if b.account.Region != "us-east-1" {
 		input.CreateBucketConfiguration = &types.CreateBucketConfiguration{LocationConstraint: types.BucketLocationConstraint(b.account.Region)}
 	}
-	if _, err := b.client.CreateBucket(ctx, input); err != nil && apierror.Code(err) != "BucketAlreadyOwnedByYou" {
+	_, err := b.client.CreateBucket(ctx, input)
+	if apierror.Code(err) == "BucketAlreadyOwnedByYou" {
+		return nil
+	}
+	if err != nil {
 		return apierror.Wrap(err, "create the bucket %s", b.Name)
 	}
+	progress.Change(ctx, "created bucket %s", b.Name)
 	return nil
 }

@@ -2,9 +2,9 @@ package aws
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/compute/webfunction"
 )
@@ -40,7 +40,11 @@ func (p *Provider) chooseKind(ctx context.Context, app provider.AppID) (string, 
 		}
 	}
 	if !webfunction.AvailableIn(p.account.Region) {
-		p.report(fmt.Sprintf("Lambda Web Functions aren't in %s yet, so %s runs on an ordinary Lambda function", p.account.Region, app.Name))
+		tell := progress.Note
+		if p.preference != noPreference {
+			tell = progress.Warn
+		}
+		tell(ctx, "Lambda Web Functions aren't in %s yet, so %s runs on an ordinary Lambda function", p.account.Region, app.Name)
 		return eventKind, nil
 	}
 	return webKind, nil

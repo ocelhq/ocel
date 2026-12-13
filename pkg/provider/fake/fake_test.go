@@ -12,6 +12,7 @@ import (
 func TestConformance(t *testing.T) {
 	p := fake.New()
 	conformance.Run(t, conformance.Subject{
+		Context:     t.Context(),
 		Provider:    p,
 		App:         provider.AppID{Name: "web", Environment: "production"},
 		BuildThat:   func(t *testing.T, responds string) string { return buildoutputtest.Write(t, responds) },

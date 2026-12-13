@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -8,9 +9,10 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/deploy"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/cli/internal/repository"
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
-func newDeployCmd() *cobra.Command {
+func newDeployCmd(s *session) *cobra.Command {
 	var providerID string
 
 	cmd := &cobra.Command{
@@ -18,25 +20,25 @@ func newDeployCmd() *cobra.Command {
 		Short: "Deploy the app in the current directory",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx, log := cmd.Context(), cmd.ErrOrStderr()
-
 			p, err := project.Resolve(project.ResolveOptions{Dir: ".", Provider: providerID})
 			if err != nil {
 				return err
 			}
-			provider, err := openProvider(ctx, p.Provider, func(message string) { fmt.Fprintln(log, message) })
+			open, err := findProvider(p.Provider.ID)
 			if err != nil {
 				return err
 			}
-			return deploy.Run(ctx, deploy.Options{
-				Project:    p,
-				Provider:   provider,
-				Repository: repository.Identify(ctx, p.Dir),
-				Log:        log,
-				OnLive: func(app, url string) {
-					fmt.Fprintf(log, "%s is live\n", app)
-					fmt.Fprintln(cmd.OutOrStdout(), url)
-				},
+			return s.inRun(cmd.Context(), p.Dir, cmd.Name(), func(ctx context.Context) (fmt.Stringer, error) {
+				progress.Update(ctx, "Connecting to %s", p.Provider.ID)
+				provider, err := open(ctx, p.Provider.Options)
+				if err != nil {
+					return nil, err
+				}
+				return deploy.Run(ctx, deploy.Options{
+					Project:    p,
+					Provider:   provider,
+					Repository: repository.Identify(ctx, p.Dir),
+				})
 			})
 		},
 	}

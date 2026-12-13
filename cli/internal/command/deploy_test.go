@@ -1,34 +1,34 @@
 package command
 
 import (
-	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/ocelhq/ocel/cli/internal/terminal"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
-func runOcel(t *testing.T, args ...string) (stdout string, err error) {
+func runOcel(t *testing.T, args ...string) (stdout, stderr string, exitCode int) {
 	t.Helper()
-	var out, log bytes.Buffer
-	cmd := newRootCmd()
-	cmd.SetArgs(args)
-	cmd.SetOut(&out)
-	cmd.SetErr(&log)
-	err = cmd.ExecuteContext(t.Context())
-	t.Log(log.String())
-	return out.String(), err
+	var out, log strings.Builder
+	screen := terminal.Open(&log)
+	defer screen.Close()
+	exitCode = Execute(t.Context(), args, &out, screen)
+	return out.String(), log.String(), exitCode
 }
 
 func useOnlyTheFakeProvider(t *testing.T) {
 	t.Helper()
 	real := providers
-	providers = map[string]provider.Open{"fake": func(context.Context, provider.Settings) (provider.Provider, error) { return fake.New(), nil }}
+	providers = map[string]provider.Open{"fake": func(context.Context, json.RawMessage) (provider.Provider, error) { return fake.New(), nil }}
 	t.Cleanup(func() { providers = real })
 }
 
@@ -56,9 +56,9 @@ func TestDeployPrintsOnlyTheURLToStdout(t *testing.T) {
 	for _, flag := range []string{"--provider", "-p"} {
 		t.Run(flag, func(t *testing.T) {
 			enterExpressApp(t)
-			stdout, err := runOcel(t, "deploy", flag, "fake")
-			if err != nil {
-				t.Fatal(err)
+			stdout, stderr, exitCode := runOcel(t, "deploy", flag, "fake")
+			if exitCode != 0 {
+				t.Fatalf("exit %d\n%s", exitCode, stderr)
 			}
 			if want := "https://api-production.example\n"; stdout != want {
 				t.Errorf("stdout = %q, want %q", stdout, want)
@@ -82,10 +82,47 @@ func TestRefusalsCarryACodeAndAHint(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			enterExpressApp(t)
-			var coded *failure.Error
-			if _, err := runOcel(t, tc.args...); !errors.As(err, &coded) || coded.Code != tc.code || coded.Hint != tc.hint {
-				t.Fatalf("got %#v, want code %s and hint %q", err, tc.code, tc.hint)
+			_, stderr, _ := runOcel(t, tc.args...)
+			if want := fmt.Sprintf("(%s)\nHint: %s\n", tc.code, tc.hint); !strings.HasSuffix(stderr, want) {
+				t.Errorf("got %q, want it to end in %q", stderr, want)
 			}
 		})
+	}
+}
+
+func TestAFailedDeployShowsTheProgramsOwnErrorAndWhereTheLogIs(t *testing.T) {
+	useOnlyTheFakeProvider(t)
+	enterExpressApp(t)
+	if err := os.WriteFile("package.json", []byte(`{"type": "module", "scripts": {"build": "echo cannot find db >&2; exit 2"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, exitCode := runOcel(t, "deploy", "-p", "fake")
+	if exitCode != 1 || stdout != "" {
+		t.Errorf("exit %d, stdout %q", exitCode, stdout)
+	}
+	match := regexp.MustCompile(`(?s)✗ Building \S+  \S+s\n.*  cannot find db\n\nError: npm run build failed: exit status 2 \(build_failed\)\nHint: .*\nLog:  (\S+)\n$`).FindStringSubmatch(stderr)
+	if match == nil {
+		t.Fatalf("got\n%s", stderr)
+	}
+	log, err := os.ReadFile(match[1])
+	if err != nil || !strings.Contains(string(log), "cannot find db") {
+		t.Errorf("the log holds %q, %v", log, err)
+	}
+	if filepath.IsAbs(match[1]) {
+		t.Errorf("%s is not relative to the directory ocel ran in", match[1])
+	}
+}
+
+func TestACrashIsReportedAsABugWithItsStackInTheLog(t *testing.T) {
+	useOnlyTheFakeProvider(t)
+	providers["fake"] = func(context.Context, json.RawMessage) (provider.Provider, error) { panic("nil map") }
+	enterExpressApp(t)
+	_, stderr, exitCode := runOcel(t, "deploy", "-p", "fake")
+	match := regexp.MustCompile(`^Error: panic: nil map\nHint: this is a bug in ocel; please report it\nLog:  (\S+)\n$`).FindStringSubmatch(stderr)
+	if exitCode != 1 || match == nil {
+		t.Fatalf("exit %d, got\n%s", exitCode, stderr)
+	}
+	if log, _ := os.ReadFile(match[1]); !strings.Contains(string(log), "deploy_test.go") {
+		t.Errorf("the log has no stack:\n%s", log)
 	}
 }

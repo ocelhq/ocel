@@ -36,6 +36,8 @@ func New() *Provider {
 	return &Provider{apps: map[provider.AppID]*app{}}
 }
 
+func (p *Provider) Destination() string { return "memory" }
+
 func (p *Provider) FindRepository(_ context.Context, id provider.AppID) (string, bool, error) {
 	if a := p.apps[id]; a != nil {
 		return a.repository, true, nil
@@ -43,7 +45,10 @@ func (p *Provider) FindRepository(_ context.Context, id provider.AppID) (string,
 	return "", false, nil
 }
 
-func (p *Provider) CreateRelease(_ context.Context, build provider.Build) (provider.Release, error) {
+func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
+	if err := ctx.Err(); err != nil {
+		return provider.Release{}, err
+	}
 	function, err := buildoutput.Read(build.Dir)
 	if err != nil {
 		return provider.Release{}, err
@@ -68,7 +73,10 @@ func (p *Provider) CreateRelease(_ context.Context, build provider.Build) (provi
 	return provider.Release{App: build.App, ID: created.id}, nil
 }
 
-func (p *Provider) Promote(_ context.Context, release provider.Release) (string, error) {
+func (p *Provider) Promote(ctx context.Context, release provider.Release) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	a := p.apps[release.App]
 	if a == nil || !a.has(release.ID) {
 		return "", failure.New(failure.ReleaseNotFound, "%s has no release %s", release.App.Name, release.ID).WithHint("deploy again")
@@ -77,7 +85,10 @@ func (p *Provider) Promote(_ context.Context, release provider.Release) (string,
 	return url(release.App), nil
 }
 
-func (p *Provider) DeleteOldReleases(_ context.Context, id provider.AppID, keep int) error {
+func (p *Provider) DeleteOldReleases(ctx context.Context, id provider.AppID, keep int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	a := p.apps[id]
 	if a == nil {
 		return nil

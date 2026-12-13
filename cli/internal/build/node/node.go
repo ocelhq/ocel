@@ -2,8 +2,6 @@ package node
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +10,7 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/source"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
 type library struct {
@@ -41,7 +40,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 		return buildoutput.Function{}, err
 	}
 	if dir.Package.Scripts["build"] != "" {
-		if err := runBuildScript(ctx, in.AppDir, in.Log); err != nil {
+		if err := runBuildScript(ctx, in.AppDir); err != nil {
 			return buildoutput.Function{}, err
 		}
 	}
@@ -50,9 +49,9 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 	if err != nil {
 		return buildoutput.Function{}, err
 	}
-	fmt.Fprintf(in.Log, "Entrypoint: %s\n", entry.file)
+	progress.Note(ctx, "the entrypoint is %s", entry.file)
 	if len(entry.alternatives) > 0 {
-		fmt.Fprintf(in.Log, "Also found %s; set \"entrypoint\" in ocel.json to use another\n", strings.Join(entry.alternatives, ", "))
+		progress.Warn(ctx, "%s starts the app, though %s could too; set \"entrypoint\" in ocel.json to choose", entry.file, strings.Join(entry.alternatives, ", "))
 	}
 
 	program := program{file: filepath.Join(in.AppDir, entry.file)}
@@ -66,7 +65,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 	if err != nil {
 		return buildoutput.Function{}, err
 	}
-	warnAboutWhatIsLeftOut(dir, in.Log)
+	warnAboutWhatIsLeftOut(ctx, dir)
 	if err := requireLinuxArm64(workspace.packageManager, files); err != nil {
 		return buildoutput.Function{}, err
 	}
@@ -93,11 +92,11 @@ func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, erro
 	return entrypoint{file: configured}, nil
 }
 
-func warnAboutWhatIsLeftOut(dir source.Dir, log io.Writer) {
+func warnAboutWhatIsLeftOut(ctx context.Context, dir source.Dir) {
 	if info, err := os.Stat(filepath.Join(dir.Path, "public")); err == nil && info.IsDir() {
-		fmt.Fprintln(log, "Warning: static files aren't served yet; public/ was left out")
+		progress.Warn(ctx, "static files aren't served yet; public/ was left out")
 	}
 	if found := dir.Existing([]string{".env", ".env.production"}); len(found) > 0 {
-		fmt.Fprintf(log, "Warning: environment variables aren't deployed yet; %s was left out\n", strings.Join(found, " and "))
+		progress.Warn(ctx, "environment variables aren't deployed yet; %s was left out", strings.Join(found, " and "))
 	}
 }

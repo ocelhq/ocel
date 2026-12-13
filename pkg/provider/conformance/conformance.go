@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 )
 
 type Subject struct {
+	Context     context.Context
 	Provider    provider.Provider
 	App         provider.AppID
 	BuildThat   func(t *testing.T, responds string) (dir string)
@@ -21,7 +23,7 @@ func Run(t *testing.T, s Subject) {
 
 	create := func(t *testing.T, responds string) provider.Release {
 		t.Helper()
-		release, err := s.Provider.CreateRelease(t.Context(), provider.Build{App: s.App, Repository: repository, Dir: s.BuildThat(t, responds)})
+		release, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Repository: repository, Dir: s.BuildThat(t, responds)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +31,7 @@ func Run(t *testing.T, s Subject) {
 	}
 	promote := func(t *testing.T, release provider.Release) string {
 		t.Helper()
-		url, err := s.Provider.Promote(t.Context(), release)
+		url, err := s.Provider.Promote(s.Context, release)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +45,7 @@ func Run(t *testing.T, s Subject) {
 	}
 	wantRepository := func(t *testing.T, want string, wantExists bool) {
 		t.Helper()
-		got, exists, err := s.Provider.FindRepository(t.Context(), s.App)
+		got, exists, err := s.Provider.FindRepository(s.Context, s.App)
 		if err != nil || got != want || exists != wantExists {
 			t.Errorf("FindRepository() = %q, %v, %v, want %q, %v", got, exists, err, want, wantExists)
 		}
@@ -73,7 +75,7 @@ func Run(t *testing.T, s Subject) {
 			wantResponse(t, url, "two")
 		}},
 		{"a build that does not start is refused and changes nothing", func(t *testing.T) {
-			_, err := s.Provider.CreateRelease(t.Context(), provider.Build{App: s.App, Repository: repository, Dir: s.BrokenBuild(t)})
+			_, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Repository: repository, Dir: s.BrokenBuild(t)})
 			var refusal *failure.Error
 			if !errors.As(err, &refusal) || refusal.Code != failure.AppUnhealthy {
 				t.Fatalf("err = %v, want code %s", err, failure.AppUnhealthy)
@@ -87,7 +89,7 @@ func Run(t *testing.T, s Subject) {
 		}},
 		{"deleting old releases keeps the live one and the newest", func(t *testing.T) {
 			third := create(t, "three")
-			if err := s.Provider.DeleteOldReleases(t.Context(), s.App, 1); err != nil {
+			if err := s.Provider.DeleteOldReleases(s.Context, s.App, 1); err != nil {
 				t.Fatal(err)
 			}
 			wantResponse(t, url, "one")
@@ -96,7 +98,7 @@ func Run(t *testing.T, s Subject) {
 		}},
 		{"a deleted app is gone, and deleting it again is fine", func(t *testing.T) {
 			for range 2 {
-				if err := s.Provider.DeleteApp(t.Context(), s.App); err != nil {
+				if err := s.Provider.DeleteApp(s.Context, s.App); err != nil {
 					t.Fatal(err)
 				}
 			}

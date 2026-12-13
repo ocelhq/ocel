@@ -11,15 +11,15 @@ import (
 )
 
 func main() {
+	screen := terminal.Open(os.Stderr)
 	ctx, stop := interrupt.Context(context.Background(), func() {
 		process.KillAll()
+		screen.Close()
 		os.Exit(interrupt.ExitCode)
 	})
 	defer stop()
 
-	err := command.Execute(ctx)
-	if err != nil {
-		terminal.PrintFailure(os.Stderr, err)
-	}
-	os.Exit(command.ExitCode(err))
+	code := command.Execute(ctx, os.Args[1:], os.Stdout, screen)
+	screen.Close()
+	os.Exit(code)
 }

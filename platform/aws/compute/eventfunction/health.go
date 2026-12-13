@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda/types"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
@@ -18,8 +19,9 @@ import (
 
 const checkRequest = `{"version":"2.0","rawPath":"/","rawQueryString":"","headers":{"host":"localhost","user-agent":"ocel-health-check"},"requestContext":{"http":{"method":"GET","path":"/"}},"isBase64Encoded":false}`
 
-func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version string) error {
-	f.report("Checking that " + app.Name + " starts")
+func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version string) (err error) {
+	ctx, end := progress.Start(ctx, "checking that it starts")
+	defer end(&err)
 	name := naming.Function(app)
 	answer, err := f.client.Invoke(ctx, &lambda.InvokeInput{FunctionName: &name, Qualifier: &version, Payload: []byte(checkRequest), LogType: types.LogTypeTail})
 	if err != nil {

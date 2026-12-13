@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -39,7 +40,9 @@ func newCheckEndpoint() string {
 	return checkEndpointPrefix + strings.ToLower(rand.Text()[:8])
 }
 
-func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revision, endpoint string) error {
+func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revision, endpoint string) (err error) {
+	ctx, end := progress.Start(ctx, "checking that it starts")
+	defer end(&err)
 	name := naming.Function(app)
 	defer func() { _ = f.deleteEndpoint(context.WithoutCancel(ctx), name, endpoint) }()
 	if err := f.deleteAbandonedChecks(ctx, name); err != nil {
@@ -50,7 +53,6 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revisio
 		return err
 	}
 
-	f.report("Checking that " + app.Name + " starts")
 	started := time.Now()
 	for {
 		response, err := f.signedRequest(ctx, url)
@@ -102,7 +104,7 @@ func (f *Functions) unhealthy(ctx context.Context, app provider.AppID, revision,
 	}
 	unhealthy := failure.New(failure.AppUnhealthy, "%s %s", app.Name, reason)
 
-	f.report("It didn't start; waiting for its logs")
+	progress.Update(ctx, "it didn't start; waiting for its logs")
 	group := f.LogGroups(app)[0]
 	for deadline := time.Now().Add(logsTimeout); time.Now().Before(deadline); {
 		if lines := f.readLogs(ctx, group, revision, since); len(lines) > 0 {

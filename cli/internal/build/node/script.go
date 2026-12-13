@@ -2,13 +2,13 @@ package node
 
 import (
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 
 	"github.com/ocelhq/ocel/cli/internal/process"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 )
 
 const buildHint = "fix the error above, then deploy again"
@@ -20,16 +20,21 @@ func requireInstalled(program string) error {
 	return nil
 }
 
-func runBuildScript(ctx context.Context, dir string, log io.Writer) error {
+func runBuildScript(ctx context.Context, dir string) (err error) {
+	ctx, end := progress.Start(ctx, "npm run build")
+	defer end(&err)
 	if err := requireInstalled("npm"); err != nil {
 		return err
 	}
 	cmd := exec.Command("npm", "run", "build")
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
-	cmd.Stdout, cmd.Stderr = log, log
-	if err := process.Run(ctx, cmd); err != nil {
-		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithCause(err)
+	output := progress.NewOutput(ctx)
+	cmd.Stdout, cmd.Stderr = output, output
+	err = process.Run(ctx, cmd)
+	printed := output.Finish()
+	if err != nil {
+		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithOutput(printed).WithCause(err)
 	}
 	return nil
 }
