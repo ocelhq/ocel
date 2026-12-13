@@ -21,6 +21,11 @@ export async function proxy(request: NextRequest) {
     item.searchParams.set("from", "proxy");
     return NextResponse.rewrite(item);
   }
+  if (pathname.startsWith("/proxied/to/")) {
+    const target = request.nextUrl.clone();
+    target.pathname = pathname.slice("/proxied/to".length);
+    return NextResponse.rewrite(target);
+  }
   if (pathname === "/proxied/broken") throw new Error("the proxy broke on purpose");
 
   const headers = new Headers(request.headers);

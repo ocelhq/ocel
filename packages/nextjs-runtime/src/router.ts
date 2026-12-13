@@ -202,7 +202,7 @@ function createLanguages({ i18n, basePath }: App): Languages {
     aliases(pathname) {
       const language = find(pathname);
       if (language) return bare(pathname) === `/${language}` ? [`${pathname}/`] : [];
-      if (isShared(pathname)) return [];
+      if (/^\/_next\/(?!static\/)/.test(bare(pathname))) return [];
       return defaults.flatMap((language) => {
         const alias = add(pathname, language);
         return bare(alias) === `/${language}` ? [alias, `${alias}/`] : [alias];
