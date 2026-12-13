@@ -49,7 +49,7 @@ type Functions struct {
 	logs    compute.Logs
 }
 
-var _ compute.Functions = (*Functions)(nil)
+var _ compute.Service = (*Functions)(nil)
 
 func New(a account.Account, bucket *account.Bucket) *Functions {
 	return &Functions{account: a, bucket: bucket, client: lambdaweb.NewFromConfig(a.Config), logs: compute.NewLogs(a.Config)}

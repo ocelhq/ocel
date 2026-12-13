@@ -42,6 +42,7 @@ func TestConformance(t *testing.T) {
 				},
 				Provider: p,
 				App:      app,
+				Compute:  provider.Serverless,
 				BuildThat: func(t *testing.T, responds string) string {
 					return buildoutputtest.Write(t, fmt.Sprintf(`module.exports = (request, response) => response.end(%q)`, responds))
 				},

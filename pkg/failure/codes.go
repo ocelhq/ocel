@@ -15,6 +15,8 @@ const (
 	NoProvider      Code = "no_provider"
 	UnknownProvider Code = "unknown_provider"
 
+	ComputeUnsupported Code = "compute_unsupported"
+
 	FrameworkNotFound    Code = "framework_not_found"
 	FrameworkAmbiguous   Code = "framework_ambiguous"
 	FrameworkUnsupported Code = "framework_unsupported"

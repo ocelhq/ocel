@@ -17,7 +17,10 @@ type Provider interface {
 	DestroyApp(ctx context.Context, app AppID) error
 }
 
-type Open func(ctx context.Context, options json.RawMessage) (Provider, error)
+type Definition struct {
+	Computes []Compute
+	Open     func(ctx context.Context, options json.RawMessage) (Provider, error)
+}
 
 type AppID struct {
 	Name        string
@@ -26,6 +29,7 @@ type AppID struct {
 
 type Build struct {
 	App        AppID
+	Compute    Compute
 	Repository string
 	Dir        string
 }

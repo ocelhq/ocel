@@ -33,7 +33,12 @@ func detectIn(t *testing.T, all files, configured ID) (Detection, error) {
 	if err != nil {
 		return Detection{}, err
 	}
-	return Detect(dir, configured)
+	detection, err := Detect(dir, configured)
+	if err != nil {
+		return Detection{}, err
+	}
+	_, err = detection.ServerlessBuilder()
+	return detection, err
 }
 
 func TestDetect(t *testing.T) {

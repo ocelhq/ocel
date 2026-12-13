@@ -113,12 +113,13 @@ func refuseTakenNames(ctx context.Context, opts Options) error {
 func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Build, err error) {
 	ctx, end := progress.Start(ctx, "Building %s", app.Name)
 	defer end(&err)
+	progress.Note(ctx, "compute: %s", app.Compute)
 	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
 	outputDir := filepath.Join(opts.Project.Dir, ".ocel", "output", app.Name)
-	if err := build.Run(ctx, app.Framework.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
+	if err := build.Run(ctx, app.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: app.ID(), Repository: opts.Repository, Dir: outputDir}, nil
+	return provider.Build{App: app.ID(), Compute: app.Compute, Repository: opts.Repository, Dir: outputDir}, nil
 }
 
 func createRelease(ctx context.Context, p provider.Provider, built provider.Build) (_ provider.Release, err error) {

@@ -22,7 +22,7 @@ var web = project.App{Name: "web"}
 func providerWithWeb(t *testing.T) *fake.Provider {
 	t.Helper()
 	p := fake.New()
-	if _, err := p.CreateRelease(t.Context(), provider.Build{App: web.ID(), Repository: here, Dir: buildoutputtest.Write(t, "hello")}); err != nil {
+	if _, err := p.CreateRelease(t.Context(), provider.Build{App: web.ID(), Compute: provider.Serverless, Repository: here, Dir: buildoutputtest.Write(t, "hello")}); err != nil {
 		t.Fatal(err)
 	}
 	return p

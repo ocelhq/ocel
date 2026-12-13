@@ -16,6 +16,7 @@ type Subject struct {
 	Context     context.Context
 	Provider    provider.Provider
 	App         provider.AppID
+	Compute     provider.Compute
 	BuildThat   func(t *testing.T, responds string) (dir string)
 	BrokenBuild func(t *testing.T) (dir string)
 	Get         func(t *testing.T, url string) (response string)
@@ -46,7 +47,7 @@ func Run(t *testing.T, s Subject) {
 
 	create := func(t *testing.T, responds string) provider.Release {
 		t.Helper()
-		release, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Repository: repository, Dir: s.BuildThat(t, responds)})
+		release, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Compute: s.Compute, Repository: repository, Dir: s.BuildThat(t, responds)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,6 +103,14 @@ func Run(t *testing.T, s Subject) {
 			wantRepository(t, "", false)
 			wantResources(t, false)
 		}},
+		{"a compute it does not know is refused and creates nothing", func(t *testing.T) {
+			_, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Compute: "mainframe", Repository: repository, Dir: s.BuildThat(t, "one")})
+			var refusal *failure.Error
+			if !errors.As(err, &refusal) || refusal.Code != failure.ComputeUnsupported {
+				t.Errorf("err = %v, want code %s", err, failure.ComputeUnsupported)
+			}
+			wantResources(t, false)
+		}},
 		{"the first release answers at the url once promoted", func(t *testing.T) {
 			first = create(t, "one")
 			url = promote(t, first)
@@ -118,7 +127,7 @@ func Run(t *testing.T, s Subject) {
 			wantResponse(t, url, "two")
 		}},
 		{"a build that does not start is refused and changes nothing", func(t *testing.T) {
-			_, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Repository: repository, Dir: s.BrokenBuild(t)})
+			_, err := s.Provider.CreateRelease(s.Context, provider.Build{App: s.App, Compute: s.Compute, Repository: repository, Dir: s.BrokenBuild(t)})
 			var refusal *failure.Error
 			if !errors.As(err, &refusal) || refusal.Code != failure.AppUnhealthy {
 				t.Fatalf("err = %v, want code %s", err, failure.AppUnhealthy)

@@ -22,7 +22,11 @@ func newDestroyCmd(s *session) *cobra.Command {
 		Short: "Permanently destroy the app in the current directory",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			p, err := project.Identify(project.ResolveOptions{Dir: ".", Provider: providerID})
+			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
+			if err != nil {
+				return err
+			}
+			definition, err := findProvider(p.Provider.ID)
 			if err != nil {
 				return err
 			}
@@ -32,7 +36,7 @@ func newDestroyCmd(s *session) *cobra.Command {
 				}
 				return s.screen.ConfirmDestroy(ctx, cmd.InOrStdin(), app, resources)
 			}
-			return s.inRun(cmd, p, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
+			return s.inRun(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
 				return nil, destroy.Run(ctx, destroy.Options{
 					Project:    p,
 					Provider:   provider,

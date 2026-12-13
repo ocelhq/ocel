@@ -8,7 +8,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/resource"
 )
 
-type Functions interface {
+type Service interface {
 	FindRepository(ctx context.Context, app provider.AppID) (repository string, exists bool, err error)
 	CreateRelease(ctx context.Context, p Package) (id string, err error)
 	Promote(ctx context.Context, app provider.AppID, id string) (url string, err error)

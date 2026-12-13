@@ -15,6 +15,7 @@ func TestConformance(t *testing.T) {
 		Context:     t.Context(),
 		Provider:    p,
 		App:         provider.AppID{Name: "web", Environment: "production"},
+		Compute:     provider.Serverless,
 		BuildThat:   func(t *testing.T, responds string) string { return buildoutputtest.Write(t, responds) },
 		BrokenBuild: func(t *testing.T) string { return buildoutputtest.Write(t, fake.BrokenHandler) },
 		Get: func(t *testing.T, url string) string {

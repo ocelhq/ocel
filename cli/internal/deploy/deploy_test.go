@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
-	"github.com/ocelhq/ocel/cli/internal/framework"
 	"github.com/ocelhq/ocel/cli/internal/interrupt"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
@@ -56,7 +56,7 @@ func appThat(name, responds string) project.App {
 	builder := build.Builder(func(_ context.Context, in build.Input) (buildoutput.Function, error) {
 		return buildoutput.Function{Handler: "index.js"}, os.WriteFile(filepath.Join(in.FunctionDir, "index.js"), []byte(responds), 0o644)
 	})
-	return project.App{Name: name, NameIsGuessed: true, Framework: framework.Framework{Builder: builder}}
+	return project.App{Name: name, NameIsGuessed: true, Compute: provider.Serverless, Builder: builder}
 }
 
 func TestADeployMakesEveryAppLive(t *testing.T) {

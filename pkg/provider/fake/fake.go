@@ -51,6 +51,9 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	if err := ctx.Err(); err != nil {
 		return provider.Release{}, err
 	}
+	if build.Compute != provider.Serverless {
+		return provider.Release{}, failure.New(failure.ComputeUnsupported, "the fake provider can't run %s", build.Compute).WithHint("it runs serverless")
+	}
 	function, err := buildoutput.Read(build.Dir)
 	if err != nil {
 		return provider.Release{}, err

@@ -28,13 +28,22 @@ func readPreference(value string) (preference, error) {
 	return "", failure.New(failure.InvalidConfig, "%s can't be %q", preferenceVariable, value).WithHint("set it to on, supported or off")
 }
 
-func (p *Provider) chooseKind(ctx context.Context, app provider.AppID) (string, error) {
+func (p *Provider) chooseKind(ctx context.Context, build provider.Build) (string, error) {
+	switch build.Compute {
+	case provider.Serverless:
+		return p.chooseFunctionKind(ctx, build.App)
+	default:
+		return "", failure.New(failure.ComputeUnsupported, "the aws provider can't run %s yet", build.Compute).WithHint("it runs serverless")
+	}
+}
+
+func (p *Provider) chooseFunctionKind(ctx context.Context, app provider.AppID) (string, error) {
 	if p.preference == preferEvent {
 		return eventKind, nil
 	}
 	if p.preference == noPreference {
-		for _, kind := range []string{webKind, eventKind} {
-			if _, exists, err := p.functions[kind].FindRepository(ctx, app); err != nil || exists {
+		for _, kind := range kinds {
+			if _, exists, err := p.services[kind].FindRepository(ctx, app); err != nil || exists {
 				return kind, err
 			}
 		}

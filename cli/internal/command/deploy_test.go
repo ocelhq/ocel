@@ -29,7 +29,10 @@ func useOnlyTheFakeProvider(t *testing.T) {
 	t.Helper()
 	real := providers
 	p := fake.New()
-	providers = map[string]provider.Open{"fake": func(context.Context, json.RawMessage) (provider.Provider, error) { return p, nil }}
+	providers = map[string]provider.Definition{"fake": {
+		Computes: []provider.Compute{provider.Serverless},
+		Open:     func(context.Context, json.RawMessage) (provider.Provider, error) { return p, nil },
+	}}
 	t.Cleanup(func() { providers = real })
 }
 
@@ -116,7 +119,10 @@ func TestAFailedDeployShowsTheProgramsOwnErrorAndWhereTheLogIs(t *testing.T) {
 
 func TestACrashIsReportedAsABugWithItsStackInTheLog(t *testing.T) {
 	useOnlyTheFakeProvider(t)
-	providers["fake"] = func(context.Context, json.RawMessage) (provider.Provider, error) { panic("nil map") }
+	providers["fake"] = provider.Definition{
+		Computes: []provider.Compute{provider.Serverless},
+		Open:     func(context.Context, json.RawMessage) (provider.Provider, error) { panic("nil map") },
+	}
 	enterExpressApp(t)
 	_, stderr, exitCode := runOcel(t, "deploy", "-p", "fake")
 	match := regexp.MustCompile(`^Error: panic: nil map\nHint: this is a bug in ocel; please report it\nLog:  (\S+)\n$`).FindStringSubmatch(stderr)

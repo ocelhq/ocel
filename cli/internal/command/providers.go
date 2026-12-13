@@ -13,17 +13,17 @@ import (
 	"github.com/ocelhq/ocel/platform/aws"
 )
 
-var providers = map[string]provider.Open{"aws": aws.Open}
+var providers = map[string]provider.Definition{"aws": aws.Definition}
 
-func findProvider(id string) (provider.Open, error) {
+func findProvider(id string) (provider.Definition, error) {
 	if id == "" {
-		return nil, failure.New(failure.NoProvider, "no provider specified").WithHint("use --provider (available: %s)", availableProviders())
+		return provider.Definition{}, failure.New(failure.NoProvider, "no provider specified").WithHint("use --provider (available: %s)", availableProviders())
 	}
-	open, ok := providers[id]
+	definition, ok := providers[id]
 	if !ok {
-		return nil, failure.New(failure.UnknownProvider, "unknown provider %q", id).WithHint("available: %s", availableProviders())
+		return provider.Definition{}, failure.New(failure.UnknownProvider, "unknown provider %q", id).WithHint("available: %s", availableProviders())
 	}
-	return open, nil
+	return definition, nil
 }
 
 func addProviderFlag(cmd *cobra.Command, id *string, usage string) {

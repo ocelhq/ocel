@@ -6,6 +6,7 @@ One meaning per word, in code, messages and pull requests.
 | --- | --- |
 | **app** | one deployable program; today, the directory `ocel deploy` runs in |
 | **environment** | a separately deployed copy of an app; today, only `production` |
+| **compute** | what an app runs on, `serverless` or `container`; the provider says which it has, and compute picks the builder |
 | **framework** | what the app is written with, such as Express or NestJS |
 | **build** | what a builder produces for one app, on disk |
 | **release** | one app's build, uploaded to a platform and never changed; live or not |

@@ -20,11 +20,18 @@ func newDeployCmd(s *session) *cobra.Command {
 		Short: "Deploy the app in the current directory",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			p, err := project.Resolve(project.ResolveOptions{Dir: ".", Provider: providerID})
+			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
 			if err != nil {
 				return err
 			}
-			return s.inRun(cmd, p, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
+			definition, err := findProvider(p.Provider.ID)
+			if err != nil {
+				return err
+			}
+			if err := p.ChooseBuilders(definition.Computes); err != nil {
+				return err
+			}
+			return s.inRun(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
 				return deploy.Run(ctx, deploy.Options{
 					Project:    p,
 					Provider:   provider,

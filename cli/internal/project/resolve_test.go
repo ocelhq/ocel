@@ -27,10 +27,10 @@ func write(t *testing.T, dir, name, content string) {
 	}
 }
 
-func TestResolve(t *testing.T) {
+func TestIdentify(t *testing.T) {
 	dir := expressApp(t)
 
-	p, err := Resolve(ResolveOptions{Dir: dir, Provider: "aws"})
+	p, err := Identify(Options{Dir: dir, Provider: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +42,14 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-func TestResolveMakesDirAbsolute(t *testing.T) {
+func TestIdentifyMakesDirAbsolute(t *testing.T) {
 	t.Chdir(expressApp(t))
 	want, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	p, err := Resolve(ResolveOptions{Dir: ".", Provider: "aws"})
+	p, err := Identify(Options{Dir: ".", Provider: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestResolveMakesDirAbsolute(t *testing.T) {
 	}
 }
 
-func TestResolveRejectsInvalidDir(t *testing.T) {
+func TestIdentifyRejectsInvalidDir(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestResolveRejectsInvalidDir(t *testing.T) {
 		"not a directory": file,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Resolve(ResolveOptions{Dir: dir})
+			_, err := Identify(Options{Dir: dir})
 			if err == nil {
 				t.Fatal("got nil, want an error")
 			}

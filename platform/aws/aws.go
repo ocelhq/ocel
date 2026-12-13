@@ -25,18 +25,19 @@ const (
 	eventKind = "event"
 )
 
+var kinds = []string{webKind, eventKind}
+
+var Definition = provider.Definition{Computes: []provider.Compute{provider.Serverless}, Open: Open}
+
 type Provider struct {
 	account    account.Account
 	preference preference
 	roles      *role.Roles
-	functions  map[string]compute.Functions
+	services   map[string]compute.Service
 	promoted   map[provider.AppID]string
 }
 
-var (
-	_ provider.Provider = (*Provider)(nil)
-	_ provider.Open     = Open
-)
+var _ provider.Provider = (*Provider)(nil)
 
 func Open(ctx context.Context, options json.RawMessage) (provider.Provider, error) {
 	if err := refuseOptions(options); err != nil {
@@ -56,7 +57,7 @@ func Open(ctx context.Context, options json.RawMessage) (provider.Provider, erro
 		account:    a,
 		preference: preference,
 		roles:      role.New(a),
-		functions: map[string]compute.Functions{
+		services: map[string]compute.Service{
 			webKind:   webfunction.New(a, bucket),
 			eventKind: eventfunction.New(a, bucket),
 		},
@@ -81,8 +82,8 @@ func (p *Provider) Destination() string {
 }
 
 func (p *Provider) FindRepository(ctx context.Context, app provider.AppID) (string, bool, error) {
-	for _, kind := range []string{webKind, eventKind} {
-		repository, exists, err := p.functions[kind].FindRepository(ctx, app)
+	for _, kind := range kinds {
+		repository, exists, err := p.services[kind].FindRepository(ctx, app)
 		if err != nil || exists {
 			return repository, exists, err
 		}
@@ -91,11 +92,11 @@ func (p *Provider) FindRepository(ctx context.Context, app provider.AppID) (stri
 }
 
 func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
-	function, err := buildoutput.Read(build.Dir)
+	kind, err := p.chooseKind(ctx, build)
 	if err != nil {
 		return provider.Release{}, err
 	}
-	kind, err := p.chooseKind(ctx, build.App)
+	function, err := buildoutput.Read(build.Dir)
 	if err != nil {
 		return provider.Release{}, err
 	}
@@ -105,7 +106,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	if err != nil {
 		return provider.Release{}, err
 	}
-	id, err := p.functions[kind].CreateRelease(ctx, compute.Package{Build: build, Function: function, RoleARN: roleARN, Tags: tags})
+	id, err := p.services[kind].CreateRelease(ctx, compute.Package{Build: build, Function: function, RoleARN: roleARN, Tags: tags})
 	if err != nil {
 		return provider.Release{}, err
 	}
@@ -114,11 +115,11 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 
 func (p *Provider) Promote(ctx context.Context, release provider.Release) (string, error) {
 	kind, id, _ := strings.Cut(release.ID, "/")
-	functions, ok := p.functions[kind]
+	service, ok := p.services[kind]
 	if !ok {
 		return "", fmt.Errorf("%q is not a release on AWS", release.ID)
 	}
-	url, err := functions.Promote(ctx, release.App, id)
+	url, err := service.Promote(ctx, release.App, id)
 	if err != nil {
 		return "", err
 	}
@@ -128,17 +129,17 @@ func (p *Provider) Promote(ctx context.Context, release provider.Release) (strin
 
 func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
 	live, ok := p.promoted[app]
-	for kind, functions := range p.functions {
-		_, exists, err := functions.FindRepository(ctx, app)
+	for kind, service := range p.services {
+		_, exists, err := service.FindRepository(ctx, app)
 		if err != nil {
 			return err
 		}
 		switch {
 		case !exists:
 		case ok && kind != live:
-			err = functions.Delete(ctx, app)
+			err = service.Delete(ctx, app)
 		default:
-			err = functions.DeleteOldReleases(ctx, app, keep)
+			err = service.DeleteOldReleases(ctx, app, keep)
 		}
 		if err != nil {
 			return err
@@ -149,8 +150,8 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, ke
 
 func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error) {
 	var resources []resource.Resource
-	for _, kind := range []string{webKind, eventKind} {
-		found, err := p.functions[kind].ListResources(ctx, app)
+	for _, kind := range kinds {
+		found, err := p.services[kind].ListResources(ctx, app)
 		if err != nil {
 			return nil, err
 		}
@@ -165,8 +166,8 @@ func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]res
 }
 
 func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
-	for _, kind := range []string{webKind, eventKind} {
-		if err := p.functions[kind].Delete(ctx, app); err != nil {
+	for _, kind := range kinds {
+		if err := p.services[kind].Delete(ctx, app); err != nil {
 			return err
 		}
 	}
@@ -174,5 +175,9 @@ func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
 }
 
 func (p *Provider) logGroups(app provider.AppID) []string {
-	return append(p.functions[webKind].LogGroups(app), p.functions[eventKind].LogGroups(app)...)
+	var groups []string
+	for _, kind := range kinds {
+		groups = append(groups, p.services[kind].LogGroups(app)...)
+	}
+	return groups
 }

@@ -74,11 +74,7 @@ func newRootCmd(s *session) *cobra.Command {
 	return cmd
 }
 
-func (s *session) inRun(cmd *cobra.Command, p project.Project, work func(context.Context, provider.Provider) (fmt.Stringer, error)) error {
-	open, err := findProvider(p.Provider.ID)
-	if err != nil {
-		return err
-	}
+func (s *session) inRun(cmd *cobra.Command, p project.Project, definition provider.Definition, work func(context.Context, provider.Provider) (fmt.Stringer, error)) error {
 	ctx, r, err := run.Start(cmd.Context(), p.Dir, cmd.Name())
 	if err != nil {
 		return err
@@ -92,7 +88,7 @@ func (s *session) inRun(cmd *cobra.Command, p project.Project, work func(context
 	var result fmt.Stringer
 	err = catchPanic(func() (err error) {
 		progress.Update(ctx, "Connecting to %s", p.Provider.ID)
-		provider, err := open(ctx, p.Provider.Options)
+		provider, err := definition.Open(ctx, p.Provider.Options)
 		if err != nil {
 			return err
 		}

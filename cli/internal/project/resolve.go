@@ -8,52 +8,58 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/framework"
 	"github.com/ocelhq/ocel/cli/internal/source"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/provider"
 )
 
-type ResolveOptions struct {
+type Options struct {
 	Dir      string
 	Provider string
 }
 
-func Resolve(opts ResolveOptions) (Project, error) {
-	p, cfg, files, err := identify(opts)
-	if err != nil {
-		return Project{}, err
-	}
-	detection, err := framework.Detect(files, cfg.Framework)
-	if err != nil {
-		return Project{}, err
-	}
-	p.Apps[0].Framework, p.Apps[0].Evidence = detection.Framework, detection.Evidence
-	return p, nil
-}
-
-func Identify(opts ResolveOptions) (Project, error) {
-	p, _, _, err := identify(opts)
-	return p, err
-}
-
-func identify(opts ResolveOptions) (Project, config, source.Dir, error) {
+func Identify(opts Options) (Project, error) {
 	dir, err := resolveDir(opts.Dir)
 	if err != nil {
-		return Project{}, config{}, source.Dir{}, failure.New(failure.InvalidDirectory, "can't use the project directory").WithHint("run ocel in the directory of an app").WithCause(err)
+		return Project{}, failure.New(failure.InvalidDirectory, "can't use the project directory").WithHint("run ocel in the directory of an app").WithCause(err)
 	}
-
 	cfg, err := readConfig(dir)
 	if err != nil {
-		return Project{}, config{}, source.Dir{}, err
+		return Project{}, err
 	}
 	files, err := source.Read(dir)
 	if err != nil {
-		return Project{}, config{}, source.Dir{}, err
+		return Project{}, err
 	}
 	name, err := appName(cfg.Name, files)
 	if err != nil {
-		return Project{}, config{}, source.Dir{}, err
+		return Project{}, err
 	}
+	app := App{Dir: dir, Name: name, NameIsGuessed: cfg.Name == "", Entrypoint: cfg.Entrypoint, files: files, configuredFramework: cfg.Framework}
+	return Project{Dir: dir, Apps: []App{app}, Provider: resolveProvider(opts.Provider, cfg.Provider)}, nil
+}
 
-	app := App{Dir: dir, Name: name, NameIsGuessed: cfg.Name == "", Entrypoint: cfg.Entrypoint}
-	return Project{Dir: dir, Apps: []App{app}, Provider: resolveProvider(opts.Provider, cfg.Provider)}, cfg, files, nil
+func (p *Project) ChooseBuilders(computes []provider.Compute) error {
+	for i := range p.Apps {
+		if err := p.Apps[i].chooseBuilder(computes[0]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) chooseBuilder(compute provider.Compute) error {
+	a.Compute = compute
+	switch compute {
+	case provider.Serverless:
+		detection, err := framework.Detect(a.files, a.configuredFramework)
+		if err != nil {
+			return err
+		}
+		a.Framework, a.Evidence = detection.Framework, detection.Evidence
+		a.Builder, err = detection.ServerlessBuilder()
+		return err
+	default:
+		return failure.New(failure.ComputeUnsupported, "ocel can't build for %s yet", compute).WithHint("it builds for serverless")
+	}
 }
 
 func resolveDir(dir string) (string, error) {

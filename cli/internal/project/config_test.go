@@ -33,7 +33,7 @@ func TestResolveProviderSources(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			p, err := Resolve(ResolveOptions{Dir: dir, Provider: tc.flag})
+			p, err := Identify(Options{Dir: dir, Provider: tc.flag})
 			if (err != nil) != tc.fails {
 				t.Fatalf("err = %v, want failure %v", err, tc.fails)
 			}

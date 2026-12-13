@@ -2,8 +2,10 @@ package aws
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
@@ -11,7 +13,7 @@ import (
 )
 
 type deployedOrNot struct {
-	compute.Functions
+	compute.Service
 	exists bool
 }
 
@@ -41,16 +43,23 @@ func TestChooseKind(t *testing.T) {
 			p := &Provider{
 				account:    account.Account{Region: tc.region},
 				preference: tc.preference,
-				functions: map[string]compute.Functions{
+				services: map[string]compute.Service{
 					webKind:   deployedOrNot{exists: tc.deployedOn == webKind},
 					eventKind: deployedOrNot{exists: tc.deployedOn == eventKind},
 				},
 			}
-			got, err := p.chooseKind(ctx, provider.AppID{Name: "web"})
+			got, err := p.chooseKind(ctx, provider.Build{App: provider.AppID{Name: "web"}, Compute: provider.Serverless})
 			if err != nil || got != tc.want || said != tc.says {
 				t.Errorf("got %s, %v, said %v; want %s, said %v", got, err, said, tc.want, tc.says)
 			}
 		})
+	}
+}
+
+func TestAComputeAWSHasNoServiceForIsRefused(t *testing.T) {
+	var known *failure.Error
+	if _, err := (&Provider{}).CreateRelease(t.Context(), provider.Build{Compute: provider.Container}); !errors.As(err, &known) || known.Code != failure.ComputeUnsupported {
+		t.Errorf("err = %v, want code %s", err, failure.ComputeUnsupported)
 	}
 }
 
