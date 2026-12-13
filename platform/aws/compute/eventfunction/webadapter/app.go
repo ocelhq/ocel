@@ -36,7 +36,7 @@ func startApp(ctx context.Context, command []string, address string) (*app, erro
 		}
 		select {
 		case err := <-exited:
-			return nil, fmt.Errorf("the app exited before it listened for requests: %v", err)
+			return nil, fmt.Errorf("the app exited before it listened for requests: %w", err)
 		case <-ctx.Done():
 			return nil, context.Cause(ctx)
 		case <-time.After(dialInterval):

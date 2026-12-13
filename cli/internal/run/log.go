@@ -64,7 +64,7 @@ func (l *log) observe(e progress.Event) {
 func (l *log) call(span sdk.ReadOnlySpan) {
 	given := map[attribute.Key]string{}
 	for _, found := range span.Attributes() {
-		given[found.Key] = found.Value.Emit()
+		given[found.Key] = found.Value.String()
 	}
 	var call, answer string
 	switch {

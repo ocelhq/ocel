@@ -1,6 +1,11 @@
 [tools]
 go = "1.27.5"
+golangci-lint = "2.16.0"
 node = "24"
+
+[tasks.setup]
+description = "Check commit messages in this clone"
+run = "git config core.hooksPath .githooks"
 
 [tasks.generate]
 description = "Build what the ocel binary embeds"
@@ -11,10 +16,24 @@ description = "Build ./bin/ocel"
 depends = ["generate"]
 run = "go build -o bin/ocel ./cli/cmd/ocel"
 
+[tasks.check]
+description = "Lint, test, and compile for every system ocel runs on"
+depends = ["lint", "test", "compile"]
+
+[tasks.lint]
+description = "Check formatting and lint rules"
+depends = ["generate"]
+run = ["golangci-lint fmt --diff", "golangci-lint run"]
+
 [tasks.test]
 description = "Run every test that needs no cloud account"
 depends = ["generate"]
 run = "go test ./..."
+
+[tasks.compile]
+description = "Compile for macOS and Windows"
+depends = ["generate"]
+run = ["GOOS=darwin go build ./...", "GOOS=windows go build ./..."]
 
 [tasks."test:aws"]
 description = "Run the provider suite in the AWS account you are signed in to, and remove what it creates"

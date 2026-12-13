@@ -143,7 +143,7 @@ func encodeValue(value attribute.Value) map[string]any {
 	case attribute.FLOAT64:
 		return map[string]any{"doubleValue": value.AsFloat64()}
 	default:
-		return map[string]any{"stringValue": value.Emit()}
+		return map[string]any{"stringValue": value.String()}
 	}
 }
 

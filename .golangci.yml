@@ -1,0 +1,46 @@
+version: "2"
+run:
+  build-tags: [aws]
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - forbidigo
+    - misspell
+    - nolintlint
+    - unconvert
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(fmt\.Print.*|os\.Std(out|err)|print|println)$
+          msg: name a step or a warning with pkg/progress, so the terminal, the log and the trace all get it
+        - pattern: ^exec\.Command(Context)?$
+          pkg: ^os/exec$
+          msg: start programs with process.Run, so they stop with the run and are traced
+        - pattern: ^http\.(DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$
+          pkg: ^net/http$
+          msg: send requests with tracing.RoundTrip, so they are traced
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [errcheck, forbidigo]
+      - path: ^cli/cmd/ocel/main\.go$
+        linters: [forbidigo]
+      - path: ^cli/internal/process/
+        linters: [forbidigo]
+      - path: ^pkg/tracing/
+        linters: [forbidigo]
+      - path: ^platform/aws/compute/eventfunction/webadapter/
+        linters: [forbidigo]
+formatters:
+  enable:
+    - gofmt
+    - goimports

@@ -15,14 +15,13 @@ const (
 
 func main() {
 	api := newRuntimeAPI(os.Getenv("AWS_LAMBDA_RUNTIME_API"))
-	if err := run(context.Background(), api); err != nil {
-		fmt.Fprintln(os.Stderr, "ocel:", err)
-		api.reportStartFailure(err)
-		os.Exit(1)
-	}
+	err := serve(context.Background(), api)
+	fmt.Fprintln(os.Stderr, "ocel:", err)
+	api.reportStartFailure(err)
+	os.Exit(1)
 }
 
-func run(ctx context.Context, api *runtimeAPI) error {
+func serve(ctx context.Context, api *runtimeAPI) error {
 	command, err := readCommand()
 	if err != nil {
 		return err

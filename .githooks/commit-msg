@@ -1,0 +1,17 @@
+#!/bin/sh
+header=$(head -n 1 "$1")
+
+case $header in
+"Merge "* | "Revert "* | "fixup! "* | "squash! "*) exit 0 ;;
+esac
+
+types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+if ! printf '%s\n' "$header" | grep -Eq "^($types)(\([a-z0-9,/-]+\))?!?: [^ ]"; then
+	echo "commit message: start with a type, like 'fix(cli): deploy reads ocel.json from the project root'" >&2
+	echo "types: $types" | tr '|' ' ' >&2
+	exit 1
+fi
+if [ "${#header}" -gt 120 ]; then
+	echo "commit message: the first line is ${#header} characters, and may have 120" >&2
+	exit 1
+fi
