@@ -1,4 +1,4 @@
-module github.com/ocelhq/ocel/cli
+module github.com/ocelhq/ocel
 
 go 1.27.5
 

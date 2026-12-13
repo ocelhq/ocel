@@ -1,0 +1,18 @@
+# Glossary
+
+One meaning per word, in code, messages and pull requests.
+
+| Word | Meaning |
+| --- | --- |
+| **app** | one deployable program; today, the directory `ocel deploy` runs in |
+| **environment** | a separately deployed copy of an app; today, only `production` |
+| **framework** | what the app is written with, such as Express or NestJS |
+| **build** | what a builder produces for one app, on disk |
+| **release** | one app's build, uploaded to a platform and never changed; live or not |
+| **promote** | point the app's URL at a release |
+| **live** | the release the app's URL points at now |
+| **deploy** | the whole command: build, create a release, promote it |
+| **platform** | someone else's infrastructure, such as AWS or Cloudflare |
+| **provider** | the code that puts releases on a platform, behind `pkg/provider` |
+| **runtime** | the code that runs beside the app to start and serve it |
+| **edge** | what sits in front of an app's URL, such as CloudFront |
