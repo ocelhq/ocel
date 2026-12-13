@@ -1,10 +1,14 @@
 package node
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,6 +189,71 @@ func TestStaticAndEnvFilesAreLeftOutWithAWarning(t *testing.T) {
 	}
 }
 
+func TestPrebuiltNativeCodeIsSwappedForLinuxArm64(t *testing.T) {
+	app := files{
+		".npmrc":                          "registry=" + serveRegistry(t, map[string]string{"@img/sharp-linux-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}),
+		"index.js":                        `require("express"); require("sharp")`,
+		"node_modules/sharp/package.json": `{"main": "index.js", "optionalDependencies": {"@img/sharp-darwin-x64": "1.2.3", "@img/sharp-libvips-darwin-x64": "4.5.6", "@img/sharp-linux-arm64": "1.2.3", "@img/sharp-linuxmusl-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}}`,
+		"node_modules/sharp/index.js":     `require("@img/sharp-darwin-x64"); require("@img/sharp-libvips-darwin-x64"); require("@img/colour")`,
+		"node_modules/@img/sharp-darwin-x64/package.json":         `{"main": "sharp.node"}`,
+		"node_modules/@img/sharp-darwin-x64/sharp.node":           "not elf",
+		"node_modules/@img/sharp-libvips-darwin-x64/package.json": `{"main": "index.js"}`,
+		"node_modules/@img/sharp-libvips-darwin-x64/index.js":     "",
+		"node_modules/@img/colour/package.json":                   `{"main": "index.js"}`,
+		"node_modules/@img/colour/index.js":                       "",
+	}
+	maps.Copy(app, installedExpress)
+	t.Setenv("npm_config_cache", t.TempDir())
+	functionDir, _, log, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	for path, want := range map[string]bool{
+		"node_modules/sharp/node_modules/@img/sharp-linux-arm64/lib/binary":         true,
+		"node_modules/sharp/node_modules/@img/sharp-libvips-linux-arm64/lib/binary": true,
+		"node_modules/@img/colour/index.js":                                         true,
+		"node_modules/@img/sharp-darwin-x64/sharp.node":                             false,
+		"node_modules/@img/sharp-libvips-darwin-x64/index.js":                       false,
+	} {
+		if _, err := os.Stat(filepath.Join(functionDir, path)); (err == nil) != want {
+			t.Errorf("%s is in the function: %t, want %t", path, err == nil, want)
+		}
+	}
+}
+
+func serveRegistry(t *testing.T, packages map[string]string) string {
+	t.Helper()
+	var registry *httptest.Server
+	registry = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name, isArchive := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/"), ".tgz")
+		version, ok := packages[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		manifest := fmt.Sprintf(`{"name": %q, "version": %q, "dist": {"tarball": "%s/%s.tgz"}}`, name, version, registry.URL, name)
+		if !isArchive {
+			fmt.Fprintf(w, `{"name": %q, "dist-tags": {"latest": %q}, "versions": {%q: %s}}`, name, version, version, manifest)
+			return
+		}
+		zipped := gzip.NewWriter(w)
+		archive := tar.NewWriter(zipped)
+		for path, content := range map[string]string{"package/package.json": manifest, "package/lib/binary": "arm64"} {
+			if err := archive.WriteHeader(&tar.Header{Name: path, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+				t.Error(err)
+			}
+			if _, err := archive.Write([]byte(content)); err != nil {
+				t.Error(err)
+			}
+		}
+		if err := errors.Join(archive.Close(), zipped.Close()); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(registry.Close)
+	return registry.URL
+}
+
 func TestBuildRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files   files
@@ -203,17 +272,6 @@ func TestBuildRefuses(t *testing.T) {
 		},
 		"nest typescript nobody compiled": {
 			files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), failure.EntrypointNotFound, "add a \"build\" script",
-		},
-		"prebuilt native code for another machine": {
-			files{
-				"index.js":                                        `require("express"); require("sharp")`,
-				"node_modules/express/package.json":               "{}",
-				"node_modules/sharp/package.json":                 `{"main": "index.js", "optionalDependencies": {"@img/sharp-darwin-x64": "1.2.3", "@img/sharp-linux-arm64": "1.2.3", "@img/sharp-linuxmusl-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}}`,
-				"node_modules/sharp/index.js":                     `require("@img/sharp-darwin-x64")`,
-				"node_modules/@img/sharp-darwin-x64/package.json": `{"main": "sharp.node"}`,
-				"node_modules/@img/sharp-darwin-x64/sharp.node":   "not elf",
-			}, Express([]string{"index.js"}), failure.NativeModuleIncompatible,
-			"run npm install --no-save --force @img/sharp-libvips-linux-arm64@4.5.6 @img/sharp-linux-arm64@1.2.3",
 		},
 		"native code compiled on this machine": {
 			files{

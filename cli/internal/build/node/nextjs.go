@@ -46,8 +46,7 @@ type nextjsRefusal struct {
 func Nextjs() build.Builder { return buildNextjs }
 
 func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error) {
-	workspace, err := findWorkspace(in.AppDir, "next")
-	if err != nil {
+	if _, err := findWorkspace(in.AppDir, "next"); err != nil {
 		return buildoutput.Output{}, err
 	}
 	dir, err := source.Read(in.AppDir)
@@ -62,9 +61,14 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 		return buildoutput.Output{}, err
 	}
 	warnAboutEnvFiles(ctx, dir)
-	if err := requireLinuxArm64(workspace.packageManager, built.Files); err != nil {
+	files, missing, err := swapForLinuxArm64(built.Files)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
+	if err := installPrebuilt(ctx, in.AppDir, built.Root, in.FunctionDir, missing); err != nil {
+		return buildoutput.Output{}, err
+	}
+	built.Files = files
 	return writeNextjs(in, built)
 }
 

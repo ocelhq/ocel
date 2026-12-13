@@ -31,7 +31,7 @@ func Nest() build.Builder {
 }
 
 func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output, error) {
-	workspace, err := findWorkspace(in.AppDir, l.name)
+	root, err := findWorkspace(in.AppDir, l.name)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
@@ -61,15 +61,19 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		}
 	}
 
-	files, err := trace(ctx, workspace.root, in.AppDir, program)
+	files, err := trace(ctx, root, in.AppDir, program)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
 	warnAboutWhatIsLeftOut(ctx, dir)
-	if err := requireLinuxArm64(workspace.packageManager, files); err != nil {
+	files, missing, err := swapForLinuxArm64(files)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	return writeFunction(workspace.root, in.AppDir, in.FunctionDir, program, files)
+	if err := installPrebuilt(ctx, in.AppDir, root, in.FunctionDir, missing); err != nil {
+		return buildoutput.Output{}, err
+	}
+	return writeFunction(root, in.AppDir, in.FunctionDir, program, files)
 }
 
 func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, error) {
