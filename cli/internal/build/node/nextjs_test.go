@@ -69,8 +69,8 @@ var nextjsRequests = map[string]request{
 	"a page that redirects":                {path: "/redirects?to=/time"},
 	"a page that redirects the router":     {path: "/redirects?to=/time", headers: rsc},
 	"a page that breaks":                   {path: "/broken"},
-	"a page the proxy swaps for another":   {path: "/items/one", headers: map[string]string{"x-swap": "other%20one"}, differs: []string{"X-Nextjs-Cache"}},
-	"a page swapped for the router":        {path: "/items/one", headers: map[string]string{"x-swap": "other%20one", "rsc": "1"}},
+	"a page the proxy swaps for another":   {path: "/items/one", headers: map[string]string{"x-swap": "known"}, differs: []string{"X-Nextjs-Cache"}},
+	"a page swapped for the router":        {path: "/items/one", headers: map[string]string{"x-swap": "known", "rsc": "1"}},
 	"a page that isn't found":              {path: "/missing"},
 	"a path nothing serves":                {path: "/nothing/here"},
 	"an image nothing serves":              {path: "/nothing.png", headers: map[string]string{"sec-fetch-dest": "image"}},
@@ -235,8 +235,8 @@ var cacheComponentsRequests = map[string]request{
 	"a page with a new parameter for the router":          {path: "/items/three", headers: rsc},
 	"a page with a new parameter's segments":              {path: "/items/four", headers: segment("/_tree")},
 	"a page with a new parameter that is asked for twice": {path: "/items/two"},
-	"a page the proxy swaps for another":                  {path: "/items/one", headers: map[string]string{"x-swap": "other%20one"}, differs: []string{"X-Nextjs-Cache"}},
-	"a page swapped for the router":                       {path: "/items/one", headers: map[string]string{"x-swap": "other%20one", "rsc": "1"}},
+	"a page the proxy swaps for another":                  {path: "/items/one", headers: map[string]string{"x-swap": "known"}, differs: []string{"X-Nextjs-Cache"}},
+	"a page swapped for the router":                       {path: "/items/one", headers: map[string]string{"x-swap": "known", "rsc": "1"}},
 	"a page that isn't found":                             {path: "/nothing"},
 }
 

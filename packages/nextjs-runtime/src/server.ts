@@ -185,8 +185,8 @@ export function createHandler(app: App, platform: Platform): RequestListener {
       if (await sendStatic(req, res, decision.page)) return;
       return sendMissing(req, res, decision.requestHeaders);
     }
-    const { page, url, query, params, language } = decision;
-    if (!(await sendPage(req, res, page, { query, locale: language, ...(params && { params }) }, url)))
+    const { page, url, query, language } = decision;
+    if (!(await sendPage(req, res, page, { query, locale: language }, url)))
       await sendMissing(req, res, decision.requestHeaders);
   };
 

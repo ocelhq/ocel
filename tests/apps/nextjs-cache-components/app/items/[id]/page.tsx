@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-export const generateStaticParams = () => [{ id: "one" }];
+export const generateStaticParams = () => [{ id: "one" }, { id: "known" }];
 
 async function Item({ params }: { params: Promise<{ id: string }> }) {
   return <p>item {(await params).id}</p>;
