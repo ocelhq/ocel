@@ -9,7 +9,9 @@ import (
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 const BrokenHandler = "broken"
@@ -58,12 +60,13 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 		return provider.Release{}, err
 	}
 	if string(response) == BrokenHandler {
-		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("fix the error above, then deploy again; this release didn't go live")
+		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("the release didn't go live; fix the error above")
 	}
 
 	a := p.apps[build.App]
 	if a == nil {
 		a = &app{}
+		progress.ReportCreated(ctx, "fake:memory:App", url(build.App))
 		p.apps[build.App] = a
 	}
 	a.repository = build.Repository
@@ -100,16 +103,19 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, id provider.AppID, kee
 	return nil
 }
 
-func (p *Provider) ListResources(_ context.Context, id provider.AppID) ([]string, error) {
+func (p *Provider) ListResources(_ context.Context, id provider.AppID) ([]resource.Resource, error) {
 	if p.apps[id] == nil {
 		return nil, nil
 	}
-	return []string{"the app " + id.Name + " at " + url(id)}, nil
+	return []resource.Resource{resource.New("fake:memory:App", url(id))}, nil
 }
 
 func (p *Provider) DestroyApp(ctx context.Context, id provider.AppID) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if p.apps[id] != nil {
+		progress.ReportDeleted(ctx, "fake:memory:App", url(id))
 	}
 	delete(p.apps, id)
 	return nil

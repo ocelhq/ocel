@@ -14,6 +14,7 @@ One meaning per word, in code, messages and pull requests.
 | **deploy** | the whole command: build, create a release, promote it |
 | **destroy** | take an app off a platform for good, with its URL, releases and logs; ocel *destroys* an app and *deletes* the pieces |
 | **platform** | someone else's infrastructure, such as AWS or Cloudflare |
+| **resource** | one thing ocel created on a platform, always written `platform:service:Type id`, in the platform's own words |
 | **provider** | the code that puts releases on a platform, behind `pkg/provider` |
 | **runtime** | the code that runs beside the app to start and serve it |
 | **edge** | what sits in front of an app's URL, such as CloudFront |

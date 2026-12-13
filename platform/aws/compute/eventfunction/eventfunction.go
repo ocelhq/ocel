@@ -17,6 +17,7 @@ import (
 
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -24,6 +25,9 @@ import (
 )
 
 const (
+	functionType = "aws:lambda:Function"
+	urlType      = "aws:lambda:Url"
+
 	liveAlias      = "live"
 	releaseHeader  = "Ocel-Release"
 	latestVersion  = "$LATEST"
@@ -103,7 +107,7 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 func uploadPrefix(app provider.AppID) string { return naming.Function(app) + "/event/" }
 
 func (f *Functions) publish(ctx context.Context, p compute.Package, object account.Object) (version string, err error) {
-	ctx, end := progress.Start(ctx, "creating the release")
+	ctx, end := progress.Start(ctx, "creating release")
 	defer end(&err)
 	name := naming.Function(p.Build.App)
 	_, exists, err := f.FindRepository(ctx, p.Build.App)
@@ -149,7 +153,7 @@ func (f *Functions) create(ctx context.Context, name string, p compute.Package, 
 	if err != nil {
 		return "", apierror.Wrap(err, "create the function %s", name)
 	}
-	progress.Change(ctx, "created function %s", name)
+	progress.ReportCreated(ctx, functionType, name)
 	return version, nil
 }
 
@@ -246,7 +250,9 @@ func (f *Functions) createURL(ctx context.Context, name string) (string, error) 
 	if err != nil {
 		return "", apierror.Wrap(err, "create a URL for %s", name)
 	}
-	return strings.TrimSuffix(aws.ToString(created.FunctionUrl), "/"), nil
+	url := strings.TrimSuffix(aws.ToString(created.FunctionUrl), "/")
+	progress.ReportCreated(ctx, urlType, url)
+	return url, nil
 }
 
 func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
@@ -299,44 +305,61 @@ func (f *Functions) deleteVersion(ctx context.Context, app provider.AppID, versi
 	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete version %s of %s", version, name)
 }
 
-func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (descriptions []string, err error) {
+func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (resources []resource.Resource, err error) {
 	_, exists, err := f.FindRepository(ctx, app)
 	if err != nil {
 		return nil, err
 	}
 	if exists {
 		name := naming.Function(app)
-		description := "function " + name
+		resources = append(resources, resource.New(functionType, name))
 		live, err := f.client.GetFunctionUrlConfig(ctx, &lambda.GetFunctionUrlConfigInput{FunctionName: &name, Qualifier: aws.String(liveAlias)})
 		if apierror.IgnoreNotFound(err) != nil {
 			return nil, apierror.Wrap(err, "read the URL of %s", name)
 		}
 		if err == nil {
-			description += ", live at " + strings.TrimSuffix(aws.ToString(live.FunctionUrl), "/")
+			resources = append(resources, resource.New(urlType, strings.TrimSuffix(aws.ToString(live.FunctionUrl), "/")))
 		}
-		descriptions = append(descriptions, description)
 	}
 	uploads, err := f.bucket.ListUploads(ctx, uploadPrefix(app))
 	if err != nil {
 		return nil, err
 	}
 	logs, err := f.logs.ListGroups(ctx, f.LogGroups(app))
-	return slices.Concat(descriptions, uploads, logs), err
+	return slices.Concat(resources, uploads, logs), err
 }
 
 func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
-	name := naming.Function(app)
-	_, err := f.client.DeleteFunction(ctx, &lambda.DeleteFunctionInput{FunctionName: &name})
-	switch {
-	case err == nil:
-		progress.Change(ctx, "deleted function %s", name)
-	case !apierror.IsNotFound(err):
-		return apierror.Wrap(err, "delete the function %s", name)
+	if err := f.deleteFunction(ctx, naming.Function(app)); err != nil {
+		return err
 	}
 	if err := f.bucket.DeleteAll(ctx, uploadPrefix(app)); err != nil {
 		return err
 	}
 	return f.logs.DeleteGroups(ctx, f.LogGroups(app))
+}
+
+func (f *Functions) deleteFunction(ctx context.Context, name string) error {
+	live, err := f.client.GetFunctionUrlConfig(ctx, &lambda.GetFunctionUrlConfigInput{FunctionName: &name, Qualifier: aws.String(liveAlias)})
+	if apierror.IgnoreNotFound(err) != nil {
+		return apierror.Wrap(err, "read the URL of %s", name)
+	}
+	if err == nil {
+		_, err := f.client.DeleteFunctionUrlConfig(ctx, &lambda.DeleteFunctionUrlConfigInput{FunctionName: &name, Qualifier: aws.String(liveAlias)})
+		if apierror.IgnoreNotFound(err) != nil {
+			return apierror.Wrap(err, "delete the URL of %s", name)
+		}
+		progress.ReportDeleted(ctx, urlType, strings.TrimSuffix(aws.ToString(live.FunctionUrl), "/"))
+	}
+	_, err = f.client.DeleteFunction(ctx, &lambda.DeleteFunctionInput{FunctionName: &name})
+	if apierror.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return apierror.Wrap(err, "delete the function %s", name)
+	}
+	progress.ReportDeleted(ctx, functionType, name)
+	return nil
 }
 
 func (f *Functions) arn(app provider.AppID) *string {

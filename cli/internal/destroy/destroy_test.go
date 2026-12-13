@@ -3,7 +3,6 @@ package destroy
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/interrupt"
@@ -13,6 +12,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 const here = "github.com/acme/web"
@@ -28,11 +28,11 @@ func providerWithWeb(t *testing.T) *fake.Provider {
 	return p
 }
 
-func options(p provider.Provider, confirm func(context.Context, string, []string) error) Options {
+func options(p provider.Provider, confirm func(context.Context, string, []resource.Resource) error) Options {
 	return Options{Project: project.Project{Apps: []project.App{web}}, Provider: p, Repository: here, Confirm: confirm}
 }
 
-func agree(context.Context, string, []string) error { return nil }
+func agree(context.Context, string, []resource.Resource) error { return nil }
 
 func wantExists(t *testing.T, p provider.Provider, want bool) {
 	t.Helper()
@@ -43,9 +43,9 @@ func wantExists(t *testing.T, p provider.Provider, want bool) {
 
 func TestDestroyShowsWhatGoesBeforeItGoes(t *testing.T) {
 	p := providerWithWeb(t)
-	err := Run(t.Context(), options(p, func(_ context.Context, app string, resources []string) error {
+	err := Run(t.Context(), options(p, func(_ context.Context, app string, resources []resource.Resource) error {
 		wantExists(t, p, true)
-		if app != "web" || len(resources) != 1 || !strings.Contains(resources[0], "https://web-production.example") {
+		if app != "web" || len(resources) != 1 || resources[0].ID != "https://web-production.example" {
 			t.Errorf("asked about %s, %q", app, resources)
 		}
 		return nil
@@ -58,7 +58,7 @@ func TestDestroyShowsWhatGoesBeforeItGoes(t *testing.T) {
 
 func TestNothingGoesWithoutConfirmation(t *testing.T) {
 	p, refusal := providerWithWeb(t), errors.New("no")
-	if err := Run(t.Context(), options(p, func(context.Context, string, []string) error { return refusal })); !errors.Is(err, refusal) {
+	if err := Run(t.Context(), options(p, func(context.Context, string, []resource.Resource) error { return refusal })); !errors.Is(err, refusal) {
 		t.Errorf("err = %v", err)
 	}
 	wantExists(t, p, true)
@@ -85,19 +85,19 @@ func TestDestroyingNothingSaysSoWithoutAsking(t *testing.T) {
 			warning = e.Text
 		}
 	})
-	err := Run(ctx, options(fake.New(), func(context.Context, string, []string) error {
+	err := Run(ctx, options(fake.New(), func(context.Context, string, []resource.Resource) error {
 		t.Error("asked")
 		return nil
 	}))
-	if err != nil || warning != "nothing to destroy: there is no web here" {
+	if err != nil || warning != "nothing to destroy" {
 		t.Errorf("warned %q, err = %v", warning, err)
 	}
 }
 
 func TestAnInterruptedDestroySaysWhatIsLeft(t *testing.T) {
 	for during, want := range map[string]string{
-		"Looking for what web has there": "Nothing was destroyed.",
-		"Destroying web":                 "Run ocel destroy again to finish.",
+		"Looking up web": "Nothing was destroyed.",
+		"Destroying web": "Run ocel destroy again to finish.",
 	} {
 		t.Run(during, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())
@@ -107,7 +107,7 @@ func TestAnInterruptedDestroySaysWhatIsLeft(t *testing.T) {
 				}
 			})
 			var known *failure.Error
-			err := Run(ctx, options(providerWithWeb(t), func(ctx context.Context, _ string, _ []string) error { return ctx.Err() }))
+			err := Run(ctx, options(providerWithWeb(t), func(ctx context.Context, _ string, _ []resource.Resource) error { return ctx.Err() }))
 			if !errors.As(err, &known) || known.Hint != want || !errors.Is(err, interrupt.Err) {
 				t.Errorf("got %#v, want %q", err, want)
 			}

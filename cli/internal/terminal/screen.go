@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	"golang.org/x/term"
 
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 type Screen struct {
@@ -21,10 +23,17 @@ type Screen struct {
 	live   *liveLine
 	width  func() int
 
-	held     []string
+	held     []line
+	listed   []resource.Resource
 	lastLine string
 
 	quit, stopped chan struct{}
+}
+
+type line struct {
+	sign     string
+	text     string
+	resource resource.Resource
 }
 
 func Open(out io.Writer) *Screen {
@@ -77,10 +86,12 @@ func (s *Screen) Observe(e progress.Event) {
 		s.live.update(e)
 	case progress.StepEnded:
 		s.endStep(e)
-	case progress.Changed:
-		s.hold(e, s.paint(grey, "  "+e.Text))
+	case progress.Created:
+		s.hold(e, line{sign: s.paint(green, "+"), resource: e.Resource})
+	case progress.Deleted:
+		s.hold(e, line{sign: s.paint(red, "-"), resource: e.Resource})
 	case progress.Warned:
-		s.hold(e, s.paint(yellow, "!")+" "+e.Text)
+		s.hold(e, line{sign: s.paint(yellow, "!"), text: e.Text})
 	case progress.Noted, progress.Printed:
 		if s.Verbose {
 			s.print(s.paint(grey, "  "+e.Text))
@@ -113,18 +124,33 @@ func (s *Screen) endStep(e progress.Event) {
 	default:
 		s.print(s.paint(red, "✗") + " " + e.Text + "  " + s.paint(grey, took))
 	}
-	for _, line := range s.held {
-		s.print(line)
+	if e.Err == nil {
+		s.held = slices.DeleteFunc(s.held, func(l line) bool { return slices.Contains(s.listed, l.resource) })
 	}
+	s.printAll(s.held)
 	s.held = nil
 }
 
-func (s *Screen) hold(e progress.Event, line string) {
+func (s *Screen) hold(e progress.Event, l line) {
 	if e.Step == nil {
-		s.print(line)
+		s.printAll([]line{l})
 		return
 	}
-	s.held = append(s.held, line)
+	s.held = append(s.held, l)
+}
+
+func (s *Screen) printAll(lines []line) {
+	width := 0
+	for _, l := range lines {
+		width = max(width, len(l.resource.Type))
+	}
+	for _, l := range lines {
+		text := l.text
+		if l.resource.Type != "" {
+			text = fmt.Sprintf("%-*s  %s", width, l.resource.Type, l.resource.ID)
+		}
+		s.print(l.sign + " " + text)
+	}
 }
 
 func (s *Screen) print(line string) {

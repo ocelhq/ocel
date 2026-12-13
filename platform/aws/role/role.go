@@ -16,6 +16,8 @@ import (
 )
 
 const (
+	Type = "aws:iam:Role"
+
 	trustLambda   = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
 	logPolicyName = "logs"
 )
@@ -37,7 +39,7 @@ func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string,
 	_, err = r.client.CreateRole(ctx, &iam.CreateRoleInput{RoleName: &name, AssumeRolePolicyDocument: aws.String(trustLambda), Tags: iamTags})
 	switch {
 	case err == nil:
-		progress.Change(ctx, "created role %s", name)
+		progress.ReportCreated(ctx, Type, name)
 	case !apierror.AlreadyExists(err):
 		return "", apierror.Wrap(err, "create the role %s", name)
 	default:
@@ -85,7 +87,7 @@ func (r *Roles) Delete(ctx context.Context, name string) error {
 	if err != nil {
 		return apierror.Wrap(err, "delete the role %s", name)
 	}
-	progress.Change(ctx, "deleted role %s", name)
+	progress.ReportDeleted(ctx, Type, name)
 	return nil
 }
 

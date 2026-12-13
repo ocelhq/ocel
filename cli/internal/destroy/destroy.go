@@ -7,13 +7,14 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 type Options struct {
 	Project    project.Project
 	Provider   provider.Provider
 	Repository string
-	Confirm    func(ctx context.Context, app string, resources []string) error
+	Confirm    func(ctx context.Context, app string, resources []resource.Resource) error
 }
 
 func Run(ctx context.Context, opts Options) (err error) {
@@ -26,7 +27,7 @@ func Run(ctx context.Context, opts Options) (err error) {
 
 	for _, app := range opts.Project.Apps {
 		progress.Announce(ctx, "%s on %s %s", app.Name, opts.Project.Provider.ID, opts.Provider.Destination())
-		progress.Update(ctx, "Looking for what %s has there", app.Name)
+		progress.Update(ctx, "Looking up %s", app.Name)
 		if err := refuseAnotherRepositorysApp(ctx, opts, app); err != nil {
 			return err
 		}
@@ -35,11 +36,8 @@ func Run(ctx context.Context, opts Options) (err error) {
 			return err
 		}
 		if len(resources) == 0 {
-			progress.Warn(ctx, "nothing to destroy: there is no %s here", app.Name)
+			progress.Warn(ctx, "nothing to destroy")
 			continue
-		}
-		for _, resource := range resources {
-			progress.Note(ctx, "found %s", resource)
 		}
 		if err := opts.Confirm(ctx, app.Name, resources); err != nil {
 			return err
@@ -59,7 +57,7 @@ func refuseAnotherRepositorysApp(ctx context.Context, opts Options, app project.
 	}
 	if exists && repository != opts.Repository {
 		return failure.New(failure.NameTaken, "%s was deployed from another repository (%s)", app.Name, repository).
-			WithHint("run ocel destroy there; if this is the same app, set \"name\" to %q in ocel.json and deploy it from here first", app.Name)
+			WithHint("run ocel destroy there")
 	}
 	return nil
 }

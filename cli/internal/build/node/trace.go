@@ -21,7 +21,7 @@ import (
 var tracer embed.FS
 
 func trace(ctx context.Context, root, appDir string, p program) (files []string, err error) {
-	ctx, end := progress.Start(ctx, "finding the files it uses")
+	ctx, end := progress.Start(ctx, "tracing files")
 	defer end(&err)
 	script, err := tracer.ReadFile("trace/dist/trace.mjs")
 	if err != nil {

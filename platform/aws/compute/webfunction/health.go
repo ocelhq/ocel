@@ -42,7 +42,7 @@ func newCheckEndpoint() string {
 }
 
 func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revision, endpoint string) (err error) {
-	ctx, end := progress.Start(ctx, "checking that it starts")
+	ctx, end := progress.Start(ctx, "health check")
 	defer end(&err)
 	name := naming.Function(app)
 	defer func() { _ = f.deleteEndpoint(context.WithoutCancel(ctx), name, endpoint) }()
@@ -105,17 +105,17 @@ func (f *Functions) unhealthy(ctx context.Context, app provider.AppID, revision,
 	}
 	unhealthy := failure.New(failure.AppUnhealthy, "%s %s", app.Name, reason)
 
-	progress.Update(ctx, "it didn't start; waiting for its logs")
+	progress.Update(ctx, "reading logs")
 	group := f.LogGroups(app)[0]
 	for deadline := time.Now().Add(logsTimeout); time.Now().Before(deadline); {
 		if lines := f.readLogs(ctx, group, revision, since); len(lines) > 0 {
-			return unhealthy.WithHint("fix the error above, then deploy again; this release didn't go live").WithOutput(strings.Join(lines, "\n"))
+			return unhealthy.WithHint("the release didn't go live; fix the error above").WithOutput(strings.Join(lines, "\n"))
 		}
 		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
 			return err
 		}
 	}
-	return unhealthy.WithHint("its logs are in %s; this release didn't go live", group)
+	return unhealthy.WithHint("the release didn't go live; its logs are in %s", group)
 }
 
 func (f *Functions) readLogs(ctx context.Context, group, revision string, since time.Time) []string {

@@ -9,10 +9,14 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
 
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 )
 
-const logRetentionDays = 30
+const (
+	logGroupType     = "aws:logs:LogGroup"
+	logRetentionDays = 30
+)
 
 type Logs struct {
 	Client *cloudwatchlogs.Client
@@ -35,22 +39,22 @@ func (l Logs) EnsureGroups(ctx context.Context, names []string, tags map[string]
 		if err != nil {
 			return apierror.Wrap(err, "expire the logs in %s", name)
 		}
-		progress.Change(ctx, "created log group %s", name)
+		progress.ReportCreated(ctx, logGroupType, name)
 	}
 	return nil
 }
 
-func (l Logs) ListGroups(ctx context.Context, names []string) (descriptions []string, err error) {
+func (l Logs) ListGroups(ctx context.Context, names []string) (groups []resource.Resource, err error) {
 	for _, name := range names {
 		found, err := l.Client.DescribeLogGroups(ctx, &cloudwatchlogs.DescribeLogGroupsInput{LogGroupNamePrefix: &name})
 		if err != nil {
 			return nil, apierror.Wrap(err, "look for the log group %s", name)
 		}
 		if slices.ContainsFunc(found.LogGroups, func(group types.LogGroup) bool { return aws.ToString(group.LogGroupName) == name }) {
-			descriptions = append(descriptions, "log group "+name)
+			groups = append(groups, resource.New(logGroupType, name))
 		}
 	}
-	return descriptions, nil
+	return groups, nil
 }
 
 func (l Logs) DeleteGroups(ctx context.Context, names []string) error {
@@ -62,7 +66,7 @@ func (l Logs) DeleteGroups(ctx context.Context, names []string) error {
 		if err != nil {
 			return apierror.Wrap(err, "delete the log group %s", name)
 		}
-		progress.Change(ctx, "deleted log group %s", name)
+		progress.ReportDeleted(ctx, logGroupType, name)
 	}
 	return nil
 }

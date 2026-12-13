@@ -10,6 +10,7 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/cli/internal/repository"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 func newDestroyCmd(s *session) *cobra.Command {
@@ -25,7 +26,7 @@ func newDestroyCmd(s *session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			confirm := func(ctx context.Context, app string, resources []string) error {
+			confirm := func(ctx context.Context, app string, resources []resource.Resource) error {
 				if yes {
 					return nil
 				}

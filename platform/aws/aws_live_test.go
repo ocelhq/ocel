@@ -23,10 +23,7 @@ func TestConformance(t *testing.T) {
 		t.Run(string(preference), func(t *testing.T) {
 			t.Setenv(preferenceVariable, string(preference))
 			started := time.Now()
-			ctx := progress.WithObserver(t.Context(), func(e progress.Event) {
-				t.Logf("%5.1fs %s", time.Since(started).Seconds(), e.Text)
-			})
-			p, err := Open(ctx, nil)
+			p, err := Open(t.Context(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -38,7 +35,11 @@ func TestConformance(t *testing.T) {
 				}
 			})
 			conformance.Run(t, conformance.Subject{
-				Context:  ctx,
+				Context: t.Context(),
+				Shared:  []string{"aws:s3:Bucket"},
+				Observe: func(e progress.Event) {
+					t.Logf("%5.1fs %s%s", time.Since(started).Seconds(), e.Text, e.Resource)
+				},
 				Provider: p,
 				App:      app,
 				BuildThat: func(t *testing.T, responds string) string {

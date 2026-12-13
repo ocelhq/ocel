@@ -31,7 +31,7 @@ func RetryUntilRoleIsReady(ctx context.Context, create func() error) error {
 }
 
 func AwaitSwitchover(ctx context.Context, url string, isNewRelease func(http.Header) bool) (err error) {
-	ctx, end := progress.Start(ctx, "waiting for the URL to serve it")
+	ctx, end := progress.Start(ctx, "switching over")
 	defer end(&err)
 	answers := 0
 	for deadline := time.Now().Add(switchoverTimeout); time.Now().Before(deadline); {

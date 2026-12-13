@@ -3,6 +3,8 @@ package provider
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 type Provider interface {
@@ -11,7 +13,7 @@ type Provider interface {
 	CreateRelease(ctx context.Context, build Build) (Release, error)
 	Promote(ctx context.Context, release Release) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app AppID, keep int) error
-	ListResources(ctx context.Context, app AppID) (descriptions []string, err error)
+	ListResources(ctx context.Context, app AppID) ([]resource.Resource, error)
 	DestroyApp(ctx context.Context, app AppID) error
 }
 

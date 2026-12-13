@@ -46,7 +46,7 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 	}()
 
 	progress.Announce(ctx, "%s → %s %s", names(opts.Project.Apps), opts.Project.Provider.ID, opts.Provider.Destination())
-	progress.Update(ctx, "Looking for earlier releases")
+	progress.Update(ctx, "Looking up %s", names(opts.Project.Apps))
 	if err := refuseTakenNames(ctx, opts); err != nil {
 		return Result{}, err
 	}
@@ -113,7 +113,7 @@ func refuseTakenNames(ctx context.Context, opts Options) error {
 func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Build, err error) {
 	ctx, end := progress.Start(ctx, "Building %s", app.Name)
 	defer end(&err)
-	progress.Note(ctx, "%s is %s: %s", app.Name, app.Framework.Name, app.Evidence)
+	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
 	outputDir := filepath.Join(opts.Project.Dir, ".ocel", "output", app.Name)
 	if err := build.Run(ctx, app.Framework.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
 		return provider.Build{}, err

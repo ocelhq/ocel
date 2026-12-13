@@ -20,7 +20,7 @@ import (
 const checkRequest = `{"version":"2.0","rawPath":"/","rawQueryString":"","headers":{"host":"localhost","user-agent":"ocel-health-check"},"requestContext":{"http":{"method":"GET","path":"/"}},"isBase64Encoded":false}`
 
 func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version string) (err error) {
-	ctx, end := progress.Start(ctx, "checking that it starts")
+	ctx, end := progress.Start(ctx, "health check")
 	defer end(&err)
 	name := naming.Function(app)
 	answer, err := f.client.Invoke(ctx, &lambda.InvokeInput{FunctionName: &name, Qualifier: &version, Payload: []byte(checkRequest), LogType: types.LogTypeTail})
@@ -32,7 +32,7 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version
 	}
 
 	return failure.New(failure.AppUnhealthy, "%s doesn't start", app.Name).
-		WithHint("fix the error above, then deploy again; this release didn't go live").
+		WithHint("the release didn't go live; fix the error above").
 		WithOutput(lastRunOfTheApp(aws.ToString(answer.LogResult)))
 }
 

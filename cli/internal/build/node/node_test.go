@@ -155,7 +155,7 @@ func TestStaticAndEnvFilesAreLeftOutWithAWarning(t *testing.T) {
 			t.Errorf("%s is in the function", name)
 		}
 	}
-	for _, want := range []string{"public/ was left out", ".env was left out"} {
+	for _, want := range []string{"public/ left out", ".env left out"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("the log does not say %q:\n%s", want, log)
 		}

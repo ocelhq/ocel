@@ -49,9 +49,9 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 	if err != nil {
 		return buildoutput.Function{}, err
 	}
-	progress.Note(ctx, "the entrypoint is %s", entry.file)
+	progress.Note(ctx, "entrypoint: %s", entry.file)
 	if len(entry.alternatives) > 0 {
-		progress.Warn(ctx, "%s starts the app, though %s could too; set \"entrypoint\" in ocel.json to choose", entry.file, strings.Join(entry.alternatives, ", "))
+		progress.Warn(ctx, "using %s, not %s; set \"entrypoint\" in ocel.json to choose", entry.file, strings.Join(entry.alternatives, ", "))
 	}
 
 	program := program{file: filepath.Join(in.AppDir, entry.file)}
@@ -94,9 +94,9 @@ func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, erro
 
 func warnAboutWhatIsLeftOut(ctx context.Context, dir source.Dir) {
 	if info, err := os.Stat(filepath.Join(dir.Path, "public")); err == nil && info.IsDir() {
-		progress.Warn(ctx, "static files aren't served yet; public/ was left out")
+		progress.Warn(ctx, "public/ left out: static files aren't supported yet")
 	}
 	if found := dir.Existing([]string{".env", ".env.production"}); len(found) > 0 {
-		progress.Warn(ctx, "environment variables aren't deployed yet; %s was left out", strings.Join(found, " and "))
+		progress.Warn(ctx, "%s left out: environment variables aren't supported yet", strings.Join(found, " and "))
 	}
 }

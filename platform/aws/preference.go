@@ -44,7 +44,7 @@ func (p *Provider) chooseKind(ctx context.Context, app provider.AppID) (string, 
 		if p.preference != noPreference {
 			tell = progress.Warn
 		}
-		tell(ctx, "Lambda Web Functions aren't in %s yet, so %s runs on an ordinary Lambda function", p.account.Region, app.Name)
+		tell(ctx, "no Lambda Web Functions in %s; using a Lambda function", p.account.Region)
 		return eventKind, nil
 	}
 	return webKind, nil

@@ -11,22 +11,23 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
-func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, resources []string) error {
+func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, resources []resource.Resource) error {
 	s.askAbout(app, resources, canAnswer(in))
 	if !canAnswer(in) {
-		return failure.New(failure.ConfirmationRequired, "nobody can confirm this here").WithHint("pass --yes to destroy %s without being asked", app)
+		return failure.New(failure.ConfirmationRequired, "destroying %s needs confirmation", app).WithHint("pass --yes")
 	}
-	line, err := readLine(ctx, in)
-	if !strings.HasSuffix(line, "\n") {
+	answer, err := readLine(ctx, in)
+	if !strings.HasSuffix(answer, "\n") {
 		s.endQuestion()
 	}
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(line) != app {
-		return failure.New(failure.NotConfirmed, "that isn't %s", app).WithHint("nothing was destroyed; run ocel destroy again to retry")
+	if typed := strings.TrimSpace(answer); typed != app {
+		return failure.New(failure.NotConfirmed, "%q isn't %s", typed, app).WithHint("nothing was destroyed")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -34,14 +35,16 @@ func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, r
 	return nil
 }
 
-func (s *Screen) askAbout(app string, resources []string, ask bool) {
+func (s *Screen) askAbout(app string, resources []resource.Resource, ask bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.live.clear()
-	s.print("This destroys " + s.paint(bold, app) + ", and deploying again won't bring back its URL or releases:")
-	for _, resource := range resources {
-		s.print("  " + resource)
+	var lines []line
+	for _, found := range resources {
+		lines = append(lines, line{sign: s.paint(red, "-"), resource: found})
 	}
+	s.printAll(lines)
+	s.listed = resources
 	if ask {
 		s.print("")
 		s.lastLine = "Type " + s.paint(bold, app) + " to destroy it: "

@@ -14,7 +14,9 @@ func deployWeb(ctx context.Context, fail error) (err error) {
 	progress.Announce(ctx, "web → aws")
 	ctx, end := progress.Start(ctx, "Releasing web")
 	defer end(&err)
-	progress.Change(ctx, "created bucket ocel-1")
+	progress.ReportCreated(ctx, "aws:s3:Bucket", "ocel-1")
+	progress.ReportCreated(ctx, "aws:lambda:Function", "ocel-web")
+	progress.ReportDeleted(ctx, "aws:iam:Role", "ocel-web")
 	progress.Warn(ctx, "public/ was left out")
 	progress.Note(ctx, "web is Express")
 	func() {
@@ -33,19 +35,19 @@ func TestWithoutATerminalEachStepHasALineAtItsStartAndEnd(t *testing.T) {
 		want    string
 	}{
 		"success": {
-			want: "web → aws\n\nReleasing web\n✓ Releasing web  0.0s\n  created bucket ocel-1\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n✓ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"failure": {
 			fail: errors.New("boom"),
-			want: "web → aws\n\nReleasing web\n✗ Releasing web  0.0s\n  created bucket ocel-1\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n✗ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"interrupted": {
 			fail: context.Canceled,
-			want: "web → aws\n\nReleasing web\n! Releasing web  stopped after 0.0s\n  created bucket ocel-1\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n! Releasing web  stopped after 0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"verbose": {
 			verbose: true,
-			want:    "web → aws\n\nReleasing web\n  web is Express\n  uploading\n✓ Releasing web  0.0s\n  created bucket ocel-1\n! public/ was left out\n",
+			want:    "web → aws\n\nReleasing web\n  web is Express\n  uploading\n✓ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
@@ -15,7 +16,8 @@ const (
 	StepStarted
 	StepUpdated
 	StepEnded
-	Changed
+	Created
+	Deleted
 	Warned
 	Noted
 	Printed
@@ -33,6 +35,8 @@ type Event struct {
 	Step *Step
 	Text string
 	Err  error
+
+	Resource resource.Resource
 }
 
 type Observer func(Event)
@@ -70,8 +74,12 @@ func Update(ctx context.Context, format string, args ...any) {
 	emit(ctx, StepUpdated, fmt.Sprintf(format, args...), nil)
 }
 
-func Change(ctx context.Context, format string, args ...any) {
-	emit(ctx, Changed, fmt.Sprintf(format, args...), nil)
+func ReportCreated(ctx context.Context, typ, id string) {
+	send(ctx, Event{Kind: Created, Resource: resource.New(typ, id)})
+}
+
+func ReportDeleted(ctx context.Context, typ, id string) {
+	send(ctx, Event{Kind: Deleted, Resource: resource.New(typ, id)})
 }
 
 func Warn(ctx context.Context, format string, args ...any) {
@@ -83,8 +91,13 @@ func Note(ctx context.Context, format string, args ...any) {
 }
 
 func emit(ctx context.Context, kind Kind, text string, err error) {
+	send(ctx, Event{Kind: kind, Text: text, Err: err})
+}
+
+func send(ctx context.Context, e Event) {
 	if observe, ok := ctx.Value(observerKey{}).(Observer); ok {
-		observe(Event{Kind: kind, At: time.Now(), Step: current(ctx), Text: text, Err: err})
+		e.At, e.Step = time.Now(), current(ctx)
+		observe(e)
 	}
 }
 

@@ -10,8 +10,14 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
+)
+
+const (
+	bucketType = "aws:s3:Bucket"
+	objectType = "aws:s3:Object"
 )
 
 type Bucket struct {
@@ -56,7 +62,7 @@ func (b *Bucket) Delete(ctx context.Context, object Object) error {
 	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete %s from the bucket %s", object.Key, b.Name)
 }
 
-func (b *Bucket) ListUploads(ctx context.Context, prefix string) (descriptions []string, err error) {
+func (b *Bucket) ListUploads(ctx context.Context, prefix string) ([]resource.Resource, error) {
 	found, err := b.client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: &b.Name, Prefix: &prefix, ExpectedBucketOwner: &b.account.ID})
 	if apierror.IsNotFound(err) {
 		return nil, nil
@@ -67,7 +73,7 @@ func (b *Bucket) ListUploads(ctx context.Context, prefix string) (descriptions [
 	if len(found.Versions)+len(found.DeleteMarkers) == 0 {
 		return nil, nil
 	}
-	return []string{"uploads in bucket " + b.Name + "/" + prefix}, nil
+	return []resource.Resource{resource.New(objectType, b.everythingUnder(prefix))}, nil
 }
 
 func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
@@ -96,10 +102,12 @@ func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
 		}
 	}
 	if deleted {
-		progress.Change(ctx, "deleted uploads in bucket %s/%s", b.Name, prefix)
+		progress.ReportDeleted(ctx, objectType, b.everythingUnder(prefix))
 	}
 	return nil
 }
+
+func (b *Bucket) everythingUnder(prefix string) string { return b.Name + "/" + prefix + "*" }
 
 func (b *Bucket) ensure(ctx context.Context) error {
 	versioning, err := b.client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: &b.Name, ExpectedBucketOwner: &b.account.ID})
@@ -145,6 +153,6 @@ func (b *Bucket) create(ctx context.Context) error {
 	if err != nil {
 		return apierror.Wrap(err, "create the bucket %s", b.Name)
 	}
-	progress.Change(ctx, "created bucket %s", b.Name)
+	progress.ReportCreated(ctx, bucketType, b.Name)
 	return nil
 }

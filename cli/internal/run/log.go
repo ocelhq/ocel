@@ -52,8 +52,12 @@ func (l *log) observe(e progress.Event) {
 			return
 		}
 		l.write(e.At, info, fmt.Sprintf("%s took %s", e.Text, seconds(took)))
-	case progress.Announced, progress.Changed:
+	case progress.Announced:
 		l.write(e.At, info, e.Text)
+	case progress.Created:
+		l.write(e.At, info, "+ "+e.Resource.String())
+	case progress.Deleted:
+		l.write(e.At, info, "- "+e.Resource.String())
 	case progress.Warned:
 		l.write(e.At, warning, e.Text)
 	case progress.Noted, progress.Printed:

@@ -18,6 +18,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -25,6 +26,9 @@ import (
 )
 
 const (
+	functionType = "aws:lambda:WebFunction"
+	endpointType = "aws:lambda:WebFunctionEndpoint"
+
 	liveEndpoint     = "live"
 	maxMegabytes     = 512
 	requestTimeout   = 30
@@ -126,7 +130,7 @@ func (f *Functions) revisionConfig(p compute.Package, object account.Object) *ty
 }
 
 func (f *Functions) createRevision(ctx context.Context, p compute.Package, config *types.RevisionConfig) (revision, checkEndpoint string, err error) {
-	ctx, end := progress.Start(ctx, "creating the release")
+	ctx, end := progress.Start(ctx, "creating release")
 	defer end(&err)
 	name := naming.Function(p.Build.App)
 	checkEndpoint = newCheckEndpoint()
@@ -151,7 +155,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 		if err != nil {
 			return "", "", apierror.Wrap(err, "create the web function %s", name)
 		}
-		progress.Change(ctx, "created web function %s", name)
+		progress.ReportCreated(ctx, functionType, name)
 		return revision, checkEndpoint, f.awaitRevision(ctx, name, revision)
 	}
 
@@ -183,7 +187,7 @@ func (f *Functions) awaitRevision(ctx context.Context, name, revision string) er
 	}
 	found, getErr := f.client.GetWebFunctionRevision(ctx, &lambdaweb.GetWebFunctionRevisionInput{FunctionName: &name, RevisionId: &revision})
 	if getErr == nil && found.State == types.RevisionStateFailed {
-		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("this release didn't go live")
+		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("the release didn't go live")
 	}
 	return apierror.Wrap(err, "wait for the release")
 }
@@ -213,8 +217,9 @@ func (f *Functions) awaitEndpoint(ctx context.Context, name, endpoint string) (u
 func (f *Functions) Promote(ctx context.Context, app provider.AppID, revision string) (string, error) {
 	name := naming.Function(app)
 	_, err := f.client.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: &name, EndpointName: aws.String(liveEndpoint)})
+	firstTime := apierror.IsNotFound(err)
 	switch {
-	case apierror.IsNotFound(err):
+	case firstTime:
 		err = f.createEndpoint(ctx, name, liveEndpoint, revision, types.AuthTypeApplicationManaged)
 	case err != nil:
 		err = apierror.Wrap(err, "read the live endpoint of %s", name)
@@ -228,6 +233,9 @@ func (f *Functions) Promote(ctx context.Context, app provider.AppID, revision st
 	url, err := f.awaitEndpoint(ctx, name, liveEndpoint)
 	if err != nil {
 		return "", err
+	}
+	if firstTime {
+		progress.ReportCreated(ctx, endpointType, url)
 	}
 	return url, compute.AwaitSwitchover(ctx, url, func(header http.Header) bool {
 		return strings.Contains(header.Get(logStreamHeader), "["+revision+"]")
@@ -309,29 +317,28 @@ func (f *Functions) deleteRevision(ctx context.Context, app provider.AppID, revi
 	return f.bucket.Delete(ctx, account.Object{Key: aws.ToString(object.Key), VersionID: aws.ToString(object.VersionId)})
 }
 
-func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (descriptions []string, err error) {
+func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (resources []resource.Resource, err error) {
 	_, exists, err := f.FindRepository(ctx, app)
 	if err != nil {
 		return nil, err
 	}
 	if exists {
 		name := naming.Function(app)
-		description := "web function " + name
+		resources = append(resources, resource.New(functionType, name))
 		live, err := f.client.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: &name, EndpointName: aws.String(liveEndpoint)})
 		if apierror.IgnoreNotFound(err) != nil {
 			return nil, apierror.Wrap(err, "read the live endpoint of %s", name)
 		}
 		if err == nil {
-			description += ", live at https://" + aws.ToString(live.DomainName)
+			resources = append(resources, resource.New(endpointType, "https://"+aws.ToString(live.DomainName)))
 		}
-		descriptions = append(descriptions, description)
 	}
 	uploads, err := f.bucket.ListUploads(ctx, uploadPrefix(app))
 	if err != nil {
 		return nil, err
 	}
 	logs, err := f.logs.ListGroups(ctx, f.LogGroups(app))
-	return slices.Concat(descriptions, uploads, logs), err
+	return slices.Concat(resources, uploads, logs), err
 }
 
 func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
@@ -351,7 +358,7 @@ func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
 }
 
 func (f *Functions) deleteFunction(ctx context.Context, name string) (err error) {
-	ctx, end := progress.Start(ctx, "deleting the web function")
+	ctx, end := progress.Start(ctx, "deleting function")
 	defer end(&err)
 	endpoints, err := f.listEndpoints(ctx, name)
 	if err != nil {
@@ -366,6 +373,9 @@ func (f *Functions) deleteFunction(ctx context.Context, name string) (err error)
 		if err := f.awaitEndpointDeleted(ctx, name, aws.ToString(endpoint.EndpointName)); err != nil {
 			return err
 		}
+		if aws.ToString(endpoint.EndpointName) == liveEndpoint {
+			progress.ReportDeleted(ctx, endpointType, "https://"+aws.ToString(endpoint.DomainName))
+		}
 	}
 
 	if _, err := f.client.DeleteWebFunction(ctx, &lambdaweb.DeleteWebFunctionInput{FunctionName: &name}); apierror.IgnoreNotFound(err) != nil {
@@ -378,7 +388,7 @@ func (f *Functions) deleteFunction(ctx context.Context, name string) (err error)
 	if err != nil {
 		return apierror.Wrap(err, "wait for %s to be deleted", name)
 	}
-	progress.Change(ctx, "deleted web function %s", name)
+	progress.ReportDeleted(ctx, functionType, name)
 	return nil
 }
 

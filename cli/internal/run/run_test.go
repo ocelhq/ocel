@@ -33,7 +33,9 @@ func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 	err := func(ctx context.Context) (err error) {
 		ctx, end := progress.Start(ctx, "Building web")
 		defer end(&err)
-		progress.Warn(ctx, "public/ was left out")
+		progress.Warn(ctx, "public/ left out")
+		progress.ReportCreated(ctx, "aws:iam:Role", "ocel-web")
+		progress.ReportDeleted(ctx, "aws:iam:Role", "ocel-web")
 		output := progress.NewOutput(ctx)
 		_, _ = output.Write([]byte("compiling\n"))
 		return failure.New(failure.BuildFailed, "npm run build failed").WithHint("fix it").WithOutput("no such file\nat a.ts\n")
@@ -46,7 +48,9 @@ func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 	}
 	want := regexp.MustCompile(`^ocel deploy, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(times are local, UTC\+03:00\), version \S+
 \S+ INFO  Building web
-\S+ WARN  public/ was left out
+\S+ WARN  public/ left out
+\S+ INFO  \+ aws:iam:Role ocel-web
+\S+ INFO  - aws:iam:Role ocel-web
 \S+ DEBUG compiling
 \S+ ERROR Building web failed after 0.0s: npm run build failed
 \S+ ERROR no such file

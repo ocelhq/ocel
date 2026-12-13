@@ -11,6 +11,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/compute/eventfunction"
@@ -146,21 +147,21 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, ke
 	return nil
 }
 
-func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]string, error) {
-	var descriptions []string
+func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error) {
+	var resources []resource.Resource
 	for _, kind := range []string{webKind, eventKind} {
 		found, err := p.functions[kind].ListResources(ctx, app)
 		if err != nil {
 			return nil, err
 		}
-		descriptions = append(descriptions, found...)
+		resources = append(resources, found...)
 	}
-	role := naming.Role(app, p.account.Region)
-	_, exists, err := p.roles.FindRepository(ctx, role)
+	roleName := naming.Role(app, p.account.Region)
+	_, exists, err := p.roles.FindRepository(ctx, roleName)
 	if exists {
-		descriptions = append(descriptions, "role "+role)
+		resources = append(resources, resource.New(role.Type, roleName))
 	}
-	return descriptions, err
+	return resources, err
 }
 
 func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {

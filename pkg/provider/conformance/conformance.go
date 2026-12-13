@@ -3,10 +3,13 @@ package conformance
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 )
 
 type Subject struct {
@@ -16,10 +19,30 @@ type Subject struct {
 	BuildThat   func(t *testing.T, responds string) (dir string)
 	BrokenBuild func(t *testing.T) (dir string)
 	Get         func(t *testing.T, url string) (response string)
+	Observe     progress.Observer
+	Shared      []string
 }
 
 func Run(t *testing.T, s Subject) {
 	const repository = "github.com/acme/web"
+	reported := map[resource.Resource]bool{}
+	observe := s.Observe
+	s.Context = progress.WithObserver(s.Context, func(e progress.Event) {
+		if observe != nil {
+			observe(e)
+		}
+		switch e.Kind {
+		case progress.Created:
+			reported[e.Resource] = true
+		case progress.Deleted:
+			delete(reported, e.Resource)
+		default:
+			return
+		}
+		if !e.Resource.Valid() {
+			t.Errorf("%q is not platform:service:Type and an id", e.Resource)
+		}
+	})
 
 	create := func(t *testing.T, responds string) provider.Release {
 		t.Helper()
@@ -56,6 +79,16 @@ func Run(t *testing.T, s Subject) {
 		got, err := s.Provider.ListResources(s.Context, s.App)
 		if err != nil || (len(got) > 0) != want {
 			t.Errorf("ListResources() = %q, %v, want some: %v", got, err, want)
+		}
+		for _, found := range got {
+			if !found.Valid() {
+				t.Errorf("%q is not platform:service:Type and an id", found)
+			}
+		}
+		for created := range reported {
+			if !slices.Contains(got, created) && !slices.Contains(s.Shared, created.Type) {
+				t.Errorf("ListResources() = %q, want it to hold %q, which was reported as created", got, created)
+			}
 		}
 	}
 
