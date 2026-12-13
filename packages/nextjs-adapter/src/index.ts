@@ -43,7 +43,7 @@ const adapter: NextAdapter = {
     refuse(refuseOutputs(complete.outputs));
     const require = createRequire(join(complete.projectDir, "package.json"));
     const { app, edge, files, staticFiles, maxDuration } = await readBuild(complete, require);
-    await savePrerenders(complete.distDir, folder("OCEL_NEXTJS_CACHE_DIR"), require);
+    await savePrerenders(complete, folder("OCEL_NEXTJS_CACHE_DIR"), require);
     write("app.json", app);
     write("build.json", {
       root: complete.repoRoot,

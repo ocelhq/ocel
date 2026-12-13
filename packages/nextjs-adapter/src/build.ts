@@ -79,6 +79,7 @@ export async function readBuild(given: Complete, require: NodeJS.Require): Promi
       basePath: config.basePath,
       assetPath: assetPath(config),
       trailingSlash: config.trailingSlash,
+      skipProxyUrlNormalize: config.skipProxyUrlNormalize ?? false,
       compress: config.compress,
       i18n: (config.i18n ?? undefined) as App["i18n"],
       bodySizeLimit: bytes(config.experimental.proxyClientMaxBodySize),

@@ -1,3 +1,7 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 
-export const proxy = () => NextResponse.next();
+export function proxy({ nextUrl }: NextRequest) {
+  const response = NextResponse.next({ headers: { "x-proxy-saw": nextUrl.pathname } });
+  response.cookies.set("proxy", "was here");
+  return response;
+}

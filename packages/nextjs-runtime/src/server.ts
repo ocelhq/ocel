@@ -171,6 +171,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
   const respond = async (req: IncomingMessage, res: ServerResponse, decision: Decision) => {
     if (decision.kind === "answered") return send(withoutInternalHeaders(decision.response), res);
     setHeaders(res, decision.headers);
+    keepCookies(res, decision.headers.getSetCookie());
     if (decision.kind === "redirect") return redirect(res, decision.status, decision.location);
 
     replaceHeaders(req, decision.requestHeaders);
@@ -180,10 +181,10 @@ export function createHandler(app: App, platform: Platform): RequestListener {
     if (decision.status) res.statusCode = decision.status;
     if (decision.kind === "missing") return sendMissing(req, res, decision.requestHeaders);
 
-    const emptyDataOf = app.emptyData[decision.page];
-    if (emptyDataOf) {
-      return sendEmptyData(res, emptyDataOf);
-    }
+    const isData = app.proxy && decision.requestHeaders.get("x-nextjs-data");
+    const staticPage = isData && app.files[decision.page]?.page ? decision.page.slice(app.basePath.length) || "/" : "";
+    const emptyDataOf = app.emptyData[decision.page] ?? staticPage;
+    if (emptyDataOf) return sendEmptyData(res, emptyDataOf);
     const isRead = !hasBody(req.method);
     if (sendImage && decision.page === app.basePath + imagePath) {
       if (isRead) return sendImage(req, res, new URL(decision.url, origin(req)).searchParams);
@@ -275,6 +276,15 @@ function routeBehindData(app: App, page: string, language = ""): string {
     .slice(app.basePath.length)
     .replace(/(.)\/$/, "$1");
   return language && route.startsWith(`/${language}/`) ? route.slice(language.length + 1) : route;
+}
+
+function keepCookies(res: ServerResponse, cookies: string[]): void {
+  if (cookies.length === 0) return;
+  const setHeader = res.setHeader;
+  res.setHeader = (name, value) => {
+    if (name.toLowerCase() !== "set-cookie") return setHeader.call(res, name, value);
+    return setHeader.call(res, name, [...new Set([...cookies, ...[value].flat().map(String)])]);
+  };
 }
 
 function sendEmptyData(res: ServerResponse, page: string, status = 200): void {

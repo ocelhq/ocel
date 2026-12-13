@@ -245,6 +245,9 @@ var movedNextjsRequests = map[string]request{
 	"a prefetch of a page's data":         {path: "/shop/_next/data/BUILD/en/legacy/server.json?a=1", headers: prefetchedData},
 	"a prefetch of a prerender's data":    {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: prefetchedData},
 	"a pages router prerender":            {path: "/shop/legacy/one/"},
+	"data without a language":             {path: "/shop/_next/data/BUILD/legacy/server.json", headers: data},
+	"a prerender's data in no language":   {path: "/shop/_next/data/BUILD/legacy/one.json?id=one", headers: data},
+	"data of a page in no language":       {path: "/shop/_next/data/BUILD/legacy/two.json?id=two"},
 	"a pages router prerender's data":     {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: data},
 }
 
@@ -274,21 +277,25 @@ func TestNextjsAppWithCacheComponentsAnswersAsNextjsDoes(t *testing.T) {
 }
 
 var pagesNextjsRequests = map[string]request{
-	"the front page":                    {path: "/?a=1", differs: staticPageDiffers},
-	"the front page's data":             {path: "/_next/data/BUILD/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
-	"that page's data":                  {path: "/_next/data/BUILD/index/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
-	"data nothing serves":               {path: "/_next/data/BUILD/nothing.json", headers: data},
-	"a page in a folder's data":         {path: "/_next/data/BUILD/guides.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
-	"a page in a folder":                {path: "/guides", differs: staticPageDiffers},
-	"a page named like the front page":  {path: "/index", differs: staticPageDiffers},
-	"a page rendered on request":        {path: "/live?a=1"},
-	"a page rendered on request's data": {path: "/_next/data/BUILD/live.json?a=1", headers: data, differs: []string{"X-Nextjs-Matched-Path"}},
-	"the api front route":               {path: "/api"},
-	"an edge route in a folder":         {path: "/api/edge"},
-	"an edge route sent a body":         {method: "POST", path: "/api/edge", body: "hello"},
-	"a page a rewrite leads to":         {path: "/start", differs: staticPageDiffers},
-	"a page nothing serves":             {path: "/nothing", differs: staticPageDiffers},
-	"the front page without its body":   {method: "HEAD", path: "/", differs: staticPageDiffers},
+	"the front page":                      {path: "/?a=1", differs: staticPageDiffers},
+	"the front page's data":               {path: "/_next/data/BUILD/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"that page's data":                    {path: "/_next/data/BUILD/index/index.json", headers: data, differs: []string{"X-Proxy-Saw", "Content-Type", "X-Powered-By", "body"}},
+	"data nothing serves":                 {path: "/_next/data/BUILD/nothing.json", headers: data},
+	"a page in a folder's data":           {path: "/_next/data/BUILD/guides.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a page in a folder":                  {path: "/guides", differs: staticPageDiffers},
+	"a page named like the front page":    {path: "/index", differs: staticPageDiffers},
+	"a page rendered on request":          {path: "/live?a=1"},
+	"a page rendered on request's data":   {path: "/_next/data/BUILD/live.json?a=1", headers: data, differs: []string{"X-Nextjs-Matched-Path"}},
+	"the api front route":                 {path: "/api"},
+	"an edge route in a folder":           {path: "/api/edge"},
+	"an edge route sent a body":           {method: "POST", path: "/api/edge", body: "hello"},
+	"a page a rewrite leads to":           {path: "/start", differs: staticPageDiffers},
+	"that page's data behind the rewrite": {path: "/_next/data/BUILD/start.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a dynamic page a rewrite leads to":   {path: "/article/a/b", differs: staticPageDiffers},
+	"a dynamic page's data behind it":     {path: "/_next/data/BUILD/article/a/b.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a dynamic page's data":               {path: "/_next/data/BUILD/detail/a/b.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a page nothing serves":               {path: "/nothing", differs: staticPageDiffers},
+	"the front page without its body":     {method: "HEAD", path: "/", differs: staticPageDiffers},
 }
 
 var staticPageDiffers = []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}
@@ -306,6 +313,11 @@ func TestNextjsAppWithOnlyThePagesRouterUnderABasePathAnswersAsNextjsDoes(t *tes
 		requests[name] = req
 	}
 	compareAnswers(t, requests, reference, ours, buildID)
+}
+
+func TestNextjsProxyThatSkipsNormalizingAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"skipProxyUrlNormalize": true}`)
+	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
 }
 
 func TestNextjsAppBuiltWithWebpackAnswersAsNextjsDoes(t *testing.T) {

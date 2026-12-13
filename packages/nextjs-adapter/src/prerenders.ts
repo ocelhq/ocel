@@ -4,11 +4,17 @@ import { dirname, join, relative, sep } from "node:path";
 
 import { packEntry, pagePath } from "@ocel-internal/nextjs-runtime/cache-entry";
 
+import type { Complete } from "./complete.ts";
+
 type NextCache = { get(key: string, context: { kind: string; isFallback: boolean }): Promise<object | null> };
 
 const atOnce = 32;
 
-export async function savePrerenders(distDir: string, into: string, require: NodeJS.Require): Promise<void> {
+export async function savePrerenders(
+  { distDir, outputs }: Complete,
+  into: string,
+  require: NodeJS.Require,
+): Promise<void> {
   const { default: FileSystemCache } = require("next/dist/server/lib/incremental-cache/file-system-cache");
   const { nodeFs } = require("next/dist/server/lib/node-fs-methods");
   const serverDir = join(distDir, "server");
@@ -20,7 +26,8 @@ export async function savePrerenders(distDir: string, into: string, require: Nod
     maxMemoryCacheSize: 0,
   });
 
-  const pages = await prerenderedPages(serverDir);
+  const files = new Set(outputs.staticFiles.map(({ filePath }) => filePath));
+  const pages = (await prerenderedPages(serverDir)).filter(({ html }) => !html || !files.has(html));
   const save = async () => {
     for (let page = pages.pop(); page; page = pages.pop()) {
       const entry = await cache.get(page.key, page);
@@ -33,7 +40,7 @@ export async function savePrerenders(distDir: string, into: string, require: Nod
   await Promise.all(Array.from({ length: atOnce }, save));
 }
 
-type Page = { key: string; kind: string; isFallback: boolean };
+type Page = { key: string; kind: string; isFallback: boolean; html?: string };
 
 async function prerenderedPages(serverDir: string): Promise<Page[]> {
   const keptTogether = join(serverDir, "route-cache");
@@ -57,6 +64,6 @@ async function pagesUnder(root: string, dir: string, kind: string): Promise<Page
     if (extension === "body") return { key, kind: "APP_ROUTE", isFallback: false };
     const isFallback = !existsSync(join(root, dir, `${name}${kind === "PAGES" ? ".json" : ".rsc"}`));
     const isStatic = kind === "PAGES" && isFallback && !name.includes("[");
-    return isStatic ? [] : { key, kind, isFallback };
+    return isStatic ? [] : { key, kind, isFallback, html: join(root, dir, file) };
   });
 }

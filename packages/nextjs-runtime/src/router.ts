@@ -100,7 +100,7 @@ async function decide(
   if (url.pathname.startsWith(`${app.basePath}/_next/data/`)) requestHeaders.set("x-nextjs-data", "1");
 
   const routed = new URL(url);
-  routed.pathname = withoutSlash(url.pathname);
+  routed.pathname = languages.inData(withoutSlash(url.pathname), url.hostname);
   const pathnames = [...known];
   const otherSpellings = new Map<string, string>();
   const allowSpelling = (pathname: string) => {
@@ -121,7 +121,7 @@ async function decide(
     pathnames,
     routes: app.routes,
     async invokeMiddleware({ headers }) {
-      answer = await askProxy(pageUrl(app, url), headers);
+      answer = await askProxy(app.skipProxyUrlNormalize ? url : pageUrl(app, url), headers);
       const result = responseToMiddlewareResult(answer, headers, url);
       requestHeaders = result.requestHeaders ?? requestHeaders;
       if (result.rewrite?.origin === url.origin) {
@@ -192,7 +192,10 @@ export function pageUrl({ basePath, buildId, routes, trailingSlash }: App, url: 
   const asked = new URL(url);
   const data = `${basePath}/_next/data/${buildId}/`;
   if (!routes.shouldNormalizeNextData || !asked.pathname.startsWith(data)) return asked;
-  const page = asked.pathname.slice(data.length).replace(/\.json$/, "");
+  const page = asked.pathname
+    .slice(data.length)
+    .replace(/\.json$/, "")
+    .replace(/^index\/(?=index(\/|$))/, "");
   asked.pathname = `${basePath}/${page === "index" ? "" : page}${trailingSlash && page !== "index" ? "/" : ""}`;
   return asked;
 }
@@ -226,11 +229,12 @@ const withoutSlash = (pathname: string) => pathname.replace(/(.)\/$/, "$1");
 type Languages = {
   of(pathname: string): string | undefined;
   prefix(pathname: string, hostname: string): string;
+  inData(pathname: string, hostname: string): string;
   withoutDefault(pathname: string): string;
   aliases(pathname: string): string[];
 };
 
-function createLanguages({ i18n, basePath }: App): Languages {
+function createLanguages({ i18n, basePath, buildId }: App): Languages {
   const defaults = i18n ? [i18n.defaultLocale, ...(i18n.domains ?? []).map((domain) => domain.defaultLocale)] : [];
   const bare = (pathname: string) => pathname.slice(basePath.length);
   const find = (pathname: string) => {
@@ -239,11 +243,18 @@ function createLanguages({ i18n, basePath }: App): Languages {
   };
   const isShared = (pathname: string) => /^\/(_next|api)(\/|$)/.test(bare(pathname));
   const add = (pathname: string, language: string) => `${basePath}/${language}${bare(pathname).replace(/^\/$/, "")}`;
+  const defaultOf = (hostname: string) =>
+    detectDomainLocale(i18n?.domains, hostname)?.defaultLocale ?? i18n?.defaultLocale ?? "";
   return {
     of: find,
     prefix(pathname, hostname) {
       if (!i18n || isShared(pathname) || find(pathname)) return pathname;
-      return add(pathname, detectDomainLocale(i18n.domains, hostname)?.defaultLocale ?? i18n.defaultLocale);
+      return add(pathname, defaultOf(hostname));
+    },
+    inData(pathname, hostname) {
+      const folder = `${basePath}/_next/data/${buildId}/`;
+      if (!i18n || !pathname.startsWith(folder) || find(pathname)) return pathname;
+      return `${folder}${defaultOf(hostname)}/${pathname.slice(folder.length)}`;
     },
     withoutDefault(pathname) {
       const language = find(pathname);

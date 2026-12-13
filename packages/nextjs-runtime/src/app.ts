@@ -12,6 +12,7 @@ export type App = {
   basePath: string;
   assetPath: string;
   trailingSlash: boolean;
+  skipProxyUrlNormalize: boolean;
   compress: boolean;
   i18n?: ResolveRoutesParams["i18n"];
   bodySizeLimit?: number;
