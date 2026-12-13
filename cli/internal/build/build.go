@@ -7,11 +7,12 @@ import (
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 )
 
-type Builder func(context.Context, Input) (buildoutput.Function, error)
+type Builder func(context.Context, Input) (buildoutput.Output, error)
 
 type Input struct {
 	AppDir      string
 	FunctionDir string
+	StaticDir   string
 	Entrypoint  string
 }
 
@@ -19,15 +20,16 @@ func Run(ctx context.Context, builder Builder, appDir, entrypoint, outputDir str
 	if err := prepareOutput(outputDir); err != nil {
 		return err
 	}
-	function, err := builder(ctx, Input{
+	output, err := builder(ctx, Input{
 		AppDir:      appDir,
 		FunctionDir: buildoutput.FunctionDir(outputDir),
+		StaticDir:   buildoutput.StaticDir(outputDir),
 		Entrypoint:  entrypoint,
 	})
 	if err != nil {
 		return err
 	}
-	if err := buildoutput.Write(outputDir, function); err != nil {
+	if err := buildoutput.Write(outputDir, output); err != nil {
 		return err
 	}
 	_, err = buildoutput.Read(outputDir)

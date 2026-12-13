@@ -1,0 +1,504 @@
+package node
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"maps"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
+	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/runtime/node"
+)
+
+type request struct {
+	method  string
+	path    string
+	headers map[string]string
+	body    string
+	differs []string
+}
+
+type response struct {
+	status  int
+	headers map[string][]string
+	body    string
+}
+
+var nextjsRequests = map[string]request{
+	"a static page":                         {path: "/"},
+	"a static page without its body":        {method: "HEAD", path: "/"},
+	"a static page for the router":          {path: "/", headers: rsc},
+	"a static page's segment":               {path: "/", headers: segment("/_tree")},
+	"a prerendered page":                    {path: "/blog/hello"},
+	"a prerendered page for the router":     {path: "/blog/hello", headers: rsc},
+	"a prerendered page's segment":          {path: "/blog/hello", headers: segment("/_tree")},
+	"a page prerendered on request":         {path: "/blog/later"},
+	"a page with an encoded parameter":      {path: "/blog/a%20b%2Fc"},
+	"a page behind a slash":                 {path: "/blog/hello/"},
+	"a page behind repeated slashes":        {path: "//blog//hello?a=1"},
+	"a page with closed parameters":         {path: "/closed/known"},
+	"a page outside its closed parameters":  {path: "/closed/unknown"},
+	"a dynamic page":                        {path: "/time?a=1&b=two%20words&b=three+more"},
+	"a dynamic page for the router":         {path: "/time?a=1", headers: rsc},
+	"an optional catch-all without a path":  {path: "/docs"},
+	"an optional catch-all":                 {path: "/docs/a/b%20c"},
+	"a page whose interception was skipped": {path: "/photos/1"},
+	"an intercepted page": {path: "/photos/1", headers: map[string]string{
+		"rsc": "1", "next-url": "/photos",
+	}},
+	"a page that redirects":                {path: "/redirects?to=/time"},
+	"a page that redirects the router":     {path: "/redirects?to=/time", headers: rsc},
+	"a page that breaks":                   {path: "/broken"},
+	"a page that isn't found":              {path: "/missing"},
+	"a path nothing serves":                {path: "/nothing/here"},
+	"an image nothing serves":              {path: "/nothing.png", headers: map[string]string{"sec-fetch-dest": "image"}},
+	"a script nothing serves":              {path: "/_next/static/nothing.js"},
+	"a path that can't be decoded":         {path: "/blog/%E0%A4%A"},
+	"a post to a static page":              {method: "POST", path: "/", differs: []string{"Vary"}},
+	"a page on the edge runtime":           {path: "/edge?name=me"},
+	"a route":                              {path: "/api/echo?a=1&a=2", differs: []string{"Vary"}},
+	"a route with a body":                  {method: "POST", path: "/api/echo", body: strings.Repeat("x", 100_000), differs: []string{"Vary"}},
+	"a route without that method":          {method: "PATCH", path: "/api/echo", differs: []string{"Vary"}},
+	"a route asked for its methods":        {method: "OPTIONS", path: "/api/echo", differs: []string{"Vary"}},
+	"a route with two cookies":             {path: "/api/cookies", differs: []string{"Vary"}},
+	"a route on the edge runtime":          {method: "POST", path: "/api/edge", body: "12345"},
+	"a static route":                       {path: "/feed", differs: []string{"Vary"}},
+	"a static route without its body":      {method: "HEAD", path: "/feed", differs: []string{"Vary"}},
+	"a file":                               {path: "/robots.txt"},
+	"a file without its body":              {method: "HEAD", path: "/robots.txt"},
+	"part of a file":                       {path: "/robots.txt", headers: map[string]string{"range": "bytes=0-3"}},
+	"a file with a space in its name":      {path: "/files/with%20space.json"},
+	"an html file":                         {path: "/plain.html"},
+	"a post to a file":                     {method: "POST", path: "/robots.txt", differs: []string{"Cache-Control", "Content-Type", "X-Powered-By", "body"}},
+	"a permanent redirect":                 {path: "/old-blog/hello?a=1"},
+	"a temporary redirect":                 {path: "/temporary?a=1"},
+	"a redirect for a cookie":              {path: "/only-for-cookie", headers: map[string]string{"cookie": "beta=hello"}},
+	"a redirect for a missing cookie":      {path: "/only-for-cookie"},
+	"a rewrite before files":               {path: "/robots-alias"},
+	"a rewrite after files":                {path: "/articles/hello"},
+	"a rewrite after files for the router": {path: "/articles/hello", headers: rsc},
+	"a rewrite to another server":          {method: "POST", path: "/elsewhere/a/b?c=1", body: "hello"},
+	"the proxy's own answer":               {path: "/proxied/answer"},
+	"the proxy's redirect":                 {path: "/proxied/redirect"},
+	"the proxy's redirect for the router":  {path: "/proxied/redirect", headers: rsc},
+	"the proxy's rewrite":                  {path: "/proxied/rewrite?a=1"},
+	"the proxy's rewrite for the router":   {path: "/proxied/rewrite?a=1", headers: rsc},
+	"the proxy's failure":                  {path: "/proxied/broken", differs: []string{"Accept-Ranges", "X-Powered-By", "body"}},
+	"the proxy on a path nothing serves":   {path: "/proxied/nothing"},
+	"the proxy asked by a header":          {path: "/blog/hello", headers: map[string]string{"x-ask-proxy": "1"}},
+	"headers only next.js may send":        {path: "/time", headers: map[string]string{"x-middleware-rewrite": "/api/echo", "x-matched-path": "/api/echo", "x-middleware-subrequest": "proxy:proxy:proxy:proxy:proxy"}},
+	"a pages router static page":           {path: "/legacy", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
+	"a pages router static page's data":    {path: "/_next/data/BUILD/legacy.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a pages router page":                  {path: "/legacy/server?a=1"},
+	"a pages router page's data":           {path: "/_next/data/BUILD/legacy/server.json?a=1", headers: data},
+	"a pages router prerender":             {path: "/legacy/one"},
+	"a pages router prerender's data":      {path: "/_next/data/BUILD/legacy/one.json?id=one", headers: data},
+	"a pages router page not found":        {path: "/legacy/none"},
+	"a pages router page's data not found": {path: "/_next/data/BUILD/legacy/none.json?id=none", headers: data},
+	"data of a page nothing serves":        {path: "/_next/data/BUILD/nothing.json", headers: data},
+	"data of another build":                {path: "/_next/data/other/legacy/one.json", headers: data},
+	"a pages router route":                 {method: "POST", path: "/api/me?a=1", headers: map[string]string{"content-type": "application/json"}, body: `{"b":2}`},
+	"a pages router revalidation":          {path: "/api/me?revalidate=/legacy/one"},
+}
+
+var (
+	rsc  = map[string]string{"rsc": "1"}
+	data = map[string]string{"x-nextjs-data": "1"}
+
+	changesEveryTime = regexp.MustCompile(`0\.\d{6,}|"[\w-]{21}[vm]"|"?digest"?\\?":\\?"\d+|127\.0\.0\.1:\d+|localhost:\d+`)
+	notCompared      = []string{"Date", "Connection", "Keep-Alive", "Transfer-Encoding", "Content-Length", "Etag", "Last-Modified"}
+)
+
+func segment(name string) map[string]string {
+	return map[string]string{"rsc": "1", "next-router-prefetch": "1", "next-router-segment-prefetch": name}
+}
+
+func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, "{}")
+	compareAnswers(t, nextjsRequests, reference, ours, buildID)
+	t.Run("a server action without javascript", func(t *testing.T) {
+		wantSameResponse(t, submitAction(t, ours), submitAction(t, reference), nil)
+	})
+	t.Run("a page that streams", func(t *testing.T) { wantStreamed(t, ours) })
+	t.Run("work after the answer", func(t *testing.T) {
+		send(t, ours, request{path: "/api/after"})
+		time.Sleep(time.Second)
+		if got := send(t, ours, request{path: "/api/after"}).body; got != `{"finished":1}` {
+			t.Errorf("got %s, want the first request's work finished", got)
+		}
+	})
+}
+
+var movedNextjsRequests = map[string]request{
+	"a path outside the base path":        {path: "/time"},
+	"the base path":                       {path: "/shop"},
+	"the base path behind a slash":        {path: "/shop/"},
+	"a page without its slash":            {path: "/shop/time?a=1"},
+	"a page":                              {path: "/shop/time/?a=1"},
+	"a page for the router":               {path: "/shop/time/?a=1", headers: rsc},
+	"a prerendered page":                  {path: "/shop/blog/hello/"},
+	"a prerendered page in a language":    {path: "/shop/fr/blog/hello/"},
+	"a page that redirects":               {path: "/shop/redirects/?to=/time"},
+	"a path nothing serves":               {path: "/shop/nothing/"},
+	"a path nothing serves in a language": {path: "/shop/fr/nothing/"},
+	"a file":                              {path: "/shop/robots.txt"},
+	"a route":                             {path: "/shop/api/echo/?a=1", differs: []string{"Vary"}},
+	"a redirect":                          {path: "/shop/old-blog/hello/"},
+	"a rewrite":                           {path: "/shop/articles/hello/"},
+	"a rewrite to a dynamic page":         {path: "/shop/articles/later/"},
+	"a rewrite for the router":            {path: "/shop/articles/hello/", headers: rsc},
+	"a page that is missing a language":   {path: "/shop/fr/time/"},
+	"a file in a language":                {path: "/shop/fr/robots.txt"},
+	"a file in the default language":      {path: "/shop/en/robots.txt"},
+	"a page in the default language":      {path: "/shop/en/time/"},
+	"a pages router page not found":       {path: "/shop/fr/legacy/none/"},
+	"a pages router route":                {method: "POST", path: "/shop/api/me/?a=1", headers: map[string]string{"content-type": "application/json"}, body: `{"b":2}`},
+	"the front page in a language":        {path: "/shop/fr/"},
+	"a page in an unknown language":       {path: "/shop/de/legacy/server/"},
+	"a script":                            {path: "/shop/_next/static/BUILD/_buildManifest.js", differs: []string{"Cache-Control"}},
+	"the proxy's redirect":                {path: "/shop/proxied/redirect/"},
+	"the proxy's rewrite":                 {path: "/shop/proxied/rewrite/"},
+	"a pages router static page":          {path: "/shop/legacy/", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
+	"that page in a language":             {path: "/shop/fr/legacy/", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
+	"a pages router page":                 {path: "/shop/legacy/server/"},
+	"that page for a french visitor":      {path: "/shop/", headers: map[string]string{"accept-language": "fr"}},
+	"a pages router page in a language":   {path: "/shop/fr/legacy/server/"},
+	"a pages router page's data":          {path: "/shop/_next/data/BUILD/fr/legacy/server.json", headers: data},
+	"a pages router prerender":            {path: "/shop/legacy/one/"},
+	"a pages router prerender's data":     {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: data},
+}
+
+func TestNextjsAppWithABasePathAndLanguagesAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
+	compareAnswers(t, movedNextjsRequests, reference, ours, buildID)
+}
+
+func serveNextjsApp(t *testing.T, config string) (reference, ours, buildID string) {
+	t.Helper()
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "elsewhere %s %s %s", r.Method, r.URL, raw)
+	}))
+	t.Cleanup(elsewhere.Close)
+	t.Setenv("ELSEWHERE", elsewhere.URL)
+	t.Setenv("NEXTJS_TEST_CONFIG", config)
+
+	appDir := installNextjsApp(t)
+	functionDir, function, log, err := buildIn(t, appDir, Nextjs())
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	id, err := os.ReadFile(filepath.Join(appDir, ".next", "BUILD_ID"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours = serveFunction(t, functionDir, function, buildoutput.StaticDir(dotocel.Output(appDir, "api")))
+	return serveWithNextjs(t, appDir), ours, string(id)
+}
+
+func compareAnswers(t *testing.T, requests map[string]request, reference, ours, buildID string) {
+	t.Helper()
+	for _, name := range slices.Sorted(maps.Keys(requests)) {
+		t.Run(name, func(t *testing.T) {
+			req := requests[name]
+			req.path = strings.Replace(req.path, "BUILD", buildID, 1)
+			want := send(t, reference, req)
+			if checked := want.headers["Location"]; len(checked) == 1 && strings.Contains(checked[0], "_rsc") {
+				req.path = checked[0]
+				want = send(t, reference, req)
+			}
+			wantSameResponse(t, send(t, ours, req), want, req.differs)
+		})
+	}
+}
+
+func submitAction(t *testing.T, address string) response {
+	t.Helper()
+	page := send(t, address, request{path: "/action"}).body
+	body := &bytes.Buffer{}
+	form := multipart.NewWriter(body)
+	for _, field := range regexp.MustCompile(`name="(\$ACTION[^"]*)"(?: value="([^"]*)")?`).FindAllStringSubmatch(page, -1) {
+		form.WriteField(field[1], html.UnescapeString(field[2]))
+	}
+	form.WriteField("name", "ocel")
+	form.Close()
+	return send(t, address, request{method: "POST", path: "/action", body: body.String(), headers: map[string]string{"content-type": form.FormDataContentType()}})
+}
+
+func wantStreamed(t *testing.T, address string) {
+	t.Helper()
+	res, err := http.Get("http://" + address + "/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	started := time.Now()
+	seen := make([]byte, 0, 1<<16)
+	var waitingAt, slowAt time.Duration
+	for {
+		chunk := make([]byte, 4096)
+		n, err := res.Body.Read(chunk)
+		seen = append(seen, chunk[:n]...)
+		if waitingAt == 0 && bytes.Contains(seen, []byte("waiting")) {
+			waitingAt = time.Since(started)
+		}
+		if slowAt == 0 && bytes.Contains(seen, []byte("slow part")) {
+			slowAt = time.Since(started)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if slowAt-waitingAt < 500*time.Millisecond {
+		t.Errorf("the fallback came at %s and the slow part at %s, want them a second apart", waitingAt, slowAt)
+	}
+}
+
+func TestNextjsRefuses(t *testing.T) {
+	cases := map[string]struct{ config, message, hint string }{
+		"a static export":        {`{"output": "export"}`, `this app sets output: "export", and static exports aren't supported yet`, `remove output: "export" from the Next.js config`},
+		"its own cache handler":  {`{"cacheHandler": "MODULE"}`, "this app sets cacheHandler, and ocel brings its own cache", "remove cacheHandler from the Next.js config"},
+		"its own cache handlers": {`{"cacheHandlers": {"remote": "MODULE"}}`, "this app sets cacheHandlers, and ocel brings its own cache", "remove cacheHandlers from the Next.js config"},
+		"its own adapter":        {`{"adapterPath": "MODULE"}`, "the build script didn't build this app for ocel", `make sure it runs "next build", and remove adapterPath from the Next.js config`},
+	}
+	appDir := installNextjsApp(t)
+	module := filepath.Join(t.TempDir(), "module.mjs")
+	if err := writeFile(module, []byte(`export default { name: "its own" };`)); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("NEXTJS_TEST_CONFIG", strings.Replace(c.config, "MODULE", module, 1))
+			_, _, _, err := buildIn(t, appDir, Nextjs())
+			wantFailure(t, err, c.message, c.hint)
+		})
+	}
+}
+
+func TestNextjsRefusesBeforeBuilding(t *testing.T) {
+	cases := map[string]struct{ version, scripts, message, hint string }{
+		"an old version":  {"16.1.9", `{"build": "next build"}`, "Next.js 16.1.9 is too old; ocel needs 16.2 or newer", "upgrade it with npx next upgrade"},
+		"no build script": {"16.2.0", `{}`, `package.json has no "build" script`, `add "build": "next build" to its scripts`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for path, content := range map[string]string{
+				"package.json":                   `{"scripts": ` + c.scripts + `, "dependencies": {"next": "` + c.version + `"}}`,
+				"package-lock.json":              "{}",
+				"node_modules/next/package.json": `{"version": "` + c.version + `"}`,
+			} {
+				if err := writeFile(filepath.Join(dir, path), []byte(content)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, _, _, err := buildIn(t, dir, Nextjs())
+			wantFailure(t, err, c.message, c.hint)
+		})
+	}
+}
+
+func wantFailure(t *testing.T, err error, message, hint string) {
+	t.Helper()
+	var failed *failure.Error
+	if !errors.As(err, &failed) {
+		t.Fatalf("got %v, want %q", err, message)
+	}
+	if failed.Message != message || failed.Hint != hint {
+		t.Errorf("got %q (%s), want %q (%s)", failed.Message, failed.Hint, message, hint)
+	}
+}
+
+func installNextjsApp(t *testing.T) string {
+	t.Helper()
+	if dir := os.Getenv("OCEL_TEST_NEXTJS_APP"); dir != "" {
+		return dir
+	}
+	dir := filepath.Join(t.TempDir(), "nextjs")
+	tracked := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard")
+	tracked.Dir = "../../../../tests/apps/nextjs"
+	listed, err := tracked.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path := range strings.Lines(string(listed)) {
+		path = strings.TrimSuffix(path, "\n")
+		content, err := os.ReadFile(filepath.Join(tracked.Dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := writeFile(filepath.Join(dir, path), content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	install := exec.Command("npm", "ci", "--prefer-offline", "--no-audit", "--no-fund")
+	install.Dir = dir
+	if out, err := install.CombinedOutput(); err != nil {
+		t.Fatalf("npm ci: %v\n%s", err, out)
+	}
+	return dir
+}
+
+func serveWithNextjs(t *testing.T, appDir string) string {
+	t.Helper()
+	address := unusedAddress(t)
+	_, port, _ := net.SplitHostPort(address)
+	cmd := exec.Command("node", "node_modules/next/dist/bin/next", "start", "--port", port, "--hostname", "localhost")
+	cmd.Dir = appDir
+	return serve(t, cmd, address)
+}
+
+func serveFunction(t *testing.T, functionDir string, function buildoutput.Function, staticDir string) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "function")
+	if err := os.CopyFS(root, os.DirFS(functionDir)); err != nil {
+		t.Fatal(err)
+	}
+	address := unusedAddress(t)
+	start := fmt.Sprintf(`import { start } from "./start.mjs"; await start({ root: import.meta.dirname, entrypoint: %q, workingDirectory: %q, address: %q });`,
+		function.Handler, function.WorkingDirectory, address)
+	for name, content := range map[string]string{"start.mjs": node.Start, "run.mjs": start} {
+		if err := writeFile(filepath.Join(root, name), []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("node", filepath.Join(root, "run.mjs"))
+	cmd.Env = append(os.Environ(), "OCEL_STATIC_DIR="+staticDir, "NODE_ENV=production")
+	return serve(t, cmd, address)
+}
+
+func unusedAddress(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().String()
+}
+
+func serve(t *testing.T, cmd *exec.Cmd, address string) string {
+	t.Helper()
+	log := &bytes.Buffer{}
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cmd.Process.Kill()
+		cmd.Wait()
+		if t.Failed() {
+			t.Logf("%s printed:\n%s", strings.Join(cmd.Args, " "), log)
+		}
+	})
+	for range 200 {
+		if conn, err := net.Dial("tcp", address); err == nil {
+			conn.Close()
+			return address
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never listened", strings.Join(cmd.Args, " "))
+	return ""
+}
+
+func send(t *testing.T, address string, r request) response {
+	t.Helper()
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(20 * time.Second))
+
+	method := r.method
+	if method == "" {
+		method = "GET"
+	}
+	fmt.Fprintf(conn, "%s %s HTTP/1.1\r\nHost: localhost:%s\r\nConnection: close\r\n", method, r.path, address[strings.LastIndex(address, ":")+1:])
+	for name, value := range r.headers {
+		fmt.Fprintf(conn, "%s: %s\r\n", name, value)
+	}
+	if r.body != "" {
+		fmt.Fprintf(conn, "Content-Length: %d\r\n", len(r.body))
+	}
+	fmt.Fprintf(conn, "\r\n%s", r.body)
+	return readResponse(t, conn, method)
+}
+
+func readResponse(t *testing.T, conn io.Reader, method string) response {
+	t.Helper()
+	res, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: method})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string][]string{}
+	for name, values := range res.Header {
+		if slices.Contains(notCompared, name) {
+			continue
+		}
+		for _, value := range values {
+			if value = strings.TrimSuffix(strings.TrimSuffix(value, "Accept-Encoding"), ", "); value != "" {
+				headers[name] = append(headers[name], changesEveryTime.ReplaceAllString(value, "…"))
+			}
+		}
+	}
+	return response{status: res.StatusCode, headers: headers, body: changesEveryTime.ReplaceAllString(string(raw), "…")}
+}
+
+func wantSameResponse(t *testing.T, got, want response, differs []string) {
+	t.Helper()
+	for _, name := range differs {
+		delete(got.headers, name)
+		delete(want.headers, name)
+	}
+	if slices.Contains(differs, "body") {
+		got.body = want.body
+	}
+	if got.status != want.status {
+		t.Errorf("status %d, want %d", got.status, want.status)
+	}
+	for _, name := range slices.Sorted(maps.Keys(want.headers)) {
+		if !slices.Equal(slices.Compact(got.headers[name]), slices.Compact(want.headers[name])) {
+			t.Errorf("%s: %q, want %q", name, got.headers[name], want.headers[name])
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(got.headers)) {
+		if _, ok := want.headers[name]; !ok {
+			t.Errorf("%s: %q, want none", name, got.headers[name])
+		}
+	}
+	if got.body != want.body {
+		at := 0
+		for at < min(len(got.body), len(want.body)) && got.body[at] == want.body[at] {
+			at++
+		}
+		t.Errorf("body differs at byte %d\n%s\nwant\n%s", at, around(got.body, at), around(want.body, at))
+	}
+}
+
+func around(body string, at int) string {
+	return body[max(at-100, 0):min(at+300, len(body))]
+}

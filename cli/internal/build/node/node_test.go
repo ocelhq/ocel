@@ -32,8 +32,8 @@ func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir st
 	if err := build.Run(ctx, builder, appDir, "", outputDir); err != nil {
 		return "", buildoutput.Function{}, out.String(), err
 	}
-	function, err = buildoutput.Read(outputDir)
-	return buildoutput.FunctionDir(outputDir), function, out.String(), err
+	output, err := buildoutput.Read(outputDir)
+	return buildoutput.FunctionDir(outputDir), output.Function, out.String(), err
 }
 
 func runHandler(t *testing.T, functionDir string, function buildoutput.Function) string {

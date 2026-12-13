@@ -20,14 +20,14 @@ func requireInstalled(program string) error {
 	return nil
 }
 
-func runBuildScript(ctx context.Context, dir string) (err error) {
+func runBuildScript(ctx context.Context, dir string, env []string) (err error) {
 	ctx, end := progress.Start(ctx, "npm run build")
 	defer end(&err)
 	if err := requireInstalled("npm"); err != nil {
 		return err
 	}
 	output := progress.NewOutput(ctx)
-	err = process.Run(ctx, process.Command{Args: []string{"npm", "run", "build"}, Dir: dir, Stdout: output, Stderr: output})
+	err = process.Run(ctx, process.Command{Args: []string{"npm", "run", "build"}, Dir: dir, Env: env, Stdout: output, Stderr: output})
 	printed := output.Finish()
 	if err != nil {
 		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithOutput(printed).WithCause(err)

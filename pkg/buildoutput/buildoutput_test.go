@@ -3,26 +3,26 @@ package buildoutput
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
 
 func TestReadReturnsWhatWriteWrote(t *testing.T) {
 	dir := t.TempDir()
-	want := Function{Runtime: RuntimeNode24, Handler: "apps/api/dist/main.js", LauncherType: "Nodejs", WorkingDirectory: "apps/api"}
+	want := Output{
+		Function: Function{Runtime: RuntimeNode24, Handler: "apps/api/dist/main.js", LauncherType: "Nodejs", WorkingDirectory: "apps/api", MaxDuration: 60},
+		Static:   []StaticFile{{Path: "_next/static/app.js", ContentType: "application/javascript"}, {Path: "logo", ContentType: "image/svg+xml"}},
+	}
 	if err := Write(dir, want); err != nil {
 		t.Fatal(err)
 	}
-	handler := filepath.Join(FunctionDir(dir), "apps", "api", "dist", "main.js")
-	if err := os.MkdirAll(filepath.Dir(handler), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(handler, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(FunctionDir(dir), "apps", "api", "dist", "main.js"))
+	write(t, filepath.Join(StaticDir(dir), "_next", "static", "app.js"))
+	write(t, filepath.Join(StaticDir(dir), "logo"))
 
 	got, err := Read(dir)
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v, want %+v", got, err, want)
 	}
 }
@@ -38,12 +38,33 @@ func TestReadRefusesABrokenOutput(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := Write(dir, tc.function); err != nil {
+			if err := Write(dir, Output{Function: tc.function}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := Read(dir); err == nil || !strings.Contains(err.Error(), tc.err) {
 				t.Errorf("err = %v, want one containing %q", err, tc.err)
 			}
 		})
+	}
+}
+
+func TestReadRefusesAMissingStaticFile(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(FunctionDir(dir), "index.js"))
+	if err := Write(dir, Output{Function: Function{Handler: "index.js"}, Static: []StaticFile{{Path: "logo.svg"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(dir); err == nil || !strings.Contains(err.Error(), "missing a static file") {
+		t.Errorf("err = %v, want one about the static file", err)
+	}
+}
+
+func write(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

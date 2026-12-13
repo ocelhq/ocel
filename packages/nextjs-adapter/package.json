@@ -1,0 +1,14 @@
+{
+  "name": "@ocel-internal/nextjs-adapter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@ocel-internal/nextjs-runtime": "workspace:*",
+    "@vercel/nft": "1.11.22",
+    "next": "16.5.1"
+  }
+}

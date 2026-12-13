@@ -7,31 +7,43 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 )
 
-func writeFunction(root, appDir, functionDir string, p program, files []string) (buildoutput.Function, error) {
-	for _, file := range files {
-		if p.compiled != nil && file == p.file {
-			continue
-		}
-		if err := copyFile(file, filepath.Join(functionDir, relative(root, file)), root); err != nil {
-			return buildoutput.Function{}, fmt.Errorf("copy %s: %w", file, err)
-		}
+func writeFunction(root, appDir, functionDir string, p program, files []string) (buildoutput.Output, error) {
+	if p.compiled != nil {
+		files = slices.DeleteFunc(files, func(file string) bool { return file == p.file })
+	}
+	if err := copyFiles(files, root, functionDir); err != nil {
+		return buildoutput.Output{}, err
 	}
 	if p.compiled != nil {
-		if err := writeCompiled(filepath.Join(functionDir, relative(root, p.file)), p.compiled); err != nil {
-			return buildoutput.Function{}, err
+		if err := writeFile(filepath.Join(functionDir, relative(root, p.file)), p.compiled); err != nil {
+			return buildoutput.Output{}, err
 		}
 	}
+	return buildoutput.Output{Function: nodeFunction(relative(root, p.file), relative(root, appDir))}, nil
+}
+
+func nodeFunction(handler, workingDirectory string) buildoutput.Function {
 	return buildoutput.Function{
 		Runtime:          buildoutput.RuntimeNode24,
-		Handler:          filepath.ToSlash(relative(root, p.file)),
+		Handler:          filepath.ToSlash(handler),
 		LauncherType:     "Nodejs",
-		WorkingDirectory: filepath.ToSlash(relative(root, appDir)),
-	}, nil
+		WorkingDirectory: filepath.ToSlash(workingDirectory),
+	}
+}
+
+func copyFiles(files []string, root, to string) error {
+	for _, file := range files {
+		if err := copyFile(file, filepath.Join(to, relative(root, file)), root); err != nil {
+			return fmt.Errorf("copy %s: %w", file, err)
+		}
+	}
+	return nil
 }
 
 func relative(dir, path string) string {
@@ -42,7 +54,7 @@ func relative(dir, path string) string {
 	return rel
 }
 
-func writeCompiled(path string, content []byte) error {
+func writeFile(path string, content []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

@@ -11,7 +11,7 @@ import (
 func Write(t *testing.T, handler string) (dir string) {
 	t.Helper()
 	dir = t.TempDir()
-	err := buildoutput.Write(dir, buildoutput.Function{Runtime: buildoutput.RuntimeNode24, Handler: "index.js", LauncherType: "Nodejs", WorkingDirectory: "."})
+	err := buildoutput.Write(dir, buildoutput.Output{Function: buildoutput.Function{Runtime: buildoutput.RuntimeNode24, Handler: "index.js", LauncherType: "Nodejs", WorkingDirectory: "."}})
 	if err != nil {
 		t.Fatal(err)
 	}

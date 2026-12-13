@@ -90,7 +90,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	if err != nil {
 		return provider.Release{}, err
 	}
-	function, err := buildoutput.Read(build.Dir)
+	output, err := buildoutput.Read(build.Dir)
 	if err != nil {
 		return provider.Release{}, err
 	}
@@ -100,7 +100,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	if err != nil {
 		return provider.Release{}, err
 	}
-	id, err := p.services[kind].CreateRelease(ctx, compute.Package{Build: build, Function: function, RoleARN: roleARN, Tags: tags})
+	id, err := p.services[kind].CreateRelease(ctx, compute.Package{Build: build, Function: output.Function, RoleARN: roleARN, Tags: tags})
 	if err != nil {
 		return provider.Release{}, err
 	}

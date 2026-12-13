@@ -56,8 +56,8 @@ func (d *deployment) wantLive(t *testing.T, app, want string) {
 }
 
 func appThat(name, responds string) project.App {
-	builder := build.Builder(func(_ context.Context, in build.Input) (buildoutput.Function, error) {
-		return buildoutput.Function{Handler: "index.js"}, os.WriteFile(filepath.Join(in.FunctionDir, "index.js"), []byte(responds), 0o644)
+	builder := build.Builder(func(_ context.Context, in build.Input) (buildoutput.Output, error) {
+		return buildoutput.Output{Function: buildoutput.Function{Handler: "index.js"}}, os.WriteFile(filepath.Join(in.FunctionDir, "index.js"), []byte(responds), 0o644)
 	})
 	return project.App{ID: provider.AppID{Project: shop, Name: name}, Compute: provider.Serverless, Builder: builder}
 }

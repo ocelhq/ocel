@@ -18,6 +18,7 @@ var registry = []Framework{
 	{
 		ID:         "nextjs",
 		Name:       "Next.js",
+		Serverless: node.Nextjs(),
 		supersedes: nodeServers,
 		detect: anyOf(
 			dependsOn("next"),

@@ -30,24 +30,24 @@ func Nest() build.Builder {
 	return library{name: "@nestjs/core", findEntrypoint: findNestEntrypoint, needsOwnBuild: true}.build
 }
 
-func (l library) build(ctx context.Context, in build.Input) (buildoutput.Function, error) {
+func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output, error) {
 	workspace, err := findWorkspace(in.AppDir, l.name)
 	if err != nil {
-		return buildoutput.Function{}, err
+		return buildoutput.Output{}, err
 	}
 	dir, err := source.Read(in.AppDir)
 	if err != nil {
-		return buildoutput.Function{}, err
+		return buildoutput.Output{}, err
 	}
 	if dir.Package.Scripts["build"] != "" {
-		if err := runBuildScript(ctx, in.AppDir); err != nil {
-			return buildoutput.Function{}, err
+		if err := runBuildScript(ctx, in.AppDir, nil); err != nil {
+			return buildoutput.Output{}, err
 		}
 	}
 
 	entry, err := l.entrypoint(dir, in.Entrypoint)
 	if err != nil {
-		return buildoutput.Function{}, err
+		return buildoutput.Output{}, err
 	}
 	progress.Note(ctx, "entrypoint: %s", entry.file)
 	if len(entry.alternatives) > 0 {
@@ -57,17 +57,17 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 	program := program{file: filepath.Join(in.AppDir, entry.file)}
 	if isTypeScript(entry.file) {
 		if program, err = compile(in.AppDir, entry.file); err != nil {
-			return buildoutput.Function{}, err
+			return buildoutput.Output{}, err
 		}
 	}
 
 	files, err := trace(ctx, workspace.root, in.AppDir, program)
 	if err != nil {
-		return buildoutput.Function{}, err
+		return buildoutput.Output{}, err
 	}
 	warnAboutWhatIsLeftOut(ctx, dir)
 	if err := requireLinuxArm64(workspace.packageManager, files); err != nil {
-		return buildoutput.Function{}, err
+		return buildoutput.Output{}, err
 	}
 	return writeFunction(workspace.root, in.AppDir, in.FunctionDir, program, files)
 }
@@ -96,6 +96,10 @@ func warnAboutWhatIsLeftOut(ctx context.Context, dir source.Dir) {
 	if info, err := os.Stat(filepath.Join(dir.Path, "public")); err == nil && info.IsDir() {
 		progress.Warn(ctx, "public/ left out: static files aren't supported yet")
 	}
+	warnAboutEnvFiles(ctx, dir)
+}
+
+func warnAboutEnvFiles(ctx context.Context, dir source.Dir) {
 	if found := dir.Existing([]string{".env", ".env.production"}); len(found) > 0 {
 		progress.Warn(ctx, "%s left out: environment variables aren't supported yet", strings.Join(found, " and "))
 	}

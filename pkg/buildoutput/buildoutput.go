@@ -3,8 +3,10 @@ package buildoutput
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 const (
@@ -21,11 +23,27 @@ type Function struct {
 	Handler          string `json:"handler"`
 	LauncherType     string `json:"launcherType,omitempty"`
 	WorkingDirectory string `json:"workingDirectory,omitempty"`
+	MaxDuration      int    `json:"maxDuration,omitempty"`
+}
+
+type Output struct {
+	Function Function
+	Static   []StaticFile
+}
+
+type StaticFile struct {
+	Path        string
+	ContentType string
 }
 
 type config struct {
-	Version int     `json:"version"`
-	Routes  []route `json:"routes"`
+	Version   int                 `json:"version"`
+	Routes    []route             `json:"routes"`
+	Overrides map[string]override `json:"overrides,omitempty"`
+}
+
+type override struct {
+	ContentType string `json:"contentType"`
 }
 
 type route struct {
@@ -37,38 +55,59 @@ func FunctionDir(dir string) string {
 	return filepath.Join(dir, "functions", "index.func")
 }
 
-func Write(dir string, function Function) error {
-	if err := writeJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), function); err != nil {
+func StaticDir(dir string) string {
+	return filepath.Join(dir, "static")
+}
+
+func Write(dir string, output Output) error {
+	if err := writeJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), output.Function); err != nil {
 		return err
 	}
+	overrides := map[string]override{}
+	for _, file := range output.Static {
+		overrides[file.Path] = override{ContentType: file.ContentType}
+	}
 	return writeJSON(filepath.Join(dir, configFile), config{
-		Version: version,
-		Routes:  []route{{Source: "/.*", Destination: "/index"}},
+		Version:   version,
+		Routes:    []route{{Source: "/.*", Destination: "/index"}},
+		Overrides: overrides,
 	})
 }
 
-func Read(dir string) (Function, error) {
+func Read(dir string) (Output, error) {
 	var cfg config
 	if err := readJSON(filepath.Join(dir, configFile), &cfg); err != nil {
-		return Function{}, err
+		return Output{}, err
 	}
 	if cfg.Version != version {
-		return Function{}, fmt.Errorf("build output version is %d, want %d", cfg.Version, version)
+		return Output{}, fmt.Errorf("build output version is %d, want %d", cfg.Version, version)
 	}
 
-	var function Function
-	if err := readJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), &function); err != nil {
-		return Function{}, err
+	var output Output
+	function := &output.Function
+	if err := readJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), function); err != nil {
+		return Output{}, err
 	}
 	for _, path := range []string{function.Handler, filepath.Join(function.WorkingDirectory, ".")} {
 		if !filepath.IsLocal(filepath.FromSlash(path)) {
-			return Function{}, fmt.Errorf("build output names %q, which is outside the function", path)
+			return Output{}, fmt.Errorf("build output names %q, which is outside the function", path)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(FunctionDir(dir), filepath.FromSlash(function.Handler))); err != nil {
-		return Function{}, fmt.Errorf("build output has no handler: %w", err)
+		return Output{}, fmt.Errorf("build output has no handler: %w", err)
 	}
-	return function, nil
+
+	for _, path := range slices.Sorted(maps.Keys(cfg.Overrides)) {
+		local := filepath.FromSlash(path)
+		if !filepath.IsLocal(local) {
+			return Output{}, fmt.Errorf("build output names %q, which is outside its static files", path)
+		}
+		if _, err := os.Stat(filepath.Join(StaticDir(dir), local)); err != nil {
+			return Output{}, fmt.Errorf("build output is missing a static file: %w", err)
+		}
+		output.Static = append(output.Static, StaticFile{Path: path, ContentType: cfg.Overrides[path].ContentType})
+	}
+	return output, nil
 }
 
 func writeJSON(path string, value any) error {

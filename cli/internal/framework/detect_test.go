@@ -63,6 +63,22 @@ func TestDetect(t *testing.T) {
 			files{"package.json": `{"dependencies": {"express": "5", "hono": "4"}}`, "index.js": `import express from "express"`},
 			"express", "index.js imports express",
 		},
+		"nextjs": {
+			files{"package.json": `{"dependencies": {"next": "16"}}`},
+			"nextjs", "package.json depends on next",
+		},
+		"nextjs from its config": {
+			files{"next.config.ts": ""},
+			"nextjs", "has next.config.ts",
+		},
+		"nextjs with a custom express server": {
+			files{"package.json": `{"dependencies": {"next": "16", "express": "5"}}`, "server.js": `require("express")`},
+			"nextjs", "package.json depends on next",
+		},
+		"nextjs beside a stray pyproject.toml": {
+			files{"package.json": `{"dependencies": {"next": "16"}}`, "pyproject.toml": ""},
+			"nextjs", "package.json depends on next",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := detectIn(t, tc.files, "")
@@ -82,20 +98,16 @@ func TestDetectRefuses(t *testing.T) {
 		files files
 		err   string
 	}{
-		"an empty directory":                 {files{}, "no framework detected"},
-		"a package.json without an app":      {files{"package.json": `{}`, "index.js": ""}, "no framework detected"},
-		"express no entrypoint imports":      {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
-		"a broken package.json":              {files{"package.json": `{`}, "package.json: "},
-		"two server libraries":               {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
-		"two languages":                      {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: nextjs (package.json depends on next), go (has go.mod and has main.go)"},
-		"next":                               {files{"package.json": `{"dependencies": {"next": "16"}}`}, "this is a Next.js app (package.json depends on next)"},
-		"next from its config":               {files{"next.config.ts": ""}, "this is a Next.js app (has next.config.ts)"},
-		"next with a custom express server":  {files{"package.json": `{"dependencies": {"next": "16", "express": "5"}}`, "server.js": `require("express")`}, "this is a Next.js app"},
-		"next beside a stray pyproject.toml": {files{"package.json": `{"dependencies": {"next": "16"}}`, "pyproject.toml": ""}, "this is a Next.js app"},
-		"sveltekit from devDependencies":     {files{"package.json": `{"devDependencies": {"@sveltejs/kit": "2"}}`}, "this is a SvelteKit app"},
-		"plain node":                         {files{"server.js": ""}, "this is a Node.js app"},
-		"python":                             {files{"requirements.txt": "", "src/main.py": ""}, "this is a Python app"},
-		"rust":                               {files{"Cargo.toml": "", "src/main.rs": ""}, "this is a Rust app"},
+		"an empty directory":             {files{}, "no framework detected"},
+		"a package.json without an app":  {files{"package.json": `{}`, "index.js": ""}, "no framework detected"},
+		"express no entrypoint imports":  {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
+		"a broken package.json":          {files{"package.json": `{`}, "package.json: "},
+		"two server libraries":           {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
+		"two languages":                  {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: nextjs (package.json depends on next), go (has go.mod and has main.go)"},
+		"sveltekit from devDependencies": {files{"package.json": `{"devDependencies": {"@sveltejs/kit": "2"}}`}, "this is a SvelteKit app"},
+		"plain node":                     {files{"server.js": ""}, "this is a Node.js app"},
+		"python":                         {files{"requirements.txt": "", "src/main.py": ""}, "this is a Python app"},
+		"rust":                           {files{"Cargo.toml": "", "src/main.rs": ""}, "this is a Rust app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := detectIn(t, tc.files, ""); err == nil || !strings.Contains(err.Error(), tc.err) {

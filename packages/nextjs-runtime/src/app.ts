@@ -1,0 +1,36 @@
+import type { ResolveRoutesParams } from "@next/routing";
+
+export type App = {
+  root: string;
+  projectDir: string;
+  buildId: string;
+  deploymentId: string;
+  basePath: string;
+  trailingSlash: boolean;
+  i18n?: ResolveRoutesParams["i18n"];
+  bodySizeLimit?: number;
+  externalRewriteTimeout?: number;
+  routes: ResolveRoutesParams["routes"];
+  entries: Record<string, Entry>;
+  pages: Record<string, string>;
+  prerendered: Record<string, string>;
+  files: Record<string, StaticFile>;
+  emptyData: Record<string, string>;
+  proxy?: Entry;
+};
+
+export type Entry = NodeEntry | EdgeEntry;
+
+export type NodeEntry = { runtime: "nodejs"; file: string };
+
+export type EdgeEntry = {
+  runtime: "edge";
+  key: string;
+  handler: string;
+  scripts: string[];
+  assets: Record<string, string>;
+  wasm: Record<string, string>;
+  env: Record<string, string>;
+};
+
+export type StaticFile = { path: string; type: string; page?: true };
