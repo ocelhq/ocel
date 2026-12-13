@@ -186,6 +186,13 @@ export function createHandler(app: App, platform: Platform): RequestListener {
       return sendMissing(req, res, decision.requestHeaders);
     }
     const { page, url, query, language } = decision;
+    if (req.headers["x-middleware-prefetch"] && !(page in app.prerendered) && page in app.pages) {
+      res.setHeader("x-matched-path", routeBehindData(app, page, language));
+      res.setHeader("x-middleware-skip", "1");
+      res.setHeader("cache-control", neverCache);
+      res.end("{}");
+      return;
+    }
     if (!(await sendPage(req, res, page, { query, locale: language }, url)))
       await sendMissing(req, res, decision.requestHeaders);
   };
@@ -249,6 +256,14 @@ export function createHandler(app: App, platform: Platform): RequestListener {
 }
 
 const letThrough = () => new Response(null, { headers: { "x-middleware-next": "1" } });
+
+function routeBehindData(app: App, page: string, language = ""): string {
+  const { pathname } = pageUrl(app, new URL(page, "http://app"));
+  const route = decodeURIComponent(pathname)
+    .slice(app.basePath.length)
+    .replace(/(.)\/$/, "$1");
+  return language && route.startsWith(`/${language}/`) ? route.slice(language.length + 1) : route;
+}
 
 function sendEmptyData(res: ServerResponse, page: string): void {
   res.statusCode = 200;

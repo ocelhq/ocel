@@ -12,7 +12,7 @@ const memorySize = 50 * 1024 * 1024;
 
 type Value = { kind: string; headers?: Record<string, unknown>; tags?: string[]; [field: string]: unknown };
 type Entry = { lastModified: number; value: Value | null; cacheControl?: Lifetime };
-type GetContext = { kind: string; tags?: string[]; softTags?: string[] };
+type GetContext = { kind: string; isFallback?: boolean; tags?: string[]; softTags?: string[] };
 type SetContext = { fetchCache?: boolean; tags?: string[]; cacheControl?: Lifetime };
 
 export type CacheHandlers = { FetchCache: unknown; DefaultCache: unknown; RemoteCache: unknown };
@@ -93,6 +93,8 @@ function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, o
         if (!isFetch) {
           onPage?.(key, entry);
           describePage(key, entry, entry.lastModified, isCurrent);
+          const answer = currentAnswer();
+          if (answer && context.isFallback && entry.value?.kind === "PAGES") answer.isLoadingShell = true;
         }
         return { ...entry };
       } catch (error) {

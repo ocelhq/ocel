@@ -39,18 +39,22 @@ test("the CDN is told how long it may keep an answer", async () => {
   const hour = "s-maxage=3600, stale-while-revalidate=31532400";
 
   const cases: [string, Case, Awaited<ReturnType<typeof ask>>, RevalidatedTags?][] = [
-    ["a page", { page: {}, header: hour }, { kept: "stale-while-revalidate=31532400, s-maxage=3600", tags: 3 }],
+    ["a page", { page: {}, header: hour }, { kept: "public, max-age=0, s-maxage=3600", tags: 3 }],
     [
       "a page rendered a while ago",
       { page: { since: before }, header: "s-maxage=60" },
-      { kept: "s-maxage=50", tags: 3 },
+      { kept: "public, max-age=0, s-maxage=50", tags: 3 },
     ],
     [
       "a page kept for good",
       { page: { since: 0 }, header: "s-maxage=31536000" },
-      { kept: "s-maxage=31536000", tags: 3 },
+      { kept: "public, max-age=0, s-maxage=31536000", tags: 3 },
     ],
-    ["a stale page", { page: { since: 0 }, header: hour, stale: true }, { kept: "s-maxage=1", tags: 3 }],
+    [
+      "a stale page",
+      { page: { since: 0 }, header: hour, stale: true },
+      { kept: "public, max-age=0, s-maxage=1", tags: 3 },
+    ],
     [
       "a static file",
       { page: { neverChanges: true }, header: "public, max-age=0" },
@@ -64,7 +68,7 @@ test("the CDN is told how long it may keep an answer", async () => {
     [
       "an answer the proxy had a say in",
       { page: {}, header: hour, proxyRan: true },
-      { kept: "s-maxage=0", tags: undefined },
+      { kept: "public, max-age=0, must-revalidate", tags: undefined },
     ],
     [
       "an answer that isn't a page",
@@ -74,20 +78,24 @@ test("the CDN is told how long it may keep an answer", async () => {
     [
       "a page with more tags than a CDN takes",
       { page: { tags: Array.from({ length: 49 }, String) }, header: hour },
-      { kept: "s-maxage=0", tags: undefined },
+      { kept: "public, max-age=0, must-revalidate", tags: undefined },
     ],
     [
       "a page whose tags couldn't be checked",
       { page: { isCurrent: false }, header: hour },
-      { kept: "s-maxage=0", tags: undefined },
+      { kept: "public, max-age=0, must-revalidate", tags: undefined },
     ],
     [
       "a page revalidated since",
       { page: { since: before }, header: hour },
-      { kept: "s-maxage=0", tags: undefined },
+      { kept: "public, max-age=0, must-revalidate", tags: undefined },
       revalidated,
     ],
-    ["an answer for one visitor", { page: {}, header: hour, shared: false }, { kept: hour, tags: undefined }],
+    [
+      "an answer for one visitor",
+      { page: {}, header: hour, shared: false },
+      { kept: "public, max-age=0, must-revalidate", tags: undefined },
+    ],
   ];
   for (const [name, given, want, tags = unchanged] of cases) assert.deepEqual(await ask(tags, given), want, name);
 });

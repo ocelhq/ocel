@@ -52,8 +52,9 @@ export async function readBuild(given: Complete, require: NodeJS.Require): Promi
     const file = await toStaticFile(output, distDir, typeOf);
     files[output.pathname] = file;
     if (file.page && routing.shouldNormalizeNextData) {
-      const page = output.pathname.slice(config.basePath.length).replace(/^\/?$/, "/index");
-      emptyData[`${config.basePath}/_next/data/${complete.buildId}${page}.json`] = page;
+      const page = output.pathname.slice(config.basePath.length) || "/";
+      const name = page === "/" ? "/index" : page.replace(/^\/index(?=\/|$)/, "/index/index");
+      emptyData[`${config.basePath}/_next/data/${complete.buildId}${name}.json`] = page;
     }
     staticFiles.push({ file: output.filePath, path: file.path, type: file.type });
   }

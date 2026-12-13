@@ -134,7 +134,10 @@ async function decide(
   if (language && !languages.of(page)) return { kind: "missing", status, headers, requestHeaders };
   const needsSlash = app.trailingSlash && !target.endsWith("/") && !target.startsWith(`${app.basePath}/_next/`);
   const pathname = isUnchanged ? url.pathname : needsSlash ? `${target}/` : target;
-  const query = { ...(isUnchanged ? {} : dynamicParams(app, page, pathname)), ...result.invocationTarget.query };
+  const query = {
+    ...(isUnchanged ? {} : dynamicParams(app, page, languages.prefix(pathname, url.hostname))),
+    ...result.invocationTarget.query,
+  };
   if (requestHeaders.get("rsc") === "1")
     tellRouterAboutRewrite(headers, url, isUnchanged ? pathname : result.invocationTarget.pathname, query);
   return {
@@ -150,22 +153,20 @@ async function decide(
 }
 
 function dynamicParams(app: App, page: string, pathname: string): Record<string, string> {
-  const path = pathname.slice(app.basePath.length);
-  const language = app.i18n ? `/${app.i18n.defaultLocale}` : "";
   const matched = app.routes.dynamicRoutes
     .filter((rule) => "source" in rule && rule.source === app.prerendered[page])
-    .map((rule) => new RegExp(rule.sourceRegex, "i").exec(app.basePath + language + path))
+    .map((rule) => new RegExp(rule.sourceRegex, "i").exec(pathname))
     .find((match) => match !== null);
   const params = Object.entries(matched?.groups ?? {}).filter(([name]) => name.startsWith("nxtP"));
   return Object.fromEntries(params.filter(([, value]) => value !== undefined));
 }
 
-export function pageUrl({ basePath, buildId, routes }: App, url: URL): URL {
+export function pageUrl({ basePath, buildId, routes, trailingSlash }: App, url: URL): URL {
   const asked = new URL(url);
   const data = `${basePath}/_next/data/${buildId}/`;
   if (!routes.shouldNormalizeNextData || !asked.pathname.startsWith(data)) return asked;
   const page = asked.pathname.slice(data.length).replace(/\.json$/, "");
-  asked.pathname = `${basePath}/${page === "index" ? "" : page}`;
+  asked.pathname = `${basePath}/${page === "index" ? "" : page}${trailingSlash && page !== "index" ? "/" : ""}`;
   return asked;
 }
 

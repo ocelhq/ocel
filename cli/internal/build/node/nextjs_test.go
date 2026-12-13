@@ -126,6 +126,10 @@ var nextjsRequests = map[string]request{
 	"the proxy asked by a header":          {path: "/blog/hello", headers: map[string]string{"x-ask-proxy": "1"}},
 	"headers only next.js may send":        {path: "/time", headers: map[string]string{"x-middleware-rewrite": "/api/echo", "x-matched-path": "/api/echo", "x-middleware-subrequest": "proxy:proxy:proxy:proxy:proxy"}},
 	"a pages router static page":           {path: "/legacy", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
+	"a prerender the proxy leads to":       {path: "/proxied/item"},
+	"that prerender's data":                {path: "/_next/data/BUILD/proxied/item.json", headers: data},
+	"a prefetch of a page's data":          {path: "/_next/data/BUILD/legacy/server.json?a=1", headers: prefetchedData},
+	"a prefetch of a prerender's data":     {path: "/_next/data/BUILD/legacy/one.json?id=one", headers: prefetchedData},
 	"a pages router static page's data":    {path: "/_next/data/BUILD/legacy.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
 	"a pages router page":                  {path: "/legacy/server?a=1"},
 	"a pages router page's data":           {path: "/_next/data/BUILD/legacy/server.json?a=1", headers: data},
@@ -182,6 +186,8 @@ func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
 
 var metadataDiffers = []string{"Accept-Ranges", "Vary", "X-Nextjs-Cache"}
 
+var prefetchedData = map[string]string{"x-nextjs-data": "1", "x-middleware-prefetch": "1"}
+
 var movedNextjsRequests = map[string]request{
 	"a path outside the base path":        {path: "/time"},
 	"the base path":                       {path: "/shop"},
@@ -200,11 +206,11 @@ var movedNextjsRequests = map[string]request{
 	"a rewrite":                           {path: "/shop/articles/hello/"},
 	"a rewrite to a dynamic page":         {path: "/shop/articles/later/"},
 	"a rewrite for the router":            {path: "/shop/articles/hello/", headers: rsc},
-	"a page that is missing a language":   {path: "/shop/fr/time/"},
+	"a page that is missing a language":   {path: "/shop/fr/time/", differs: []string{"X-Proxy-Saw"}},
 	"a file in a language":                {path: "/shop/fr/robots.txt"},
 	"a file in the default language":      {path: "/shop/en/robots.txt"},
 	"a page in the default language":      {path: "/shop/en/time/"},
-	"a pages router page not found":       {path: "/shop/fr/legacy/none/"},
+	"a pages router page not found":       {path: "/shop/fr/legacy/none/", differs: []string{"X-Proxy-Saw"}},
 	"a pages router route":                {method: "POST", path: "/shop/api/me/?a=1", headers: map[string]string{"content-type": "application/json"}, body: `{"b":2}`},
 	"the front page in a language":        {path: "/shop/fr/"},
 	"a page in an unknown language":       {path: "/shop/de/legacy/server/"},
@@ -212,11 +218,15 @@ var movedNextjsRequests = map[string]request{
 	"the proxy's redirect":                {path: "/shop/proxied/redirect/"},
 	"the proxy's rewrite":                 {path: "/shop/proxied/rewrite/"},
 	"a pages router static page":          {path: "/shop/legacy/", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
-	"that page in a language":             {path: "/shop/fr/legacy/", differs: []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}},
+	"that page in a language":             {path: "/shop/fr/legacy/", differs: []string{"X-Proxy-Saw", "Accept-Ranges", "Cache-Control", "X-Powered-By"}},
 	"a pages router page":                 {path: "/shop/legacy/server/"},
 	"that page for a french visitor":      {path: "/shop/", headers: map[string]string{"accept-language": "fr"}},
-	"a pages router page in a language":   {path: "/shop/fr/legacy/server/"},
-	"a pages router page's data":          {path: "/shop/_next/data/BUILD/fr/legacy/server.json", headers: data},
+	"a pages router page in a language":   {path: "/shop/fr/legacy/server/", differs: []string{"X-Proxy-Saw"}},
+	"a pages router page's data":          {path: "/shop/_next/data/BUILD/fr/legacy/server.json", headers: data, differs: []string{"X-Proxy-Saw"}},
+	"a prerender the proxy leads to":      {path: "/shop/proxied/item/"},
+	"that prerender's data":               {path: "/shop/_next/data/BUILD/en/proxied/item.json", headers: data},
+	"a prefetch of a page's data":         {path: "/shop/_next/data/BUILD/en/legacy/server.json?a=1", headers: prefetchedData},
+	"a prefetch of a prerender's data":    {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: prefetchedData},
 	"a pages router prerender":            {path: "/shop/legacy/one/"},
 	"a pages router prerender's data":     {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: data},
 }
@@ -247,6 +257,9 @@ func TestNextjsAppWithCacheComponentsAnswersAsNextjsDoes(t *testing.T) {
 
 var pagesNextjsRequests = map[string]request{
 	"the front page":                    {path: "/?a=1", differs: staticPageDiffers},
+	"the front page's data":             {path: "/_next/data/BUILD/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"that page's data":                  {path: "/_next/data/BUILD/index/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
+	"a page in a folder's data":         {path: "/_next/data/BUILD/guides.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
 	"a page in a folder":                {path: "/guides", differs: staticPageDiffers},
 	"a page named like the front page":  {path: "/index", differs: staticPageDiffers},
 	"a page rendered on request":        {path: "/live?a=1"},
@@ -343,9 +356,11 @@ func compareAnswers(t *testing.T, requests map[string]request, reference, ours, 
 			req := requests[name]
 			req.path = strings.Replace(req.path, "BUILD", buildID, 1)
 			want := send(t, reference, req)
+			keepInBrowserNoLonger(want)
 			if checked := want.headers["Location"]; len(checked) == 1 && strings.Contains(checked[0], "_rsc") {
 				req.path = checked[0]
 				want = send(t, reference, req)
+				keepInBrowserNoLonger(want)
 			}
 			wantSameResponse(t, send(t, ours, req), want, req.differs)
 		})
@@ -592,6 +607,14 @@ func readResponse(t *testing.T, conn io.Reader, method string) response {
 		}
 	}
 	return response{status: res.StatusCode, headers: headers, body: changesEveryTime.ReplaceAllString(string(raw), "…")}
+}
+
+var nextjsLifetime = regexp.MustCompile(`^s-maxage=\d+(, stale-while-revalidate(=\d+)?)?$`)
+
+func keepInBrowserNoLonger(r response) {
+	if kept := r.headers["Cache-Control"]; len(kept) == 1 && nextjsLifetime.MatchString(kept[0]) {
+		r.headers["Cache-Control"] = []string{"public, max-age=0, must-revalidate"}
+	}
 }
 
 func wantSameResponse(t *testing.T, got, want response, differs []string) {

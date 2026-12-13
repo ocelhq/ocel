@@ -36,13 +36,14 @@ func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
 		t.Errorf("never is %+v, want the proxy's 5 matchers and 2 conditional rules", edge.Never)
 	}
 
+	const recheck = "public, max-age=0, must-revalidate"
 	ours := serveFunction(t, appDir, functionDir, function, newStorage(t, appDir))
 	for path, want := range map[string]string{
-		"/blog/hello":     "s-maxage=3",
-		"/tagged":         "s-maxage=31536000",
-		"/cached/pages/a": "s-maxage=3",
+		"/blog/hello":     "public, max-age=0, s-maxage=3",
+		"/tagged":         "public, max-age=0, s-maxage=31536000",
+		"/cached/pages/a": "public, max-age=0, s-maxage=3",
 		"/robots.txt":     "public, max-age=0, s-maxage=31536000",
-		"/legacy/one":     "s-maxage=0",
+		"/legacy/one":     recheck,
 		"/stream":         "",
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -57,7 +58,7 @@ func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
 			if !strings.Contains(kept, want) {
 				t.Errorf("cache-control is %q, want %q", kept, want)
 			}
-			if isKept := want != "" && want != "s-maxage=0"; isKept != (tags != "") {
+			if isKept := want != "" && want != recheck; isKept != (tags != "") {
 				t.Errorf("cache-tag is %q", tags)
 			}
 		})
