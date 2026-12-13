@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/version"
 )
 
 const (
@@ -16,6 +17,7 @@ const (
 	RepositoryTag  = "ocel:repository"
 	appTag         = "ocel:app"
 	environmentTag = "ocel:environment"
+	versionTag     = "ocel:version"
 
 	maxTagValueLength = 256
 )
@@ -39,7 +41,12 @@ func Tags(app provider.AppID, repository string) map[string]string {
 		appTag:         tagValue(app.Name),
 		environmentTag: tagValue(app.Environment),
 		RepositoryTag:  tagValue(repository),
+		versionTag:     tagValue(version.String()),
 	}
+}
+
+func BucketTags() map[string]string {
+	return map[string]string{versionTag: tagValue(version.String())}
 }
 
 func tagValue(value string) string {

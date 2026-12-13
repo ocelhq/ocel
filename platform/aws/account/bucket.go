@@ -94,6 +94,13 @@ func (b *Bucket) ensure(ctx context.Context) error {
 	}
 	policy := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":["s3:GetObject","s3:GetObjectVersion"],"Resource":"arn:%s:s3:::%s/*","Condition":{"StringEquals":{"aws:SourceAccount":"%s"}}}]}`,
 		b.account.Partition, b.Name, b.account.ID)
+	tags := &types.Tagging{}
+	for key, value := range naming.BucketTags() {
+		tags.TagSet = append(tags.TagSet, types.Tag{Key: aws.String(key), Value: aws.String(value)})
+	}
+	if _, err := b.client.PutBucketTagging(ctx, &s3.PutBucketTaggingInput{Bucket: &b.Name, Tagging: tags, ExpectedBucketOwner: &b.account.ID}); err != nil {
+		return apierror.Wrap(err, "tag the bucket %s", b.Name)
+	}
 	if _, err := b.client.PutBucketPolicy(ctx, &s3.PutBucketPolicyInput{Bucket: &b.Name, Policy: &policy, ExpectedBucketOwner: &b.account.ID}); err != nil {
 		return apierror.Wrap(err, "let Lambda read the bucket %s", b.Name)
 	}

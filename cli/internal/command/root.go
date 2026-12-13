@@ -14,6 +14,7 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/terminal"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/version"
 )
 
 type session struct {
@@ -48,6 +49,7 @@ func newRootCmd(s *session) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "ocel",
 		Short:         "Deploy apps to your own infrastructure",
+		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args: func(cmd *cobra.Command, args []string) error {
@@ -58,6 +60,7 @@ func newRootCmd(s *session) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 	}
+	cmd.SetVersionTemplate("ocel {{.Version}}\n")
 	cmd.CompletionOptions.HiddenDefaultCmd = true
 	cmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		return invalidUsage(cmd, "%v", err)

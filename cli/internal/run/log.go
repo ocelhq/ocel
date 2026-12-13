@@ -14,6 +14,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/tracing"
+	"github.com/ocelhq/ocel/pkg/version"
 )
 
 type level string
@@ -36,7 +37,7 @@ func openLog(path, command string, now time.Time) (*log, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = fmt.Fprintf(file, "ocel %s, %s (times are local, UTC%s)\n", command, now.Format("2006-01-02 15:04:05"), now.Format("-07:00"))
+	_, err = fmt.Fprintf(file, "ocel %s, %s (times are local, UTC%s), version %s\n", command, now.Format("2006-01-02 15:04:05"), now.Format("-07:00"), version.String())
 	return &log{file: file, started: now}, err
 }
 

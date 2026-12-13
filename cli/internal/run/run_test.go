@@ -44,7 +44,7 @@ func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	want := regexp.MustCompile(`^ocel deploy, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(times are local, UTC\+03:00\)
+	want := regexp.MustCompile(`^ocel deploy, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(times are local, UTC\+03:00\), version \S+
 \S+ INFO  Building web
 \S+ WARN  public/ was left out
 \S+ DEBUG compiling

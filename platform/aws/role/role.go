@@ -39,6 +39,10 @@ func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string,
 		progress.Change(ctx, "created role %s", name)
 	case !apierror.AlreadyExists(err):
 		return "", apierror.Wrap(err, "create the role %s", name)
+	default:
+		if _, err := r.client.TagRole(ctx, &iam.TagRoleInput{RoleName: &name, Tags: iamTags}); err != nil {
+			return "", apierror.Wrap(err, "tag the role %s", name)
+		}
 	}
 
 	policy, err := r.writeLogsPolicy(logGroups)

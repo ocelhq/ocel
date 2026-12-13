@@ -12,6 +12,8 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdk "go.opentelemetry.io/otel/sdk/trace"
+
+	"github.com/ocelhq/ocel/pkg/version"
 )
 
 type recorder struct {
@@ -25,7 +27,7 @@ func newTracerProvider(r *recorder) *sdk.TracerProvider {
 	return sdk.NewTracerProvider(
 		sdk.WithSampler(sdk.AlwaysSample()),
 		sdk.WithSpanProcessor(r),
-		sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", "ocel"))),
+		sdk.WithResource(resource.NewSchemaless(attribute.String("service.name", "ocel"), attribute.String("service.version", version.String()))),
 	)
 }
 

@@ -1,6 +1,7 @@
 package naming
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -26,5 +27,19 @@ func TestLongNamesFitAndStayApart(t *testing.T) {
 	other := Function(provider.AppID{Name: long + "2", Environment: "production"})
 	if len(one) != maxLength || one == other {
 		t.Errorf("got %q and %q", one, other)
+	}
+}
+
+func TestTagsHoldOnlyWhatAWSAccepts(t *testing.T) {
+	accepted := regexp.MustCompile(`^[\p{L}\p{Z}\p{N}_.:/=+\-@]{1,256}$`)
+	for _, tags := range []map[string]string{BucketTags(), Tags(provider.AppID{Name: "web", Environment: "production"}, "github.com/acme/(web)")} {
+		if tags["ocel:version"] == "" {
+			t.Errorf("%v does not say which ocel wrote it", tags)
+		}
+		for key, value := range tags {
+			if !accepted.MatchString(value) {
+				t.Errorf("%s = %q", key, value)
+			}
+		}
 	}
 }
