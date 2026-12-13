@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/platform/aws/compute"
 )
 
 type viewerRequest struct {
@@ -24,6 +25,8 @@ type routed struct {
 	Key    string `json:"key"`
 	Shared bool   `json:"shared"`
 	Status int    `json:"status"`
+	Signed bool   `json:"signed"`
+	Secret string `json:"secret"`
 }
 
 func aRelease() Release {
@@ -40,7 +43,7 @@ func aRelease() Release {
 		PrivateCookies: []string{"draft"},
 	}
 	edge.Release = buildoutput.ReleaseParameters{Header: "x-deployment-id", Query: "dpl"}
-	return Release{ID: "new", Hosts: map[string]string{"new": "new.host", "old": "old.host"}, Timeout: 30, Edge: edge}
+	return Release{ID: "new", Releases: map[string]compute.EdgeRelease{"new": {Host: "new.host"}, "old": {Host: "old.host"}}, Timeout: 30, Edge: edge}
 }
 
 func route(t *testing.T, r routes, requests ...viewerRequest) []routed {
@@ -67,8 +70,10 @@ func route(t *testing.T, r routes, requests ...viewerRequest) []routed {
 }
 
 func TestTheEdgeRoutesARequest(t *testing.T) {
-	shared := func(uri, key string) routed { return routed{Origin: "new.host", URI: uri, Key: key, Shared: true} }
-	alone := func(uri string) routed { return routed{Origin: "new.host", URI: uri, Key: "unique"} }
+	shared := func(uri, key string) routed {
+		return routed{Origin: "new.host", URI: uri, Key: key, Shared: true, Signed: true}
+	}
+	alone := func(uri string) routed { return routed{Origin: "new.host", URI: uri, Key: "unique", Signed: true} }
 	cases := map[string]struct {
 		request viewerRequest
 		want    routed
@@ -90,7 +95,7 @@ func TestTheEdgeRoutesARequest(t *testing.T) {
 		"a rule whose query differs":           {viewerRequest{URI: "/beta", Querystring: map[string]string{"on": "no"}}, shared("/beta", "new||")},
 		"a file":                               {viewerRequest{URI: "/_next/static/a.js"}, routed{Origin: "files", URI: "/new/static/_next/static/a.js", Key: "file"}},
 		"an older release's file":              {viewerRequest{URI: "/_next/static/a.js", Querystring: map[string]string{"dpl": "old"}}, routed{Origin: "files", URI: "/old/static/_next/static/a.js", Key: "file"}},
-		"an older release's page":              {viewerRequest{URI: "/about", Headers: map[string]string{"x-deployment-id": "old"}}, routed{Origin: "old.host", URI: "/about", Key: "unique"}},
+		"an older release's page":              {viewerRequest{URI: "/about", Headers: map[string]string{"x-deployment-id": "old"}}, routed{Origin: "old.host", URI: "/about", Key: "unique", Signed: true}},
 		"a release that is gone":               {viewerRequest{URI: "/about", Headers: map[string]string{"x-deployment-id": "constructor"}}, shared("/about", "new||")},
 		"a visitor who claims to be the edge":  {viewerRequest{URI: "/cart", Headers: map[string]string{"x-ocel-shared": "1"}}, alone("/cart")},
 		"a check":                              {viewerRequest{URI: "/", Headers: map[string]string{"ocel-release": "?"}}, routed{Origin: "files", Status: 204}},
@@ -135,5 +140,17 @@ func TestTheEdgeSharesNothingWhenItCannotTell(t *testing.T) {
 		if answers[0].Shared || answers[0].Key != "unique" || answers[1].Origin != "files" {
 			t.Errorf("%s: got %+v", name, answers)
 		}
+	}
+}
+
+func TestTheEdgeTellsAReleaseItsSecretInsteadOfSigning(t *testing.T) {
+	release := aRelease()
+	release.Releases["new"] = compute.EdgeRelease{Host: "new.host", Secret: "hush"}
+	answers := route(t, routesOf(release), viewerRequest{URI: "/about"}, viewerRequest{URI: "/about", Querystring: map[string]string{"dpl": "old"}}, viewerRequest{URI: "/_next/static/a.js"})
+	if answers[0].Secret != "hush" || answers[0].Signed {
+		t.Errorf("the new release: got %+v", answers[0])
+	}
+	if answers[1].Secret != "" || !answers[1].Signed || answers[2].Secret != "" {
+		t.Errorf("the others: got %+v", answers[1:])
 	}
 }

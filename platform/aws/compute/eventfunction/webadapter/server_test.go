@@ -24,6 +24,11 @@ type reply struct {
 
 func invoke(t *testing.T, app http.Handler, payload string, timeout time.Duration) reply {
 	t.Helper()
+	return invokeBehind(t, "", app, payload, timeout)
+}
+
+func invokeBehind(t *testing.T, secret string, app http.Handler, payload string, timeout time.Duration) reply {
+	t.Helper()
 	var got reply
 	lambda := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/next") {
@@ -48,7 +53,7 @@ func invoke(t *testing.T, app http.Handler, payload string, timeout time.Duratio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := newServer(strings.TrimPrefix(upstream.URL, "http://"), "7").answer(context.Background(), i); err != nil {
+	if err := newServer(strings.TrimPrefix(upstream.URL, "http://"), "7", secret).answer(context.Background(), i); err != nil {
 		t.Log(err)
 	}
 	return got
@@ -122,5 +127,24 @@ func TestAResponseCutShortIsReportedToLambda(t *testing.T) {
 	}), getRoot, time.Minute)
 	if got.Trailer.Get(errorTypeHeader) != "Ocel.ResponseCutShort" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+func TestOnlyTheEdgeIsAnswered(t *testing.T) {
+	asked := 0
+	app := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if r.Header.Get(secretHeader) != "" {
+			t.Error("the app was told the secret")
+		}
+	})
+	for sent, want := range map[string]int{"": http.StatusForbidden, "wrong": http.StatusForbidden, "right": http.StatusOK} {
+		payload := fmt.Sprintf(`{"rawPath": "/", "headers": {"x-ocel-secret": %q}, "requestContext": {"http": {"method": "GET"}}}`, sent)
+		if got := invokeBehind(t, "right", app, payload, time.Minute); got.StatusCode != want {
+			t.Errorf("secret %q: status %d, want %d", sent, got.StatusCode, want)
+		}
+	}
+	if asked != 1 {
+		t.Errorf("the app was asked %d times, want 1", asked)
 	}
 }

@@ -27,6 +27,16 @@ func TestNextjsAppDeploysToAWS(t *testing.T) {
 		t.Fatal(err)
 	}
 	awstest.DeleteBucketIfCreatedHere(t)
+	for name, prefersWeb := range map[string]string{"on a web function": "on", "on a Lambda function": "off"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("OCEL_PREFER_LAMBDA_WEB_FUNCTIONS", prefersWeb)
+			deploysNextjs(t, ocel)
+		})
+	}
+}
+
+func deploysNextjs(t *testing.T, ocel string) {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "nextjs")
 	if err := os.CopyFS(dir, os.DirFS("apps/nextjs")); err != nil {
 		t.Fatal(err)
@@ -51,6 +61,7 @@ func TestNextjsAppDeploysToAWS(t *testing.T) {
 		t.Errorf("the app received %s, want 5 bytes", posted)
 	}
 	streams(t, address+"/stream")
+	finishesAfterAnswering(t, address+"/api/after")
 
 	if again := run(t, dir, ocel, "deploy"); again != address {
 		t.Errorf("the URL moved from %s to %s", address, again)
@@ -117,6 +128,19 @@ func streams(t *testing.T, address string) {
 	if took := time.Since(started); took < 500*time.Millisecond {
 		t.Errorf("%s arrived whole, %s after its headers", address, took)
 	}
+}
+
+func finishesAfterAnswering(t *testing.T, address string) {
+	t.Helper()
+	const asks = 5
+	var got string
+	for range asks {
+		if got = page(t, address, nil); !strings.Contains(got, `"finished":0`) {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Errorf("the work left running never finishes: %s", got)
 }
 
 func page(t *testing.T, address string, headers http.Header) string {

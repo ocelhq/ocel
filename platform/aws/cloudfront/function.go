@@ -18,6 +18,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
+	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
@@ -31,16 +32,16 @@ const (
 var functionSource string
 
 type routes struct {
-	Live           string                        `json:"live"`
-	Hosts          map[string]string             `json:"hosts"`
-	Timeout        int                           `json:"timeout"`
-	Immutable      []string                      `json:"immutable"`
-	Shared         string                        `json:"shared"`
-	Never          []buildoutput.Rule            `json:"never"`
-	VaryBy         []string                      `json:"varyBy"`
-	AlsoVary       []buildoutput.RequestParts    `json:"alsoVary"`
-	PrivateCookies []string                      `json:"privateCookies"`
-	Release        buildoutput.ReleaseParameters `json:"release"`
+	Live           string                         `json:"live"`
+	Releases       map[string]compute.EdgeRelease `json:"releases"`
+	Timeout        int                            `json:"timeout"`
+	Immutable      []string                       `json:"immutable"`
+	Shared         string                         `json:"shared"`
+	Never          []buildoutput.Rule             `json:"never"`
+	VaryBy         []string                       `json:"varyBy"`
+	AlsoVary       []buildoutput.RequestParts     `json:"alsoVary"`
+	PrivateCookies []string                       `json:"privateCookies"`
+	Ask            buildoutput.ReleaseParameters  `json:"ask"`
 }
 
 const matchesNothing = "(?!)"
@@ -48,7 +49,7 @@ const matchesNothing = "(?!)"
 func routesOf(release Release) routes {
 	return routes{
 		Live:           release.ID,
-		Hosts:          release.Hosts,
+		Releases:       release.Releases,
 		Timeout:        min(release.Timeout, longestSilence),
 		Immutable:      release.Edge.Immutable,
 		Shared:         anyOf(release.Edge.Shared),
@@ -56,7 +57,7 @@ func routesOf(release Release) routes {
 		VaryBy:         release.Edge.VaryBy,
 		AlsoVary:       release.Edge.AlsoVary,
 		PrivateCookies: release.Edge.PrivateCookies,
-		Release:        release.Edge.Release,
+		Ask:            release.Edge.Release,
 	}
 }
 

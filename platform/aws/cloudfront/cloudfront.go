@@ -41,10 +41,10 @@ type Distribution struct {
 }
 
 type Release struct {
-	ID      string
-	Hosts   map[string]string
-	Timeout int
-	Edge    buildoutput.Edge
+	ID       string
+	Releases map[string]compute.EdgeRelease
+	Timeout  int
+	Edge     buildoutput.Edge
 }
 
 func New(a account.Account, bucket *account.Bucket) *Edges {

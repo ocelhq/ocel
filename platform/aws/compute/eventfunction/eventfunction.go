@@ -3,6 +3,8 @@ package eventfunction
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,7 +17,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/lambda/types"
 
-	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
@@ -67,10 +68,6 @@ func (f *Functions) Exists(ctx context.Context, app provider.AppID) (bool, error
 
 func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (string, error) {
 	app := p.Build.App
-	if p.Edge != "" {
-		return "", failure.New(failure.ComputeUnsupported, "%s needs Lambda Web Functions", app).
-			WithHint("deploy to a region that has them, without OCEL_PREFER_LAMBDA_WEB_FUNCTIONS=off")
-	}
 	if err := f.logs.EnsureGroups(ctx, f.LogGroups(app), p.Tags); err != nil {
 		return "", err
 	}
@@ -80,11 +77,19 @@ func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (strin
 	}
 	defer func() { _ = f.bucket.Delete(context.WithoutCancel(ctx), object) }()
 
-	version, err := f.publish(ctx, p, object)
+	secret := ""
+	if p.Edge != "" {
+		secret = rand.Text()
+	}
+	version, err := f.publish(ctx, p, object, environment(p, secret))
 	if err != nil {
 		return "", err
 	}
-	if err := f.checkHealth(ctx, app, version); err != nil {
+	err = f.checkHealth(ctx, app, version, secret)
+	if err == nil && p.Edge != "" {
+		err = f.openToEdge(ctx, p, version)
+	}
+	if err != nil {
 		_ = f.deleteVersion(context.WithoutCancel(ctx), app, version)
 		return "", err
 	}
@@ -110,7 +115,7 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 
 func uploadPrefix(app provider.AppID) string { return naming.UploadPrefix(app) + "event/" }
 
-func (f *Functions) publish(ctx context.Context, p compute.Package, object account.Object) (version string, err error) {
+func (f *Functions) publish(ctx context.Context, p compute.Package, object account.Object, env *types.Environment) (version string, err error) {
 	ctx, end := progress.Start(ctx, "creating release")
 	defer end(&err)
 	name := naming.Function(p.Build.App)
@@ -119,9 +124,9 @@ func (f *Functions) publish(ctx context.Context, p compute.Package, object accou
 		return "", err
 	}
 	if exists {
-		version, err = f.update(ctx, name, p, object)
+		version, err = f.update(ctx, name, p, object, env)
 	} else {
-		version, err = f.create(ctx, name, p, object)
+		version, err = f.create(ctx, name, p, object, env)
 	}
 	if err != nil {
 		return "", err
@@ -134,7 +139,7 @@ func (f *Functions) publish(ctx context.Context, p compute.Package, object accou
 	return version, apierror.Wrap(err, "wait for the release")
 }
 
-func (f *Functions) create(ctx context.Context, name string, p compute.Package, object account.Object) (version string, err error) {
+func (f *Functions) create(ctx context.Context, name string, p compute.Package, object account.Object, env *types.Environment) (version string, err error) {
 	err = compute.RetryUntilRoleIsReady(ctx, func() error {
 		created, err := f.client.CreateFunction(ctx, &lambda.CreateFunctionInput{
 			FunctionName:  &name,
@@ -144,7 +149,7 @@ func (f *Functions) create(ctx context.Context, name string, p compute.Package, 
 			Architectures: []types.Architecture{types.ArchitectureArm64},
 			MemorySize:    aws.Int32(memoryMB),
 			Timeout:       aws.Int32(int32(p.Timeout())),
-			Environment:   environment(),
+			Environment:   env,
 			Tags:          p.Tags,
 			Publish:       true,
 			Code:          &types.FunctionCode{S3Bucket: &f.bucket.Name, S3Key: &object.Key, S3ObjectVersion: &object.VersionID},
@@ -161,7 +166,7 @@ func (f *Functions) create(ctx context.Context, name string, p compute.Package, 
 	return version, nil
 }
 
-func (f *Functions) update(ctx context.Context, name string, p compute.Package, object account.Object) (version string, err error) {
+func (f *Functions) update(ctx context.Context, name string, p compute.Package, object account.Object, env *types.Environment) (version string, err error) {
 	if _, err := f.client.TagResource(ctx, &lambda.TagResourceInput{Resource: f.arn(p.Build.App), Tags: p.Tags}); err != nil {
 		return "", apierror.Wrap(err, "tag the function %s", name)
 	}
@@ -175,7 +180,7 @@ func (f *Functions) update(ctx context.Context, name string, p compute.Package, 
 		Handler:      aws.String(compute.StartFile),
 		MemorySize:   aws.Int32(memoryMB),
 		Timeout:      aws.Int32(int32(p.Timeout())),
-		Environment:  environment(),
+		Environment:  env,
 	})
 	if err != nil {
 		return "", apierror.Wrap(err, "configure the function %s", name)
@@ -205,11 +210,13 @@ func (f *Functions) awaitUpdated(ctx context.Context, name string) error {
 	return apierror.Wrap(err, "wait for the function %s", name)
 }
 
-func environment() *types.Environment {
-	return &types.Environment{Variables: map[string]string{
-		"AWS_LAMBDA_EXEC_WRAPPER": "/var/task/" + webAdapterPath,
-		"NODE_ENV":                "production",
-	}}
+func environment(p compute.Package, secret string) *types.Environment {
+	variables := map[string]string{"AWS_LAMBDA_EXEC_WRAPPER": "/var/task/" + webAdapterPath, "NODE_ENV": "production"}
+	maps.Copy(variables, p.Environment)
+	if secret != "" {
+		variables[secretVariable] = secret
+	}
+	return &types.Environment{Variables: variables}
 }
 
 func (f *Functions) Promote(ctx context.Context, app provider.AppID, version string) (string, error) {
@@ -229,52 +236,52 @@ func (f *Functions) Promote(ctx context.Context, app provider.AppID, version str
 	var url string
 	if err == nil {
 		url = strings.TrimSuffix(aws.ToString(found.FunctionUrl), "/")
-	} else if url, err = f.createURL(ctx, name); err != nil {
-		return "", err
+	} else {
+		if url, err = f.createURL(ctx, name, liveAlias); err != nil {
+			return "", err
+		}
+		progress.ReportCreated(ctx, urlType, url)
 	}
 	return url, compute.AwaitSwitchover(ctx, url, switchoverTime, func(header http.Header) bool { return header.Get(compute.ReleaseHeader) == version })
 }
 
-func (f *Functions) createURL(ctx context.Context, name string) (string, error) {
+func (f *Functions) createURL(ctx context.Context, name, alias string) (string, error) {
 	for _, permission := range []*lambda.AddPermissionInput{
 		{StatementId: aws.String("public-url"), Action: aws.String("lambda:InvokeFunctionUrl"), FunctionUrlAuthType: types.FunctionUrlAuthTypeNone},
 		{StatementId: aws.String("public-invoke"), Action: aws.String("lambda:InvokeFunction"), InvokedViaFunctionUrl: aws.Bool(true)},
 	} {
-		permission.FunctionName, permission.Qualifier, permission.Principal = &name, aws.String(liveAlias), aws.String("*")
+		permission.FunctionName, permission.Qualifier, permission.Principal = &name, &alias, aws.String("*")
 		if _, err := f.client.AddPermission(ctx, permission); err != nil && !apierror.AlreadyExists(err) {
 			return "", apierror.Wrap(err, "make %s public", name)
 		}
 	}
 	created, err := f.client.CreateFunctionUrlConfig(ctx, &lambda.CreateFunctionUrlConfigInput{
 		FunctionName: &name,
-		Qualifier:    aws.String(liveAlias),
+		Qualifier:    &alias,
 		AuthType:     types.FunctionUrlAuthTypeNone,
 		InvokeMode:   types.InvokeModeResponseStream,
 	})
 	if err != nil {
 		return "", apierror.Wrap(err, "create a URL for %s", name)
 	}
-	url := strings.TrimSuffix(aws.ToString(created.FunctionUrl), "/")
-	progress.ReportCreated(ctx, urlType, url)
-	return url, nil
+	return strings.TrimSuffix(aws.ToString(created.FunctionUrl), "/"), nil
 }
 
-func (f *Functions) EdgeReleases(context.Context, provider.AppID) (map[string]string, error) {
-	return map[string]string{}, nil
-}
-
-func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, _ bool) error {
+func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, behindEdge bool) error {
 	name := naming.Function(app)
 	versions, err := f.listVersions(ctx, name)
 	if err != nil {
 		return err
 	}
-	live, err := f.client.GetAlias(ctx, &lambda.GetAliasInput{FunctionName: &name, Name: aws.String(liveAlias)})
+	aliases, err := f.deleteOldAliases(ctx, name, keep, behindEdge)
 	if err != nil {
-		return apierror.Wrap(err, "read the live version of %s", name)
+		return err
+	}
+	isServed := func(version string) bool {
+		return slices.ContainsFunc(aliases, func(alias types.AliasConfiguration) bool { return aws.ToString(alias.FunctionVersion) == version })
 	}
 	for _, version := range versions[min(keep, len(versions)):] {
-		if version == aws.ToString(live.FunctionVersion) {
+		if isServed(version) {
 			continue
 		}
 		if err := f.deleteVersion(ctx, app, version); err != nil {

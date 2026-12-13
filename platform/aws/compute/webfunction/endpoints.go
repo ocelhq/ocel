@@ -12,21 +12,22 @@ import (
 
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
+	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/iampolicy"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
-func (f *Functions) EdgeReleases(ctx context.Context, app provider.AppID) (map[string]string, error) {
+func (f *Functions) EdgeReleases(ctx context.Context, app provider.AppID) (map[string]compute.EdgeRelease, error) {
 	endpoints, err := f.listEndpoints(ctx, naming.Function(app))
 	if err != nil {
 		return nil, err
 	}
-	hosts := map[string]string{}
-	newest, _ := splitReleases(endpoints, mostEdgeReleases)
+	releases := map[string]compute.EdgeRelease{}
+	newest, _ := splitReleases(endpoints, compute.MostEdgeReleases)
 	for _, endpoint := range newest {
-		hosts[aws.ToString(endpoint.EndpointName)] = aws.ToString(endpoint.DomainName)
+		releases[aws.ToString(endpoint.EndpointName)] = compute.EdgeRelease{Host: aws.ToString(endpoint.DomainName)}
 	}
-	return hosts, nil
+	return releases, nil
 }
 
 func (f *Functions) letIn(ctx context.Context, app provider.AppID, distribution string) error {
@@ -53,7 +54,7 @@ func (f *Functions) makeRoomForEndpoint(ctx context.Context, app provider.AppID)
 	if err != nil {
 		return err
 	}
-	_, old := splitReleases(endpoints, mostEdgeReleases)
+	_, old := splitReleases(endpoints, compute.MostEdgeReleases)
 	return f.deleteEndpoints(ctx, name, old)
 }
 
@@ -64,7 +65,7 @@ func (f *Functions) deleteOldEndpoints(ctx context.Context, name string, keep in
 	}
 	_, old := splitReleases(endpoints, 0)
 	if behindEdge {
-		_, old = splitReleases(endpoints, min(keep, mostEdgeReleases))
+		_, old = splitReleases(endpoints, min(keep, compute.MostEdgeReleases))
 		for _, endpoint := range endpoints {
 			if aws.ToString(endpoint.EndpointName) == liveEndpoint {
 				old = append(old, endpoint)

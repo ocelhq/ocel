@@ -31,7 +31,6 @@ const (
 	endpointType = "aws:lambda:WebFunctionEndpoint"
 
 	liveEndpoint     = "live"
-	mostEdgeReleases = 9
 	maxMegabytes     = 512
 	switchoverTime   = 20 * time.Second
 	settleTimeout    = 3 * time.Minute

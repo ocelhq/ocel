@@ -11,8 +11,8 @@ async function handler(event) {
   if (headers["ocel-release"]) return { statusCode: 204, headers: { "ocel-release": { value: app.live } } };
   delete headers["x-ocel-shared"];
 
-  const asked = textOf(headers[app.release.header]) || textOf(request.querystring[app.release.query]);
-  const release = typeof app.hosts[asked] === "string" ? asked : app.live;
+  const asked = textOf(headers[app.ask.header]) || textOf(request.querystring[app.ask.query]);
+  const release = typeof app.releases[asked] === "object" ? asked : app.live;
   if (app.immutable.some((folder) => request.uri.startsWith(folder))) {
     request.uri = `/${release}/static${request.uri}`;
     request.cookies = {};
@@ -26,12 +26,14 @@ async function handler(event) {
   headers["x-ocel-key"] = { value: isShared ? `${release}|${variantOf(request, path)}` : event.context.requestId };
   if (isShared) headers["x-ocel-shared"] = { value: "1" };
   headers["x-forwarded-host"] = { value: textOf(headers.host) };
-  headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
+  const secret = app.releases[release].secret;
+  if (secret) headers["x-ocel-secret"] = { value: secret };
+  else headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
   cf.updateRequestOrigin({
-    domainName: app.hosts[release],
+    domainName: app.releases[release].host,
     originPath: "",
     originAccessControlConfig: {
-      enabled: true,
+      enabled: !secret,
       signingBehavior: "always-amz-auth",
       signingProtocol: "sigv4",
       originType: "lambda",

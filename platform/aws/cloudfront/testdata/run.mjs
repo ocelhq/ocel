@@ -6,7 +6,13 @@ const { code, requests } = JSON.parse(readFileSync(0, "utf8"));
 const answers = [];
 for (const { method = "GET", uri, headers = {}, cookies = {}, querystring = {} } of requests) {
   let origin = "files";
-  const cf = { updateRequestOrigin: ({ domainName }) => (origin = domainName) };
+  let signed = false;
+  const cf = {
+    updateRequestOrigin({ domainName, originAccessControlConfig }) {
+      origin = domainName;
+      signed = originAccessControlConfig.enabled;
+    },
+  };
   const handler = compileFunction(`${code.replace(/^import .*$/gm, "")}\nreturn handler;`, ["cf", "crypto"])(
     cf,
     crypto,
@@ -27,6 +33,8 @@ for (const { method = "GET", uri, headers = {}, cookies = {}, querystring = {} }
     key,
     shared: answer.headers["x-ocel-shared"]?.value === "1",
     status: answer.statusCode,
+    signed,
+    secret: answer.headers["x-ocel-secret"]?.value,
   });
 }
 process.stdout.write(JSON.stringify(answers));

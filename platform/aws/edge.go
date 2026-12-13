@@ -91,15 +91,15 @@ func releaseFiles(build provider.Build, output buildoutput.Output) ([]account.Fi
 }
 
 func (p *Provider) promoteEdge(ctx context.Context, service compute.Service, app provider.AppID, behind *edge) (string, error) {
-	hosts, err := service.EdgeReleases(ctx, app)
+	releases, err := service.EdgeReleases(ctx, app)
 	if err != nil {
 		return "", err
 	}
 	return behind.distribution.URL, p.edges.Promote(ctx, app, behind.distribution, cloudfront.Release{
-		ID:      behind.release,
-		Hosts:   hosts,
-		Timeout: behind.timeout,
-		Edge:    behind.settings,
+		ID:       behind.release,
+		Releases: releases,
+		Timeout:  behind.timeout,
+		Edge:     behind.settings,
 	})
 }
 

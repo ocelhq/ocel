@@ -11,7 +11,7 @@ import (
 type Service interface {
 	Exists(ctx context.Context, app provider.AppID) (bool, error)
 	CreateRelease(ctx context.Context, p Package) (id string, err error)
-	EdgeReleases(ctx context.Context, app provider.AppID) (hosts map[string]string, err error)
+	EdgeReleases(ctx context.Context, app provider.AppID) (map[string]EdgeRelease, error)
 	Promote(ctx context.Context, app provider.AppID, id string) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, behindEdge bool) error
 	ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error)
@@ -28,7 +28,14 @@ type Package struct {
 	Edge        string
 }
 
+type EdgeRelease struct {
+	Host   string `json:"host"`
+	Secret string `json:"secret,omitempty"`
+}
+
 const (
+	MostEdgeReleases = 9
+
 	shortestTimeout = 30
 	longestTimeout  = 900
 )

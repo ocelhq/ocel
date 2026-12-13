@@ -3,6 +3,7 @@ package eventfunction
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -17,13 +18,13 @@ import (
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
-const checkRequest = `{"version":"2.0","rawPath":"/","rawQueryString":"","headers":{"host":"localhost","user-agent":"ocel-health-check"},"requestContext":{"http":{"method":"GET","path":"/"}},"isBase64Encoded":false}`
+const checkRequest = `{"version":"2.0","rawPath":"/","rawQueryString":"","headers":{"host":"localhost","user-agent":"ocel-health-check","x-ocel-secret":%q},"requestContext":{"http":{"method":"GET","path":"/"}},"isBase64Encoded":false}`
 
-func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version string) (err error) {
+func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version, secret string) (err error) {
 	ctx, end := progress.Start(ctx, "health check")
 	defer end(&err)
 	name := naming.Function(app)
-	answer, err := f.client.Invoke(ctx, &lambda.InvokeInput{FunctionName: &name, Qualifier: &version, Payload: []byte(checkRequest), LogType: types.LogTypeTail})
+	answer, err := f.client.Invoke(ctx, &lambda.InvokeInput{FunctionName: &name, Qualifier: &version, Payload: fmt.Appendf(nil, checkRequest, secret), LogType: types.LogTypeTail})
 	if err != nil {
 		return apierror.Wrap(err, "reach the new release of %s", app)
 	}

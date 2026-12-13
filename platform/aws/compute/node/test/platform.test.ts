@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { get } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, test } from "node:test";
 
+import { trackWork } from "../src/background.ts";
 import { bucketStore } from "../src/bucket.ts";
 import { cloudfront } from "../src/cloudfront.ts";
 import { sign } from "../src/request.ts";
@@ -55,4 +60,25 @@ test("cached pages are cleared by tag", async (t) => {
   });
   await cloudfront("E123").clear(["one", "two"]);
   assert.match(body, /<Items><Path>#one<\/Path><Path>#two<\/Path><\/Items><Quantity>2<\/Quantity>/);
+});
+
+test("the function is told when the work it left running is done", async (t) => {
+  const socketPath = join(mkdtempSync(join(tmpdir(), "ocel-")), "background");
+  const { waitUntil, server } = trackWork(socketPath);
+  t.after(() => server.close());
+  const told = () => new Promise<void>((resolve) => get({ socketPath }, (res) => res.resume().on("end", resolve)));
+  await told();
+
+  const order: string[] = [];
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  waitUntil(first.promise.finally(() => waitUntil(second.promise)));
+  const answered = told().then(() => order.push("told"));
+  first.reject(new Error("work may fail"));
+  setTimeout(() => {
+    order.push("done");
+    second.resolve();
+  }, 50);
+  await answered;
+  assert.deepEqual(order, ["done", "told"]);
 });

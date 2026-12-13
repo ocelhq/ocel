@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ const (
 	preludeSeparator = "\x00\x00\x00\x00\x00\x00\x00\x00"
 	emptyBodyFiller  = "\n"
 	releaseHeader    = "Ocel-Release"
+	secretHeader     = "X-Ocel-Secret"
 )
 
 var hopByHopHeaders = []string{"Connection", "Keep-Alive", "Proxy-Connection", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
@@ -25,11 +27,12 @@ var hopByHopHeaders = []string{"Connection", "Keep-Alive", "Proxy-Connection", "
 type server struct {
 	address   string
 	release   string
+	secret    string
 	transport *http.Transport
 }
 
-func newServer(address, release string) *server {
-	return &server{address: address, release: release, transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true}}
+func newServer(address, release, secret string) *server {
+	return &server{address: address, release: release, secret: secret, transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true}}
 }
 
 func (s *server) answer(ctx context.Context, i *invocation) error {
@@ -49,6 +52,10 @@ func (s *server) ask(ctx context.Context, payload []byte) (*http.Response, error
 	if err != nil {
 		return nil, err
 	}
+	if s.secret != "" && subtle.ConstantTimeCompare([]byte(request.Header.Get(secretHeader)), []byte(s.secret)) == 0 {
+		return plainAnswer(http.StatusForbidden, "This app doesn't answer at this address."), nil
+	}
+	request.Header.Del(secretHeader)
 	return s.transport.RoundTrip(request)
 }
 
@@ -57,6 +64,10 @@ func failure(ctx context.Context, err error) *http.Response {
 	if ctx.Err() != nil {
 		status, message = http.StatusGatewayTimeout, "The app took too long to answer this request."
 	}
+	return plainAnswer(status, message)
+}
+
+func plainAnswer(status int, message string) *http.Response {
 	return &http.Response{
 		StatusCode: status,
 		Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}},
