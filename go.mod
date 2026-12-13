@@ -2,6 +2,8 @@ module github.com/ocelhq/ocel
 
 go 1.27.5
 
+ignore node_modules
+
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30

@@ -1,0 +1,12 @@
+{
+  "name": "@ocel-internal/node-tracer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@vercel/nft": "1.11.22"
+  }
+}

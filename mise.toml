@@ -10,7 +10,7 @@ run = "git config core.hooksPath .githooks"
 
 [tasks.generate]
 description = "Build what the ocel binary embeds"
-run = "go generate ./..."
+run = ["pnpm install --frozen-lockfile", "go generate ./..."]
 
 [tasks.build]
 description = "Build ./bin/ocel"
@@ -24,12 +24,12 @@ depends = ["lint", "test", "compile"]
 [tasks.lint]
 description = "Check formatting and lint rules"
 depends = ["generate"]
-run = ["golangci-lint fmt --diff", "golangci-lint run"]
+run = ["golangci-lint fmt --diff", "golangci-lint run", "pnpm run lint"]
 
 [tasks.test]
 description = "Run every test that needs no cloud account"
 depends = ["generate"]
-run = "go test ./..."
+run = ["go test ./...", "pnpm run test"]
 
 [tasks.compile]
 description = "Compile for macOS and Windows"

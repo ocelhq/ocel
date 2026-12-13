@@ -87,7 +87,7 @@ func TestDetectRefuses(t *testing.T) {
 		"express no entrypoint imports":      {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
 		"a broken package.json":              {files{"package.json": `{`}, "package.json: "},
 		"two server libraries":               {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
-		"two languages":                      {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: next (package.json depends on next), go (has go.mod and has main.go)"},
+		"two languages":                      {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: nextjs (package.json depends on next), go (has go.mod and has main.go)"},
 		"next":                               {files{"package.json": `{"dependencies": {"next": "16"}}`}, "this is a Next.js app (package.json depends on next)"},
 		"next from its config":               {files{"next.config.ts": ""}, "this is a Next.js app (has next.config.ts)"},
 		"next with a custom express server":  {files{"package.json": `{"dependencies": {"next": "16", "express": "5"}}`, "server.js": `require("express")`}, "this is a Next.js app"},

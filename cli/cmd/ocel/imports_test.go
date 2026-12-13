@@ -46,6 +46,8 @@ func refuseImport(from, to string) string {
 	switch {
 	case fromArea == "pkg" && (toArea == "cli" || toArea == "platform"):
 		return "pkg is shared by everything and imports only itself"
+	case fromArea == "packages" && slices.Contains([]string{"cli", "pkg", "platform"}, toArea):
+		return "packages hold JavaScript and the Go that embeds it"
 	case fromArea == "platform" && toArea == "cli":
 		return "a platform never depends on the CLI"
 	case fromArea == "platform" && toArea == "platform" && vendor(from) != vendor(to):
@@ -63,6 +65,7 @@ func TestRefuseImport(t *testing.T) {
 		{module + "pkg/provider", module + "platform/aws"},
 		{module + "platform/aws", module + "cli/internal/deploy"},
 		{module + "platform/gcp", module + "platform/aws/naming"},
+		{module + "packages/node-tracer", module + "pkg/failure"},
 		{module + "cli/internal/deploy", "github.com/aws/aws-sdk-go-v2/aws"},
 	} {
 		if refuseImport(pair[0], pair[1]) == "" {

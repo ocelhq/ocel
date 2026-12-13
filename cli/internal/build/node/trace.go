@@ -3,30 +3,23 @@ package node
 import (
 	"bytes"
 	"context"
-	"embed"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/cli/internal/process"
+	nodetracer "github.com/ocelhq/ocel/packages/node-tracer"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 )
 
-//go:generate npm --prefix trace ci --no-audit --no-fund
-//go:generate npm --prefix trace run build
-
-//go:embed all:trace/dist
-var tracer embed.FS
-
 func trace(ctx context.Context, root, appDir string, p program) (files []string, err error) {
 	ctx, end := progress.Start(ctx, "tracing files")
 	defer end(&err)
-	script, err := tracer.ReadFile("trace/dist/trace.mjs")
+	script, err := nodetracer.Script()
 	if err != nil {
-		return nil, errors.New("this ocel was built without its tracer; run go generate ./... and build it again")
+		return nil, err
 	}
 	if err := requireInstalled("node"); err != nil {
 		return nil, err

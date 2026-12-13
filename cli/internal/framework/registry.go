@@ -16,7 +16,7 @@ var (
 
 var registry = []Framework{
 	{
-		ID:         "next",
+		ID:         "nextjs",
 		Name:       "Next.js",
 		supersedes: nodeServers,
 		detect: anyOf(

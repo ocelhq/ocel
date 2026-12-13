@@ -1,0 +1,15 @@
+{
+  "name": "ocel-workspace",
+  "private": true,
+  "packageManager": "pnpm@11.10.0",
+  "scripts": {
+    "lint": "biome check . && pnpm -r run typecheck",
+    "test": "pnpm -r run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "@types/node": "24.10.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

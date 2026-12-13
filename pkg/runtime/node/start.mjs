@@ -8,8 +8,7 @@ const SLOW_START_MS = 8_000;
 
 const callbackOf = (args) => args.find((arg) => typeof arg === "function");
 
-const unwrapDefault = (value) =>
-  value?.default && value.default !== value ? unwrapDefault(value.default) : value;
+const unwrapDefault = (value) => (value?.default && value.default !== value ? unwrapDefault(value.default) : value);
 
 const toServer = (exported) => {
   if (exported instanceof Server) return exported;
