@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { App, EdgeEntry, Entry, StaticFile } from "@ocel-internal/nextjs-runtime/app";
 import { usedEdgeModules, usedImageModules, usedNextModules } from "@ocel-internal/nextjs-runtime/next";
@@ -207,12 +208,12 @@ async function functionFiles(
     for (const file of Object.values(route.assets)) files.add(file);
     for (const file of Object.values(route.wasmAssets ?? {})) files.add(file);
   }
-  for (const file of await traceNextModules(complete, functions, optimizesImages, require)) files.add(file);
+  for (const file of await traceModules(complete, functions, optimizesImages, require)) files.add(file);
   return [...files].sort();
 }
 
-async function traceNextModules(
-  { repoRoot }: Complete,
+async function traceModules(
+  { repoRoot, projectDir, config }: Complete,
   functions: Route[],
   optimizesImages: boolean,
   require: NodeJS.Require,
@@ -224,7 +225,10 @@ async function traceNextModules(
     ...(optimizesImages ? usedImageModules : []),
   ];
   const modules = used.map((name) => require.resolve(name));
-  const { fileList } = await nodeFileTrace(modules, { base: repoRoot });
+  const ownCache = Object.values(config.cacheHandlers ?? {}).flatMap((path) =>
+    path ? require.resolve(resolve(projectDir, path.startsWith("file:") ? fileURLToPath(path) : path)) : [],
+  );
+  const { fileList } = await nodeFileTrace([...modules, ...ownCache], { base: repoRoot });
   return [...fileList].map((file) => resolve(repoRoot, file));
 }
 

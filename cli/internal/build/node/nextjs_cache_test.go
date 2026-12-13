@@ -1,9 +1,14 @@
 package node
 
 import (
+	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 )
@@ -34,15 +39,48 @@ func TestNextjsInstancesShareOneCache(t *testing.T) {
 	})
 }
 
+var keptByCacheComponents = map[string]sharedCase{
+	"a prerendered page by its tag":     {"/kept", byTag("kept")},
+	"a prerendered page by its path":    {"/kept", byPath("/kept")},
+	"a prerendered route by its tag":    {"/api/number", byTag("route")},
+	"a prerendered route by its path":   {"/api/number", byPath("/api/number")},
+	"a remote cache":                    {"/remote", byTag("remote")},
+	"a remote cache by its page's path": {"/remote", byPath("/remote")},
+}
+
 func TestNextjsInstancesShareWhatCacheComponentsKeep(t *testing.T) {
-	wantShared(t, "nextjs-cache-components", map[string]sharedCase{
-		"a prerendered page by its tag":     {"/kept", byTag("kept")},
-		"a prerendered page by its path":    {"/kept", byPath("/kept")},
-		"a prerendered route by its tag":    {"/api/number", byTag("route")},
-		"a prerendered route by its path":   {"/api/number", byPath("/api/number")},
-		"a remote cache":                    {"/remote", byTag("remote")},
-		"a remote cache by its page's path": {"/remote", byPath("/remote")},
-	})
+	wantShared(t, "nextjs-cache-components", keptByCacheComponents)
+}
+
+func TestNextjsInstancesShareWhatAnAppsOwnCacheHandlersKeep(t *testing.T) {
+	kept := t.TempDir()
+	t.Setenv("CACHE_HANDLER_DIR", kept)
+	cases := maps.Clone(keptByCacheComponents)
+	cases["a default cache"] = sharedCase{"/memory", byTag("memory")}
+	cases["a default cache by its page's path"] = sharedCase{"/memory", byPath("/memory")}
+	wantShared(t, "nextjs-cache-components", cases)
+
+	entries, err := filepath.Glob(filepath.Join(kept, "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tags []string
+	for _, entry := range entries {
+		raw, err := os.ReadFile(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stored struct{ Tags []string }
+		if err := json.Unmarshal(raw, &stored); err != nil {
+			t.Fatal(err)
+		}
+		tags = append(tags, stored.Tags...)
+	}
+	for _, tag := range []string{"kept", "route", "memory", "remote"} {
+		if !slices.Contains(tags, tag) {
+			t.Errorf("the app's own handler kept %v, want %s too", tags, tag)
+		}
+	}
 }
 
 func wantShared(t *testing.T, app string, cases map[string]sharedCase) {

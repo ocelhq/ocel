@@ -12,11 +12,10 @@ export function refuseConfig(config: Config): Refusal | undefined {
       hint: 'remove output: "export" from the Next.js config',
     };
   }
-  const replaced = (["cacheHandler", "cacheHandlers"] as const).find((name) => hasValue(config[name]));
-  if (replaced) {
+  if (config.cacheHandler) {
     return {
-      message: `this app sets ${replaced}, and ocel brings its own cache`,
-      hint: `remove ${replaced} from the Next.js config`,
+      message: "this app sets cacheHandler, and ocel brings its own cache",
+      hint: "remove cacheHandler from the Next.js config",
     };
   }
   return undefined;
@@ -32,8 +31,3 @@ export function refuseOutputs(outputs: Outputs): Refusal | undefined {
     hint: "write it in TypeScript or JavaScript",
   };
 }
-
-const hasValue = (setting: unknown) =>
-  typeof setting === "object" && setting !== null
-    ? Object.values(setting).some((value) => value !== undefined)
-    : Boolean(setting);
