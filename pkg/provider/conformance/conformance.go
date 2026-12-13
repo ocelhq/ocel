@@ -25,7 +25,7 @@ type Subject struct {
 }
 
 func Run(t *testing.T, s Subject) {
-	const repository = "github.com/acme/web"
+	repository := provider.Repository{Name: "github.com/acme/web", Directory: "apps/(web) + more"}
 	reported := map[resource.Resource]bool{}
 	observe := s.Observe
 	s.Context = progress.WithObserver(s.Context, func(e progress.Event) {
@@ -67,14 +67,22 @@ func Run(t *testing.T, s Subject) {
 			t.Errorf("%s answers %q, want %q", url, got, want)
 		}
 	}
-	wantRepository := func(t *testing.T, want string, wantExists bool) {
+	wantDeployed := func(t *testing.T, want bool) {
 		t.Helper()
-		got, exists, err := s.Provider.FindRepository(s.Context, s.App)
-		if err != nil || got != want || exists != wantExists {
-			t.Errorf("FindRepository() = %q, %v, %v, want %q, %v", got, exists, err, want, wantExists)
+		got, err := s.Provider.FindProject(s.Context, s.App.Project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !want {
+			if len(got.Apps) != 0 {
+				t.Errorf("FindProject() = %+v, want no apps", got)
+			}
+			return
+		}
+		if !slices.Equal(got.Apps, []provider.AppID{s.App}) || got.Repository != repository {
+			t.Errorf("FindProject() = %+v, want %s from %s", got, s.App, repository)
 		}
 	}
-
 	wantResources := func(t *testing.T, want bool) {
 		t.Helper()
 		got, err := s.Provider.ListResources(s.Context, s.App)
@@ -99,8 +107,8 @@ func Run(t *testing.T, s Subject) {
 		name string
 		run  func(t *testing.T)
 	}{
-		{"an app that was never deployed has no repository", func(t *testing.T) {
-			wantRepository(t, "", false)
+		{"a project that was never deployed has no apps", func(t *testing.T) {
+			wantDeployed(t, false)
 			wantResources(t, false)
 		}},
 		{"a compute it does not know is refused and creates nothing", func(t *testing.T) {
@@ -115,8 +123,15 @@ func Run(t *testing.T, s Subject) {
 			first = create(t, "one")
 			url = promote(t, first)
 			wantResponse(t, url, "one")
-			wantRepository(t, repository, true)
+			wantDeployed(t, true)
 			wantResources(t, true)
+		}},
+		{"a project whose name starts the same is another project", func(t *testing.T) {
+			other := s.App.Project
+			other.Name = other.Name[:len(other.Name)-1]
+			if got, err := s.Provider.FindProject(s.Context, other); err != nil || len(got.Apps) != 0 {
+				t.Errorf("FindProject(%s) = %+v, %v, want no apps", other, got, err)
+			}
 		}},
 		{"a new release is not live until it is promoted", func(t *testing.T) {
 			second := create(t, "two")
@@ -148,13 +163,13 @@ func Run(t *testing.T, s Subject) {
 			promote(t, third)
 			wantResponse(t, url, "three")
 		}},
-		{"a destroyed app is gone, and destroying it again is fine", func(t *testing.T) {
+		{"a destroyed app is gone from its project, and destroying it again is fine", func(t *testing.T) {
 			for range 2 {
 				if err := s.Provider.DestroyApp(s.Context, s.App); err != nil {
 					t.Fatal(err)
 				}
 			}
-			wantRepository(t, "", false)
+			wantDeployed(t, false)
 			wantResources(t, false)
 		}},
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 type Service interface {
-	FindRepository(ctx context.Context, app provider.AppID) (repository string, exists bool, err error)
+	Exists(ctx context.Context, app provider.AppID) (bool, error)
 	CreateRelease(ctx context.Context, p Package) (id string, err error)
 	Promote(ctx context.Context, app provider.AppID, id string) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error

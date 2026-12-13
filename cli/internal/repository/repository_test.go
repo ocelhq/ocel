@@ -1,7 +1,9 @@
 package repository
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -27,10 +29,28 @@ func TestADirectoryWithoutARemoteIsIdentifiedByItsPlace(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	got := Identify(t.Context(), one)
-	if !strings.HasPrefix(got, "local/") || strings.Contains(got, one) {
+	if !strings.HasPrefix(got.Name, "local/") || strings.Contains(got.Name, one) || got.Directory != "." {
 		t.Errorf("got %q", got)
 	}
 	if got != Identify(t.Context(), one) || got == Identify(t.Context(), other) {
 		t.Error("the identity does not follow the directory")
+	}
+}
+
+func TestTwoDirectoriesOfARepositoryAreToldApart(t *testing.T) {
+	root := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:acme/shop.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	for directory, want := range map[string]string{".": "github.com/acme/shop", "apps/api": "github.com/acme/shop/apps/api"} {
+		dir := filepath.Join(root, directory)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := Identify(t.Context(), dir); got.Directory != directory || got.String() != want {
+			t.Errorf("got %+v, want %s", got, want)
+		}
 	}
 }

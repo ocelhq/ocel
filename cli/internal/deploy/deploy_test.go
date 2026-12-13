@@ -17,14 +17,17 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
+var shop = provider.ProjectID{Name: "shop", Environment: "production"}
+
 type deployment struct {
 	provider   *fake.Provider
-	repository string
+	repository provider.Repository
+	guessed    bool
 	urls       map[string]string
 }
 
 func newDeployment() *deployment {
-	return &deployment{provider: fake.New(), repository: "github.com/acme/web", urls: map[string]string{}}
+	return &deployment{provider: fake.New(), repository: provider.Repository{Name: "github.com/acme/shop", Directory: "."}, guessed: true, urls: map[string]string{}}
 }
 
 func (d *deployment) run(t *testing.T, apps ...project.App) error {
@@ -35,7 +38,7 @@ func (d *deployment) run(t *testing.T, apps ...project.App) error {
 func (d *deployment) runIn(ctx context.Context, t *testing.T, apps ...project.App) error {
 	t.Helper()
 	result, err := Run(ctx, Options{
-		Project:    project.Project{Dir: t.TempDir(), Apps: apps},
+		Project:    project.Project{ID: shop, NameIsGuessed: d.guessed, Dir: t.TempDir(), Apps: apps},
 		Provider:   d.provider,
 		Repository: d.repository,
 	})
@@ -56,7 +59,7 @@ func appThat(name, responds string) project.App {
 	builder := build.Builder(func(_ context.Context, in build.Input) (buildoutput.Function, error) {
 		return buildoutput.Function{Handler: "index.js"}, os.WriteFile(filepath.Join(in.FunctionDir, "index.js"), []byte(responds), 0o644)
 	})
-	return project.App{Name: name, NameIsGuessed: true, Compute: provider.Serverless, Builder: builder}
+	return project.App{ID: provider.AppID{Project: shop, Name: name}, Compute: provider.Serverless, Builder: builder}
 }
 
 func TestADeployMakesEveryAppLive(t *testing.T) {
@@ -83,33 +86,39 @@ func TestAFailedReleaseLeavesEveryAppOnItsLiveRelease(t *testing.T) {
 	d.wantLive(t, "api", "api 1")
 }
 
-func TestAGuessedNameNeverReplacesAnotherRepositorysApp(t *testing.T) {
-	d := newDeployment()
-	if err := d.run(t, appThat("web", "theirs")); err != nil {
-		t.Fatal(err)
-	}
+func TestAGuessedNameNeverReplacesAProjectFromElsewhere(t *testing.T) {
+	for name, elsewhere := range map[string]provider.Repository{
+		"another repository":                  {Name: "github.com/other/shop", Directory: "."},
+		"another directory in the repository": {Name: "github.com/acme/shop", Directory: "apps/api"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDeployment()
+			if err := d.run(t, appThat("web", "theirs")); err != nil {
+				t.Fatal(err)
+			}
 
-	d.repository = "github.com/other/web"
-	ours := appThat("web", "ours")
-	var coded *failure.Error
-	if err := d.run(t, ours); !errors.As(err, &coded) || coded.Code != failure.NameTaken {
-		t.Fatalf("err = %v, want code %s", err, failure.NameTaken)
-	}
-	d.wantLive(t, "web", "theirs")
+			d.repository = elsewhere
+			var coded *failure.Error
+			if err := d.run(t, appThat("web", "ours")); !errors.As(err, &coded) || coded.Code != failure.NameTaken {
+				t.Fatalf("err = %v, want code %s", err, failure.NameTaken)
+			}
+			d.wantLive(t, "web", "theirs")
 
-	ours.NameIsGuessed = false
-	if err := d.run(t, ours); err != nil {
-		t.Fatal(err)
+			d.guessed = false
+			if err := d.run(t, appThat("web", "ours")); err != nil {
+				t.Fatal(err)
+			}
+			d.wantLive(t, "web", "ours")
+		})
 	}
-	d.wantLive(t, "web", "ours")
 }
 
 func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
 	for during, want := range map[string]string{
-		"Building web":          "The new release didn't go live.",
-		"Releasing web":         "The new release didn't go live.",
-		"Promoting web":         "The new release of web may be live already.",
-		"Deleting old releases": "The new release of web is live.",
+		"Building app \"web\"":  "The new release didn't go live.",
+		"Releasing app \"web\"": "The new release didn't go live.",
+		"Promoting app \"web\"": "The new release of app \"web\" may be live already.",
+		"Deleting old releases": "The new release of app \"web\" is live.",
 	} {
 		t.Run(during, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())

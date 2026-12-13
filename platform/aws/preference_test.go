@@ -17,8 +17,8 @@ type deployedOrNot struct {
 	exists bool
 }
 
-func (f deployedOrNot) FindRepository(context.Context, provider.AppID) (string, bool, error) {
-	return "", f.exists, nil
+func (f deployedOrNot) Exists(context.Context, provider.AppID) (bool, error) {
+	return f.exists, nil
 }
 
 func TestChooseKind(t *testing.T) {

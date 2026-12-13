@@ -9,17 +9,21 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
-func TestResolveApp(t *testing.T) {
+func named(name string) provider.ProjectID {
+	return provider.ProjectID{Name: name, Environment: "production"}
+}
+
+func TestIdentifyNamesTheProjectAndItsApp(t *testing.T) {
 	for name, tc := range map[string]struct {
 		config string
-		want   App
+		want   Project
 	}{
 		"name from package.json": {
-			`{"provider": "aws"}`, App{Name: "acme-web", NameIsGuessed: true},
+			`{"provider": "aws"}`, Project{ID: named("acme-web"), NameIsGuessed: true, Apps: []App{{}}},
 		},
 		"name, framework and entrypoint from ocel.json": {
 			`{"provider": "aws", "name": "Backend", "framework": "express", "entrypoint": "start.ts"}`,
-			App{Name: "backend", Entrypoint: "start.ts"},
+			Project{ID: named("backend"), Apps: []App{{Entrypoint: "start.ts"}}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -37,8 +41,8 @@ func TestResolveApp(t *testing.T) {
 			if len(p.Apps) != 1 || got.Dir != dir || got.Framework.ID != "express" || got.Compute != provider.Serverless || got.Builder == nil {
 				t.Errorf("got %+v", p.Apps)
 			}
-			if got.Name != tc.want.Name || got.NameIsGuessed != tc.want.NameIsGuessed || got.Entrypoint != tc.want.Entrypoint {
-				t.Errorf("got %+v, want %+v", got, tc.want)
+			if p.ID != tc.want.ID || got.ID != (provider.AppID{Project: p.ID, Name: p.ID.Name}) || p.NameIsGuessed != tc.want.NameIsGuessed || got.Entrypoint != tc.want.Apps[0].Entrypoint {
+				t.Errorf("got %+v, want %+v", p, tc.want)
 			}
 		})
 	}

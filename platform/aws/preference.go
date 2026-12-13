@@ -43,7 +43,7 @@ func (p *Provider) chooseFunctionKind(ctx context.Context, app provider.AppID) (
 	}
 	if p.preference == noPreference {
 		for _, kind := range kinds {
-			if _, exists, err := p.services[kind].FindRepository(ctx, app); err != nil || exists {
+			if exists, err := p.services[kind].Exists(ctx, app); err != nil || exists {
 				return kind, err
 			}
 		}

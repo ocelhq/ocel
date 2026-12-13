@@ -70,7 +70,7 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revisio
 			err = fmt.Errorf("AWS answered %s %s", response.Status, response.Header.Get(errorTypeHeader))
 		}
 		if time.Since(started) > healthTimeout {
-			return failure.New(failure.PlatformUnavailable, "can't reach the new release of %s", app.Name).WithHint("try again in a minute").WithCause(err)
+			return failure.New(failure.PlatformUnavailable, "can't reach the new release of %s", app).WithHint("try again in a minute").WithCause(err)
 		}
 		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
 			return err
@@ -103,7 +103,7 @@ func (f *Functions) unhealthy(ctx context.Context, app provider.AppID, revision,
 	if errorType == startTimeout {
 		reason = "didn't listen for requests within 10 seconds"
 	}
-	unhealthy := failure.New(failure.AppUnhealthy, "%s %s", app.Name, reason)
+	unhealthy := failure.New(failure.AppUnhealthy, "%s %s", app, reason)
 
 	progress.Update(ctx, "reading logs")
 	group := f.LogGroups(app)[0]

@@ -11,7 +11,7 @@ import (
 
 var notNameChars = regexp.MustCompile(`[^a-z0-9]+`)
 
-func appName(configured string, files source.Dir) (string, error) {
+func projectName(configured string, files source.Dir) (string, error) {
 	for _, raw := range []string{configured, files.Package.Name, filepath.Base(files.Path)} {
 		if raw != "" {
 			return normalizeName(raw)

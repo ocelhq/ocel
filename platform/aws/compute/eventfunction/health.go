@@ -25,13 +25,13 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version
 	name := naming.Function(app)
 	answer, err := f.client.Invoke(ctx, &lambda.InvokeInput{FunctionName: &name, Qualifier: &version, Payload: []byte(checkRequest), LogType: types.LogTypeTail})
 	if err != nil {
-		return apierror.Wrap(err, "reach the new release of %s", app.Name)
+		return apierror.Wrap(err, "reach the new release of %s", app)
 	}
 	if answer.FunctionError == nil {
 		return nil
 	}
 
-	return failure.New(failure.AppUnhealthy, "%s doesn't start", app.Name).
+	return failure.New(failure.AppUnhealthy, "%s doesn't start", app).
 		WithHint("the release didn't go live; fix the error above").
 		WithOutput(lastRunOfTheApp(aws.ToString(answer.LogResult)))
 }

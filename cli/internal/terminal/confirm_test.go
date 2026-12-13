@@ -10,28 +10,31 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/interrupt"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
 )
+
+var shop = provider.ProjectID{Name: "shop", Environment: "production"}
 
 var web = []resource.Resource{resource.New("aws:lambda:Function", "ocel-web")}
 
 func TestOnlyTypingTheNameConfirms(t *testing.T) {
 	someoneIsThere(t)
 	for typed, want := range map[string]failure.Code{
-		"web\n":   "",
-		" web \n": "",
-		"yes\n":   failure.NotConfirmed,
-		"WEB\n":   failure.NotConfirmed,
-		"\n":      failure.NotConfirmed,
-		"":        failure.NotConfirmed,
+		"shop\n":   "",
+		" shop \n": "",
+		"yes\n":    failure.NotConfirmed,
+		"SHOP\n":   failure.NotConfirmed,
+		"\n":       failure.NotConfirmed,
+		"":         failure.NotConfirmed,
 	} {
 		var out strings.Builder
-		err := Open(&out).ConfirmDestroy(t.Context(), strings.NewReader(typed), "web", web)
+		err := Open(&out).ConfirmDestroy(t.Context(), strings.NewReader(typed), shop, web)
 		var known *failure.Error
 		if errors.As(err, &known); (want == "") != (err == nil) || known != nil && known.Code != want {
 			t.Errorf("typing %q gave %v, want code %q", typed, err, want)
 		}
-		if !strings.Contains(out.String(), "  - aws:lambda:Function  ocel-web\n\nType web to destroy it: ") {
+		if !strings.Contains(out.String(), "  - aws:lambda:Function  ocel-web\n\nType shop to destroy project \"shop\": ") {
 			t.Errorf("asked\n%s", out.String())
 		}
 	}
@@ -39,7 +42,7 @@ func TestOnlyTypingTheNameConfirms(t *testing.T) {
 
 func TestWithoutATerminalNothingIsConfirmedButItIsListed(t *testing.T) {
 	var out strings.Builder
-	err := Open(&out).ConfirmDestroy(t.Context(), strings.NewReader("web\n"), "web", web)
+	err := Open(&out).ConfirmDestroy(t.Context(), strings.NewReader("shop\n"), shop, web)
 	var known *failure.Error
 	if !errors.As(err, &known) || known.Code != failure.ConfirmationRequired || !strings.HasSuffix(out.String(), "  - aws:lambda:Function  ocel-web\n") {
 		t.Errorf("got %v after\n%s", err, out.String())
@@ -53,12 +56,12 @@ func TestAnInterruptEndsTheQuestion(t *testing.T) {
 	screen := Open(&out)
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(interrupt.Err)
-	err := screen.ConfirmDestroy(ctx, silent, "web", nil)
+	err := screen.ConfirmDestroy(ctx, silent, shop, nil)
 	if !errors.Is(err, interrupt.Err) {
 		t.Errorf("err = %v", err)
 	}
 	screen.Fail(err, "")
-	if !strings.HasSuffix(out.String(), "Type web to destroy it: \n\nInterrupted.\n") {
+	if !strings.HasSuffix(out.String(), "Type shop to destroy project \"shop\": \n\nInterrupted.\n") {
 		t.Errorf("got\n%s", out.String())
 	}
 }
@@ -78,7 +81,7 @@ func TestWhatWasListedIsNotRepeatedUnlessTheDestroyStopped(t *testing.T) {
 	}{{nil, false}, {errors.New("boom"), true}} {
 		var out strings.Builder
 		screen := Open(&out)
-		if err := screen.ConfirmDestroy(t.Context(), strings.NewReader("web\n"), "web", web); err != nil {
+		if err := screen.ConfirmDestroy(t.Context(), strings.NewReader("shop\n"), shop, web); err != nil {
 			t.Fatal(err)
 		}
 		func() {
@@ -99,7 +102,7 @@ func TestResourcesAreMutedUnderAStepButNotWhenAskedAbout(t *testing.T) {
 	var out strings.Builder
 	screen := Open(&out)
 	screen.colour = true
-	if err := screen.ConfirmDestroy(t.Context(), strings.NewReader("web\n"), "web", web); err != nil {
+	if err := screen.ConfirmDestroy(t.Context(), strings.NewReader("shop\n"), shop, web); err != nil {
 		t.Fatal(err)
 	}
 	progress.ReportCreated(progress.WithObserver(t.Context(), screen.Observe), "aws:iam:Role", "ocel-web")

@@ -14,17 +14,17 @@ func TestDestroyAsksUnlessToldNotTo(t *testing.T) {
 	}
 
 	_, stderr, exitCode := runOcel(t, "destroy", "-p", "fake")
-	if exitCode != 1 || !strings.Contains(stderr, "  - fake:memory:App  https://api-production.example\n") || !strings.Contains(stderr, "(confirmation_required)\nHint: pass --yes") {
+	if exitCode != 1 || !strings.Contains(stderr, "  - fake:memory:App  https://api-production-api.example\n") || !strings.Contains(stderr, "(confirmation_required)\nHint: pass --yes") {
 		t.Errorf("exit %d\n%s", exitCode, stderr)
 	}
 
 	stdout, stderr, exitCode := runOcel(t, "destroy", "-p", "fake", "--yes")
-	if exitCode != 0 || stdout != "" || !strings.Contains(stderr, "✓ Destroying api") || !strings.Contains(stderr, "  - fake:memory:App") {
+	if exitCode != 0 || stdout != "" || !strings.Contains(stderr, `✓ Destroying app "api"`) || !strings.Contains(stderr, "  - fake:memory:App") {
 		t.Errorf("exit %d, stdout %q\n%s", exitCode, stdout, stderr)
 	}
 
 	_, stderr, exitCode = runOcel(t, "destroy", "-p", "fake")
-	if exitCode != 0 || !strings.Contains(stderr, "! nothing to destroy") {
+	if exitCode != 0 || !strings.Contains(stderr, `! project "api" isn't deployed`) {
 		t.Errorf("exit %d\n%s", exitCode, stderr)
 	}
 }

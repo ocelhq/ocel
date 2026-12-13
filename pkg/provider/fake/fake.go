@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
@@ -17,7 +18,7 @@ import (
 const BrokenHandler = "broken"
 
 type app struct {
-	repository string
+	repository provider.Repository
 	nextID     int
 	releases   []release
 	live       string
@@ -40,11 +41,15 @@ func New() *Provider {
 
 func (p *Provider) Destination() string { return "memory" }
 
-func (p *Provider) FindRepository(_ context.Context, id provider.AppID) (string, bool, error) {
-	if a := p.apps[id]; a != nil {
-		return a.repository, true, nil
+func (p *Provider) FindProject(_ context.Context, id provider.ProjectID) (provider.Project, error) {
+	var found provider.Project
+	for app, a := range p.apps {
+		if app.Project == id {
+			found.Repository, found.Apps = a.repository, append(found.Apps, app)
+		}
 	}
-	return "", false, nil
+	slices.SortFunc(found.Apps, func(a, b provider.AppID) int { return strings.Compare(a.Name, b.Name) })
+	return found, nil
 }
 
 func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
@@ -63,7 +68,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 		return provider.Release{}, err
 	}
 	if string(response) == BrokenHandler {
-		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("the release didn't go live; fix the error above")
+		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App).WithHint("the release didn't go live; fix the error above")
 	}
 
 	a := p.apps[build.App]
@@ -85,7 +90,7 @@ func (p *Provider) Promote(ctx context.Context, release provider.Release) (strin
 	}
 	a := p.apps[release.App]
 	if a == nil || !a.has(release.ID) {
-		return "", failure.New(failure.ReleaseNotFound, "%s has no release %s", release.App.Name, release.ID).WithHint("deploy again")
+		return "", failure.New(failure.ReleaseNotFound, "%s has no release %s", release.App, release.ID).WithHint("deploy again")
 	}
 	a.live = release.ID
 	return url(release.App), nil
@@ -140,5 +145,5 @@ func (a *app) has(id string) bool {
 }
 
 func url(id provider.AppID) string {
-	return "https://" + id.Name + "-" + id.Environment + ".example"
+	return "https://" + id.Project.Name + "-" + id.Project.Environment + "-" + id.Name + ".example"
 }

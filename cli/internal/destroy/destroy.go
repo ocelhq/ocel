@@ -13,8 +13,8 @@ import (
 type Options struct {
 	Project    project.Project
 	Provider   provider.Provider
-	Repository string
-	Confirm    func(ctx context.Context, app string, resources []resource.Resource) error
+	Repository provider.Repository
+	Confirm    func(ctx context.Context, project provider.ProjectID, resources []resource.Resource) error
 }
 
 func Run(ctx context.Context, opts Options) (err error) {
@@ -25,24 +25,34 @@ func Run(ctx context.Context, opts Options) (err error) {
 		}
 	}()
 
-	for _, app := range opts.Project.Apps {
-		progress.Announce(ctx, "%s on %s %s", app.Name, opts.Project.Provider.ID, opts.Provider.Destination())
-		progress.Update(ctx, "Looking up %s", app.Name)
-		if err := refuseAnotherRepositorysApp(ctx, opts, app); err != nil {
-			return err
-		}
-		resources, err := opts.Provider.ListResources(ctx, app.ID())
+	id := opts.Project.ID
+	progress.Announce(ctx, "%s on %s %s", id, opts.Project.Provider.ID, opts.Provider.Destination())
+	progress.Update(ctx, "Looking up %s", id)
+	found, err := opts.Provider.FindProject(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(found.Apps) == 0 {
+		progress.Warn(ctx, "%s isn't deployed", id)
+		return nil
+	}
+	if found.Repository != opts.Repository {
+		return failure.New(failure.NameTaken, "%s was deployed from %s", id, found.Repository).WithHint("run ocel destroy there")
+	}
+
+	var resources []resource.Resource
+	for _, app := range found.Apps {
+		listed, err := opts.Provider.ListResources(ctx, app)
 		if err != nil {
 			return err
 		}
-		if len(resources) == 0 {
-			progress.Warn(ctx, "nothing to destroy")
-			continue
-		}
-		if err := opts.Confirm(ctx, app.Name, resources); err != nil {
-			return err
-		}
-		whatIsLeft = "Run ocel destroy again to finish."
+		resources = append(resources, listed...)
+	}
+	if err := opts.Confirm(ctx, id, resources); err != nil {
+		return err
+	}
+	whatIsLeft = "Run ocel destroy again to finish."
+	for _, app := range found.Apps {
 		if err := destroyApp(ctx, opts.Provider, app); err != nil {
 			return err
 		}
@@ -50,20 +60,8 @@ func Run(ctx context.Context, opts Options) (err error) {
 	return nil
 }
 
-func refuseAnotherRepositorysApp(ctx context.Context, opts Options, app project.App) error {
-	repository, exists, err := opts.Provider.FindRepository(ctx, app.ID())
-	if err != nil {
-		return err
-	}
-	if exists && repository != opts.Repository {
-		return failure.New(failure.NameTaken, "%s was deployed from another repository (%s)", app.Name, repository).
-			WithHint("run ocel destroy there")
-	}
-	return nil
-}
-
-func destroyApp(ctx context.Context, p provider.Provider, app project.App) (err error) {
-	ctx, end := progress.Start(ctx, "Destroying %s", app.Name)
+func destroyApp(ctx context.Context, p provider.Provider, app provider.AppID) (err error) {
+	ctx, end := progress.Start(ctx, "Destroying %s", app)
 	defer end(&err)
-	return p.DestroyApp(ctx, app.ID())
+	return p.DestroyApp(ctx, app)
 }

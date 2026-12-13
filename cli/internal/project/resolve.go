@@ -29,12 +29,18 @@ func Identify(opts Options) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
-	name, err := appName(cfg.Name, files)
+	name, err := projectName(cfg.Name, files)
 	if err != nil {
 		return Project{}, err
 	}
-	app := App{Dir: dir, Name: name, NameIsGuessed: cfg.Name == "", Entrypoint: cfg.Entrypoint, files: files, configuredFramework: cfg.Framework}
-	return Project{Dir: dir, Apps: []App{app}, Provider: resolveProvider(opts.Provider, cfg.Provider)}, nil
+	id := provider.ProjectID{Name: name, Environment: environment}
+	return Project{
+		ID:            id,
+		NameIsGuessed: cfg.Name == "",
+		Dir:           dir,
+		Apps:          []App{{ID: provider.AppID{Project: id, Name: name}, Dir: dir, Entrypoint: cfg.Entrypoint, files: files, configuredFramework: cfg.Framework}},
+		Provider:      resolveProvider(opts.Provider, cfg.Provider),
+	}, nil
 }
 
 func (p *Project) ChooseBuilders(computes []provider.Compute) error {

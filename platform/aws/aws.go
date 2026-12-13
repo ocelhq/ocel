@@ -81,14 +81,8 @@ func (p *Provider) Destination() string {
 	return p.account.ShortID() + ", " + p.account.Region
 }
 
-func (p *Provider) FindRepository(ctx context.Context, app provider.AppID) (string, bool, error) {
-	for _, kind := range kinds {
-		repository, exists, err := p.services[kind].FindRepository(ctx, app)
-		if err != nil || exists {
-			return repository, exists, err
-		}
-	}
-	return p.roles.FindRepository(ctx, naming.Role(app, p.account.Region))
+func (p *Provider) FindProject(ctx context.Context, project provider.ProjectID) (provider.Project, error) {
+	return p.roles.FindProject(ctx, project)
 }
 
 func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
@@ -102,7 +96,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	}
 
 	tags := naming.Tags(build.App, build.Repository)
-	roleARN, err := p.roles.Ensure(ctx, naming.Role(build.App, p.account.Region), tags, p.logGroups(build.App))
+	roleARN, err := p.roles.Ensure(ctx, build.App, tags, p.logGroups(build.App))
 	if err != nil {
 		return provider.Release{}, err
 	}
@@ -130,7 +124,7 @@ func (p *Provider) Promote(ctx context.Context, release provider.Release) (strin
 func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
 	live, ok := p.promoted[app]
 	for kind, service := range p.services {
-		_, exists, err := service.FindRepository(ctx, app)
+		exists, err := service.Exists(ctx, app)
 		if err != nil {
 			return err
 		}
@@ -157,12 +151,8 @@ func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]res
 		}
 		resources = append(resources, found...)
 	}
-	roleName := naming.Role(app, p.account.Region)
-	_, exists, err := p.roles.FindRepository(ctx, roleName)
-	if exists {
-		resources = append(resources, resource.New(role.Type, roleName))
-	}
-	return resources, err
+	roles, err := p.roles.ListResources(ctx, app)
+	return append(resources, roles...), err
 }
 
 func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
@@ -171,7 +161,7 @@ func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
 			return err
 		}
 	}
-	return p.roles.Delete(ctx, naming.Role(app, p.account.Region))
+	return p.roles.Delete(ctx, app)
 }
 
 func (p *Provider) logGroups(app provider.AppID) []string {

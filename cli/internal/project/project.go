@@ -12,13 +12,11 @@ import (
 const environment = "production"
 
 type Project struct {
-	Dir      string
-	Apps     []App
-	Provider Provider
-}
-
-func (a App) ID() provider.AppID {
-	return provider.AppID{Name: a.Name, Environment: environment}
+	ID            provider.ProjectID
+	NameIsGuessed bool
+	Dir           string
+	Apps          []App
+	Provider      Provider
 }
 
 type Provider struct {
@@ -27,14 +25,13 @@ type Provider struct {
 }
 
 type App struct {
-	Dir           string
-	Name          string
-	NameIsGuessed bool
-	Entrypoint    string
-	Compute       provider.Compute
-	Framework     framework.Framework
-	Evidence      string
-	Builder       build.Builder
+	ID         provider.AppID
+	Dir        string
+	Entrypoint string
+	Compute    provider.Compute
+	Framework  framework.Framework
+	Evidence   string
+	Builder    build.Builder
 
 	files               source.Dir
 	configuredFramework framework.ID

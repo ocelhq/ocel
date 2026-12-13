@@ -11,13 +11,14 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ocelhq/ocel/pkg/failure"
+	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
 )
 
-func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, resources []resource.Resource) error {
-	s.askAbout(app, resources, canAnswer(in))
+func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, project provider.ProjectID, resources []resource.Resource) error {
+	s.askAbout(project, resources, canAnswer(in))
 	if !canAnswer(in) {
-		return failure.New(failure.ConfirmationRequired, "destroying %s needs confirmation", app).WithHint("pass --yes")
+		return failure.New(failure.ConfirmationRequired, "destroying %s needs confirmation", project).WithHint("pass --yes")
 	}
 	answer, err := readLine(ctx, in)
 	if !strings.HasSuffix(answer, "\n") {
@@ -26,8 +27,8 @@ func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, r
 	if err != nil {
 		return err
 	}
-	if typed := strings.TrimSpace(answer); typed != app {
-		return failure.New(failure.NotConfirmed, "%q isn't %s", typed, app).WithHint("nothing was destroyed")
+	if typed := strings.TrimSpace(answer); typed != project.Name {
+		return failure.New(failure.NotConfirmed, "%q isn't %q", typed, project.Name).WithHint("nothing was destroyed")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -35,7 +36,7 @@ func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, app string, r
 	return nil
 }
 
-func (s *Screen) askAbout(app string, resources []resource.Resource, ask bool) {
+func (s *Screen) askAbout(project provider.ProjectID, resources []resource.Resource, ask bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.live.clear()
@@ -47,7 +48,7 @@ func (s *Screen) askAbout(app string, resources []resource.Resource, ask bool) {
 	s.listed = resources
 	if ask {
 		s.print("")
-		s.lastLine = "Type " + s.paint(bold, app) + " to destroy it: "
+		s.lastLine = fmt.Sprintf("Type %s to destroy %s: ", s.paint(bold, project.Name), project)
 		fmt.Fprint(s.out, s.lastLine)
 	}
 }

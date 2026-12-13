@@ -15,66 +15,70 @@ import (
 	"github.com/ocelhq/ocel/pkg/resource"
 )
 
-const here = "github.com/acme/web"
+var (
+	here = provider.Repository{Name: "github.com/acme/shop", Directory: "."}
+	shop = provider.ProjectID{Name: "shop", Environment: "production"}
+)
 
-var web = project.App{Name: "web"}
-
-func providerWithWeb(t *testing.T) *fake.Provider {
+func shopWith(t *testing.T, apps ...string) *fake.Provider {
 	t.Helper()
 	p := fake.New()
-	if _, err := p.CreateRelease(t.Context(), provider.Build{App: web.ID(), Compute: provider.Serverless, Repository: here, Dir: buildoutputtest.Write(t, "hello")}); err != nil {
-		t.Fatal(err)
+	for _, name := range apps {
+		build := provider.Build{App: provider.AppID{Project: shop, Name: name}, Compute: provider.Serverless, Repository: here, Dir: buildoutputtest.Write(t, "hello")}
+		if _, err := p.CreateRelease(t.Context(), build); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return p
 }
 
-func options(p provider.Provider, confirm func(context.Context, string, []resource.Resource) error) Options {
-	return Options{Project: project.Project{Apps: []project.App{web}}, Provider: p, Repository: here, Confirm: confirm}
+func options(p provider.Provider, confirm func(context.Context, provider.ProjectID, []resource.Resource) error) Options {
+	return Options{Project: project.Project{ID: shop, Apps: []project.App{{ID: provider.AppID{Project: shop, Name: "web"}}}}, Provider: p, Repository: here, Confirm: confirm}
 }
 
-func agree(context.Context, string, []resource.Resource) error { return nil }
+func agree(context.Context, provider.ProjectID, []resource.Resource) error { return nil }
 
-func wantExists(t *testing.T, p provider.Provider, want bool) {
+func wantApps(t *testing.T, p provider.Provider, want int) {
 	t.Helper()
-	if _, exists, err := p.FindRepository(t.Context(), web.ID()); err != nil || exists != want {
-		t.Errorf("exists = %v, %v, want %v", exists, err, want)
+	if found, err := p.FindProject(t.Context(), shop); err != nil || len(found.Apps) != want {
+		t.Errorf("FindProject() = %+v, %v, want %d apps", found, err, want)
 	}
 }
 
-func TestDestroyShowsWhatGoesBeforeItGoes(t *testing.T) {
-	p := providerWithWeb(t)
-	err := Run(t.Context(), options(p, func(_ context.Context, app string, resources []resource.Resource) error {
-		wantExists(t, p, true)
-		if app != "web" || len(resources) != 1 || resources[0].ID != "https://web-production.example" {
-			t.Errorf("asked about %s, %q", app, resources)
+func TestDestroyShowsAndTakesEveryAppOfTheProjectEvenOnesNoLongerInIt(t *testing.T) {
+	p := shopWith(t, "api", "web")
+	err := Run(t.Context(), options(p, func(_ context.Context, id provider.ProjectID, resources []resource.Resource) error {
+		wantApps(t, p, 2)
+		if id != shop || len(resources) != 2 || resources[0].ID != "https://shop-production-api.example" {
+			t.Errorf("asked about %s, %q", id, resources)
 		}
 		return nil
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantExists(t, p, false)
+	wantApps(t, p, 0)
 }
 
 func TestNothingGoesWithoutConfirmation(t *testing.T) {
-	p, refusal := providerWithWeb(t), errors.New("no")
-	if err := Run(t.Context(), options(p, func(context.Context, string, []resource.Resource) error { return refusal })); !errors.Is(err, refusal) {
+	p, refusal := shopWith(t, "web"), errors.New("no")
+	if err := Run(t.Context(), options(p, func(context.Context, provider.ProjectID, []resource.Resource) error { return refusal })); !errors.Is(err, refusal) {
 		t.Errorf("err = %v", err)
 	}
-	wantExists(t, p, true)
+	wantApps(t, p, 1)
 }
 
-func TestAnotherRepositorysAppIsRefusedHoweverItWasNamed(t *testing.T) {
+func TestAProjectFromElsewhereIsRefusedHoweverItWasNamed(t *testing.T) {
 	for _, guessed := range []bool{true, false} {
-		p := providerWithWeb(t)
+		p := shopWith(t, "web")
 		opts := options(p, agree)
-		opts.Repository = "github.com/other/web"
-		opts.Project.Apps = []project.App{{Name: "web", NameIsGuessed: guessed}}
+		opts.Repository = provider.Repository{Name: "github.com/acme/shop", Directory: "apps/api"}
+		opts.Project.NameIsGuessed = guessed
 		var known *failure.Error
 		if err := Run(t.Context(), opts); !errors.As(err, &known) || known.Code != failure.NameTaken {
 			t.Errorf("err = %v, want code %s", err, failure.NameTaken)
 		}
-		wantExists(t, p, true)
+		wantApps(t, p, 1)
 	}
 }
 
@@ -85,19 +89,19 @@ func TestDestroyingNothingSaysSoWithoutAsking(t *testing.T) {
 			warning = e.Text
 		}
 	})
-	err := Run(ctx, options(fake.New(), func(context.Context, string, []resource.Resource) error {
+	err := Run(ctx, options(fake.New(), func(context.Context, provider.ProjectID, []resource.Resource) error {
 		t.Error("asked")
 		return nil
 	}))
-	if err != nil || warning != "nothing to destroy" {
+	if err != nil || warning != `project "shop" isn't deployed` {
 		t.Errorf("warned %q, err = %v", warning, err)
 	}
 }
 
 func TestAnInterruptedDestroySaysWhatIsLeft(t *testing.T) {
 	for during, want := range map[string]string{
-		"Looking up web": "Nothing was destroyed.",
-		"Destroying web": "Run ocel destroy again to finish.",
+		`Looking up project "shop"`: "Nothing was destroyed.",
+		`Destroying app "web"`:      "Run ocel destroy again to finish.",
 	} {
 		t.Run(during, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())
@@ -107,7 +111,7 @@ func TestAnInterruptedDestroySaysWhatIsLeft(t *testing.T) {
 				}
 			})
 			var known *failure.Error
-			err := Run(ctx, options(providerWithWeb(t), func(ctx context.Context, _ string, _ []resource.Resource) error { return ctx.Err() }))
+			err := Run(ctx, options(shopWith(t, "web"), func(ctx context.Context, _ provider.ProjectID, _ []resource.Resource) error { return ctx.Err() }))
 			if !errors.As(err, &known) || known.Hint != want || !errors.Is(err, interrupt.Err) {
 				t.Errorf("got %#v, want %q", err, want)
 			}

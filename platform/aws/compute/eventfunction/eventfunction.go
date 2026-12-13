@@ -54,15 +54,15 @@ func (f *Functions) LogGroups(app provider.AppID) []string {
 	return []string{"/aws/lambda/" + naming.Function(app)}
 }
 
-func (f *Functions) FindRepository(ctx context.Context, app provider.AppID) (string, bool, error) {
-	tags, err := f.client.ListTags(ctx, &lambda.ListTagsInput{Resource: f.arn(app)})
+func (f *Functions) Exists(ctx context.Context, app provider.AppID) (bool, error) {
+	_, err := f.client.ListTags(ctx, &lambda.ListTagsInput{Resource: f.arn(app)})
 	if apierror.IsNotFound(err) {
-		return "", false, nil
+		return false, nil
 	}
 	if err != nil {
-		return "", false, apierror.Wrap(err, "read the tags of %s", naming.Function(app))
+		return false, apierror.Wrap(err, "read the tags of %s", naming.Function(app))
 	}
-	return tags.Tags[naming.RepositoryTag], true, nil
+	return true, nil
 }
 
 func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (string, error) {
@@ -104,13 +104,13 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 	return f.bucket.Upload(ctx, uploadPrefix(p.Build.App)+"function.zip", path)
 }
 
-func uploadPrefix(app provider.AppID) string { return naming.Function(app) + "/event/" }
+func uploadPrefix(app provider.AppID) string { return naming.UploadPrefix(app) + "event/" }
 
 func (f *Functions) publish(ctx context.Context, p compute.Package, object account.Object) (version string, err error) {
 	ctx, end := progress.Start(ctx, "creating release")
 	defer end(&err)
 	name := naming.Function(p.Build.App)
-	_, exists, err := f.FindRepository(ctx, p.Build.App)
+	exists, err := f.Exists(ctx, p.Build.App)
 	if err != nil {
 		return "", err
 	}
@@ -306,7 +306,7 @@ func (f *Functions) deleteVersion(ctx context.Context, app provider.AppID, versi
 }
 
 func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (resources []resource.Resource, err error) {
-	_, exists, err := f.FindRepository(ctx, app)
+	exists, err := f.Exists(ctx, app)
 	if err != nil {
 		return nil, err
 	}

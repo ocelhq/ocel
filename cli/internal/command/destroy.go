@@ -19,7 +19,7 @@ func newDestroyCmd(s *session) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "destroy",
-		Short: "Permanently destroy the app in the current directory",
+		Short: "Permanently destroy the project in the current directory",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
@@ -30,11 +30,11 @@ func newDestroyCmd(s *session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			confirm := func(ctx context.Context, app string, resources []resource.Resource) error {
+			confirm := func(ctx context.Context, id provider.ProjectID, resources []resource.Resource) error {
 				if yes {
 					return nil
 				}
-				return s.screen.ConfirmDestroy(ctx, cmd.InOrStdin(), app, resources)
+				return s.screen.ConfirmDestroy(ctx, cmd.InOrStdin(), id, resources)
 			}
 			return s.inRun(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
 				return nil, destroy.Run(ctx, destroy.Options{
@@ -47,7 +47,7 @@ func newDestroyCmd(s *session) *cobra.Command {
 		},
 	}
 
-	addProviderFlag(cmd, &providerID, "where the app is deployed")
+	addProviderFlag(cmd, &providerID, "where the project is deployed")
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask for confirmation")
 
 	return cmd

@@ -64,7 +64,7 @@ func TestDeployPrintsOnlyTheURLToStdout(t *testing.T) {
 			if exitCode != 0 {
 				t.Fatalf("exit %d\n%s", exitCode, stderr)
 			}
-			if want := "https://api-production.example\n"; stdout != want {
+			if want := "https://api-production-api.example\n"; stdout != want {
 				t.Errorf("stdout = %q, want %q", stdout, want)
 			}
 		})
@@ -104,7 +104,7 @@ func TestAFailedDeployShowsTheProgramsOwnErrorAndWhereTheLogIs(t *testing.T) {
 	if exitCode != 1 || stdout != "" {
 		t.Errorf("exit %d, stdout %q", exitCode, stdout)
 	}
-	match := regexp.MustCompile(`(?s)✗ Building \S+  \S+s\n.*  cannot find db\n\nError: npm run build failed: exit status 2 \(build_failed\)\nHint: .*\nLog:  (\S+)\n$`).FindStringSubmatch(stderr)
+	match := regexp.MustCompile(`(?s)✗ Building app "\S+"  \S+s\n.*  cannot find db\n\nError: npm run build failed: exit status 2 \(build_failed\)\nHint: .*\nLog:  (\S+)\n$`).FindStringSubmatch(stderr)
 	if match == nil {
 		t.Fatalf("got\n%s", stderr)
 	}

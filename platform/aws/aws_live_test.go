@@ -28,7 +28,10 @@ func TestConformance(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			app := provider.AppID{Name: fmt.Sprintf("test-%s-%d", preference, time.Now().Unix()), Environment: "production"}
+			app := provider.AppID{
+				Project: provider.ProjectID{Name: fmt.Sprintf("test-%s-%d", preference, time.Now().Unix()), Environment: "production"},
+				Name:    "web",
+			}
 			t.Cleanup(func() {
 				if err := p.DestroyApp(context.Background(), app); err != nil {
 					t.Error(err)

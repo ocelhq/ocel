@@ -10,14 +10,15 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/iam/types"
 
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
 const (
-	Type = "aws:iam:Role"
-
+	roleType      = "aws:iam:Role"
 	trustLambda   = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
 	logPolicyName = "logs"
 )
@@ -31,15 +32,16 @@ func New(a account.Account) *Roles {
 	return &Roles{account: a, client: iam.NewFromConfig(a.Config)}
 }
 
-func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string, logGroups []string) (arn string, err error) {
+func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]string, logGroups []string) (arn string, err error) {
+	name, path := naming.Role(app, r.account.Region), naming.RolePath(app, r.account.Region)
 	var iamTags []types.Tag
 	for key, value := range tags {
 		iamTags = append(iamTags, types.Tag{Key: aws.String(key), Value: aws.String(value)})
 	}
-	_, err = r.client.CreateRole(ctx, &iam.CreateRoleInput{RoleName: &name, AssumeRolePolicyDocument: aws.String(trustLambda), Tags: iamTags})
+	_, err = r.client.CreateRole(ctx, &iam.CreateRoleInput{RoleName: &name, Path: &path, AssumeRolePolicyDocument: aws.String(trustLambda), Tags: iamTags})
 	switch {
 	case err == nil:
-		progress.ReportCreated(ctx, Type, name)
+		progress.ReportCreated(ctx, roleType, name)
 	case !apierror.AlreadyExists(err):
 		return "", apierror.Wrap(err, "create the role %s", name)
 	default:
@@ -56,26 +58,54 @@ func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string,
 	if err != nil {
 		return "", apierror.Wrap(err, "let the role %s write logs", name)
 	}
-	return fmt.Sprintf("arn:%s:iam::%s:role/%s", r.account.Partition, r.account.ID, name), nil
+	return fmt.Sprintf("arn:%s:iam::%s:role%s%s", r.account.Partition, r.account.ID, path, name), nil
 }
 
-func (r *Roles) FindRepository(ctx context.Context, name string) (repository string, exists bool, err error) {
-	found, err := r.client.ListRoleTags(ctx, &iam.ListRoleTagsInput{RoleName: &name})
-	if apierror.IsNotFound(err) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, apierror.Wrap(err, "read the tags of the role %s", name)
-	}
-	for _, tag := range found.Tags {
-		if aws.ToString(tag.Key) == naming.RepositoryTag {
-			repository = aws.ToString(tag.Value)
+func (r *Roles) FindProject(ctx context.Context, project provider.ProjectID) (provider.Project, error) {
+	var found provider.Project
+	pages := iam.NewListRolesPaginator(r.client, &iam.ListRolesInput{PathPrefix: aws.String(naming.RolesPath(project, r.account.Region))})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return provider.Project{}, apierror.Wrap(err, "look up %s", project)
+		}
+		for _, listed := range page.Roles {
+			tags, err := r.client.ListRoleTags(ctx, &iam.ListRoleTagsInput{RoleName: listed.RoleName})
+			if apierror.IsNotFound(err) {
+				continue
+			}
+			if err != nil {
+				return provider.Project{}, apierror.Wrap(err, "read the tags of the role %s", aws.ToString(listed.RoleName))
+			}
+			found.Apps = append(found.Apps, naming.AppOfRole(project, aws.ToString(listed.Path)))
+			found.Repository = repositoryIn(tags.Tags)
 		}
 	}
-	return repository, true, nil
+	return found, nil
 }
 
-func (r *Roles) Delete(ctx context.Context, name string) error {
+func repositoryIn(tags []types.Tag) provider.Repository {
+	values := map[string]string{}
+	for _, tag := range tags {
+		values[aws.ToString(tag.Key)] = aws.ToString(tag.Value)
+	}
+	return naming.RepositoryIn(values)
+}
+
+func (r *Roles) ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error) {
+	name := naming.Role(app, r.account.Region)
+	_, err := r.client.GetRole(ctx, &iam.GetRoleInput{RoleName: &name})
+	if apierror.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apierror.Wrap(err, "read the role %s", name)
+	}
+	return []resource.Resource{resource.New(roleType, name)}, nil
+}
+
+func (r *Roles) Delete(ctx context.Context, app provider.AppID) error {
+	name := naming.Role(app, r.account.Region)
 	_, err := r.client.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{RoleName: &name, PolicyName: aws.String(logPolicyName)})
 	if apierror.IgnoreNotFound(err) != nil {
 		return apierror.Wrap(err, "delete the policy of the role %s", name)
@@ -87,7 +117,7 @@ func (r *Roles) Delete(ctx context.Context, name string) error {
 	if err != nil {
 		return apierror.Wrap(err, "delete the role %s", name)
 	}
-	progress.ReportDeleted(ctx, Type, name)
+	progress.ReportDeleted(ctx, roleType, name)
 	return nil
 }
 

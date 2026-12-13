@@ -9,7 +9,7 @@ import (
 
 type Provider interface {
 	Destination() string
-	FindRepository(ctx context.Context, app AppID) (repository string, exists bool, err error)
+	FindProject(ctx context.Context, project ProjectID) (Project, error)
 	CreateRelease(ctx context.Context, build Build) (Release, error)
 	Promote(ctx context.Context, release Release) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app AppID, keep int) error
@@ -22,15 +22,10 @@ type Definition struct {
 	Open     func(ctx context.Context, options json.RawMessage) (Provider, error)
 }
 
-type AppID struct {
-	Name        string
-	Environment string
-}
-
 type Build struct {
 	App        AppID
 	Compute    Compute
-	Repository string
+	Repository Repository
 	Dir        string
 }
 

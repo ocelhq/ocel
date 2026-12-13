@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -17,7 +18,7 @@ const releasesToKeep = 10
 type Options struct {
 	Project    project.Project
 	Provider   provider.Provider
-	Repository string
+	Repository provider.Repository
 }
 
 type Result struct {
@@ -45,9 +46,9 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 		}
 	}()
 
-	progress.Announce(ctx, "%s → %s %s", names(opts.Project.Apps), opts.Project.Provider.ID, opts.Provider.Destination())
-	progress.Update(ctx, "Looking up %s", names(opts.Project.Apps))
-	if err := refuseTakenNames(ctx, opts); err != nil {
+	progress.Announce(ctx, "%s → %s %s", opts.Project.ID, opts.Project.Provider.ID, opts.Provider.Destination())
+	progress.Update(ctx, "Looking up %s", opts.Project.ID)
+	if err := refuseTakenName(ctx, opts); err != nil {
 		return Result{}, err
 	}
 
@@ -71,14 +72,13 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 
 	var result Result
 	for _, release := range releases {
-		name := release.App.Name
-		whatIsLive = "The new release of " + name + " may be live already."
+		whatIsLive = fmt.Sprintf("The new release of %s may be live already.", release.App)
 		url, err := promote(ctx, opts.Provider, release)
 		if err != nil {
 			return Result{}, err
 		}
-		whatIsLive = "The new release of " + name + " is live."
-		result.Apps = append(result.Apps, LiveApp{Name: name, URL: url})
+		whatIsLive = fmt.Sprintf("The new release of %s is live.", release.App)
+		result.Apps = append(result.Apps, LiveApp{Name: release.App.Name, URL: url})
 	}
 
 	progress.Update(ctx, "Deleting old releases")
@@ -87,57 +87,48 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 			if ctx.Err() != nil {
 				return Result{}, err
 			}
-			progress.Warn(ctx, "can't delete old releases of %s: %v", release.App.Name, err)
+			progress.Warn(ctx, "can't delete old releases of %s: %v", release.App, err)
 		}
 	}
 	return result, nil
 }
 
-func refuseTakenNames(ctx context.Context, opts Options) error {
-	for _, app := range opts.Project.Apps {
-		if !app.NameIsGuessed {
-			continue
-		}
-		repository, exists, err := opts.Provider.FindRepository(ctx, app.ID())
-		if err != nil {
-			return err
-		}
-		if exists && repository != opts.Repository {
-			return failure.New(failure.NameTaken, "an app named %s is already deployed from another repository (%s)", app.Name, repository).
-				WithHint("set \"name\" in ocel.json: a new name to deploy separately, or %q to replace it", app.Name)
-		}
+func refuseTakenName(ctx context.Context, opts Options) error {
+	if !opts.Project.NameIsGuessed {
+		return nil
+	}
+	id := opts.Project.ID
+	found, err := opts.Provider.FindProject(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(found.Apps) > 0 && found.Repository != opts.Repository {
+		return failure.New(failure.NameTaken, "%s is already deployed from %s", id, found.Repository).
+			WithHint("set \"name\" in ocel.json: a new name to deploy separately, or %q to replace it", id.Name)
 	}
 	return nil
 }
 
 func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Build, err error) {
-	ctx, end := progress.Start(ctx, "Building %s", app.Name)
+	ctx, end := progress.Start(ctx, "Building %s", app.ID)
 	defer end(&err)
 	progress.Note(ctx, "compute: %s", app.Compute)
 	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
-	outputDir := filepath.Join(opts.Project.Dir, ".ocel", "output", app.Name)
+	outputDir := filepath.Join(opts.Project.Dir, ".ocel", "output", app.ID.Name)
 	if err := build.Run(ctx, app.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: app.ID(), Compute: app.Compute, Repository: opts.Repository, Dir: outputDir}, nil
+	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Dir: outputDir}, nil
 }
 
 func createRelease(ctx context.Context, p provider.Provider, built provider.Build) (_ provider.Release, err error) {
-	ctx, end := progress.Start(ctx, "Releasing %s", built.App.Name)
+	ctx, end := progress.Start(ctx, "Releasing %s", built.App)
 	defer end(&err)
 	return p.CreateRelease(ctx, built)
 }
 
 func promote(ctx context.Context, p provider.Provider, release provider.Release) (url string, err error) {
-	ctx, end := progress.Start(ctx, "Promoting %s", release.App.Name)
+	ctx, end := progress.Start(ctx, "Promoting %s", release.App)
 	defer end(&err)
 	return p.Promote(ctx, release)
-}
-
-func names(apps []project.App) string {
-	var all []string
-	for _, app := range apps {
-		all = append(all, app.Name)
-	}
-	return strings.Join(all, ", ")
 }

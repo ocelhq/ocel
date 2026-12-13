@@ -17,7 +17,7 @@ func newDeployCmd(s *session) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "deploy",
-		Short: "Deploy the app in the current directory",
+		Short: "Deploy the project in the current directory",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
