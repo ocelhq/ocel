@@ -1,0 +1,27 @@
+package fake_test
+
+import (
+	"testing"
+
+	"github.com/ocelhq/ocel/pkg/buildoutput/buildoutputtest"
+	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/provider/conformance"
+	"github.com/ocelhq/ocel/pkg/provider/fake"
+)
+
+func TestConformance(t *testing.T) {
+	p := fake.New()
+	conformance.Run(t, conformance.Subject{
+		Provider:    p,
+		App:         provider.AppID{Name: "web", Environment: "production"},
+		BuildThat:   func(t *testing.T, responds string) string { return buildoutputtest.Write(t, responds) },
+		BrokenBuild: func(t *testing.T) string { return buildoutputtest.Write(t, fake.BrokenHandler) },
+		Get: func(t *testing.T, url string) string {
+			response, ok := p.Get(url)
+			if !ok {
+				t.Errorf("nothing is live at %s", url)
+			}
+			return response
+		},
+	})
+}

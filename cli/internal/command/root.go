@@ -9,7 +9,11 @@ import (
 )
 
 func Execute(ctx context.Context) error {
-	return newRootCmd().ExecuteContext(ctx)
+	err := newRootCmd().ExecuteContext(ctx)
+	if err != nil && ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 func newRootCmd() *cobra.Command {

@@ -1,0 +1,109 @@
+package conformance
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ocelhq/ocel/pkg/provider"
+)
+
+type Subject struct {
+	Provider    provider.Provider
+	App         provider.AppID
+	BuildThat   func(t *testing.T, responds string) (dir string)
+	BrokenBuild func(t *testing.T) (dir string)
+	Get         func(t *testing.T, url string) (response string)
+}
+
+func Run(t *testing.T, s Subject) {
+	const repository = "github.com/acme/web"
+
+	create := func(t *testing.T, responds string) provider.Release {
+		t.Helper()
+		release, err := s.Provider.CreateRelease(t.Context(), provider.Build{App: s.App, Repository: repository, Dir: s.BuildThat(t, responds)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return release
+	}
+	promote := func(t *testing.T, release provider.Release) string {
+		t.Helper()
+		url, err := s.Provider.Promote(t.Context(), release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return url
+	}
+	wantResponse := func(t *testing.T, url, want string) {
+		t.Helper()
+		if got := s.Get(t, url); got != want {
+			t.Errorf("%s answers %q, want %q", url, got, want)
+		}
+	}
+	wantRepository := func(t *testing.T, want string, wantExists bool) {
+		t.Helper()
+		got, exists, err := s.Provider.FindRepository(t.Context(), s.App)
+		if err != nil || got != want || exists != wantExists {
+			t.Errorf("FindRepository() = %q, %v, %v, want %q, %v", got, exists, err, want, wantExists)
+		}
+	}
+
+	var url string
+	var first provider.Release
+	steps := []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"an app that was never deployed has no repository", func(t *testing.T) {
+			wantRepository(t, "", false)
+		}},
+		{"the first release answers at the url once promoted", func(t *testing.T) {
+			first = create(t, "one")
+			url = promote(t, first)
+			wantResponse(t, url, "one")
+			wantRepository(t, repository, true)
+		}},
+		{"a new release is not live until it is promoted", func(t *testing.T) {
+			second := create(t, "two")
+			wantResponse(t, url, "one")
+			if got := promote(t, second); got != url {
+				t.Errorf("the url moved from %s to %s", url, got)
+			}
+			wantResponse(t, url, "two")
+		}},
+		{"a build that does not start is refused and changes nothing", func(t *testing.T) {
+			_, err := s.Provider.CreateRelease(t.Context(), provider.Build{App: s.App, Repository: repository, Dir: s.BrokenBuild(t)})
+			var failure *provider.Error
+			if !errors.As(err, &failure) || failure.Kind != provider.Unhealthy {
+				t.Errorf("err = %v, want one of kind %s", err, provider.Unhealthy)
+			}
+			wantResponse(t, url, "two")
+		}},
+		{"an older release can be promoted again", func(t *testing.T) {
+			promote(t, first)
+			wantResponse(t, url, "one")
+		}},
+		{"deleting old releases keeps the live one and the newest", func(t *testing.T) {
+			third := create(t, "three")
+			if err := s.Provider.DeleteOldReleases(t.Context(), s.App, 1); err != nil {
+				t.Fatal(err)
+			}
+			wantResponse(t, url, "one")
+			promote(t, third)
+			wantResponse(t, url, "three")
+		}},
+		{"a deleted app is gone, and deleting it again is fine", func(t *testing.T) {
+			for range 2 {
+				if err := s.Provider.DeleteApp(t.Context(), s.App); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantRepository(t, "", false)
+		}},
+	}
+	for _, step := range steps {
+		if !t.Run(step.name, step.run) {
+			return
+		}
+	}
+}

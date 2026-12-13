@@ -39,11 +39,10 @@ func TestResolveApp(t *testing.T) {
 
 func TestResolveRejectsConfig(t *testing.T) {
 	for name, tc := range map[string]struct{ config, err string }{
-		"unknown framework":        {`{"provider": "aws", "framework": "expressjs"}`, `unknown framework "expressjs"`},
-		"unknown key":              {`{"provider": "aws", "runtime": "node"}`, "unknown field"},
-		"a name without a letter":  {`{"provider": "aws", "name": "--"}`, "no letters or digits"},
-		"a provider in an array":   {`{"provider": ["aws"]}`, `"provider" must be a name`},
-		"a provider not supported": {`{"provider": "gcp"}`, `unknown provider "gcp"`},
+		"unknown framework":       {`{"provider": "aws", "framework": "expressjs"}`, `unknown framework "expressjs"`},
+		"unknown key":             {`{"provider": "aws", "runtime": "node"}`, "unknown field"},
+		"a name without a letter": {`{"provider": "aws", "name": "--"}`, "no letters or digits"},
+		"a provider in an array":  {`{"provider": ["aws"]}`, `"provider" must be a name`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := expressApp(t)

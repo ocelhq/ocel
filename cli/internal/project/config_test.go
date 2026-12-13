@@ -13,7 +13,7 @@ func TestResolveProviderSources(t *testing.T) {
 		config, flag, id, options string
 		fails                     bool
 	}{
-		"neither":                        {fails: true},
+		"neither":                        {},
 		"flag only":                      {flag: "aws", id: "aws"},
 		"config only":                    {config: aws, id: "aws", options: `{"region": "eu-west-1"}`},
 		"config names it alone":          {config: `{"provider": "aws"}`, id: "aws"},
@@ -21,8 +21,8 @@ func TestResolveProviderSources(t *testing.T) {
 		"config with a numeric provider": {config: `{"provider": 1}`, fails: true},
 		"flag agrees with config":        {config: aws, flag: "aws", id: "aws", options: `{"region": "eu-west-1"}`},
 		"flag overrides config":          {config: gcp, flag: "aws", id: "aws"},
-		"config without a provider":      {config: `{}`, fails: true},
-		"config with an unknown one":     {config: gcp, fails: true},
+		"config without a provider":      {config: `{}`},
+		"config with another provider":   {config: gcp, id: "gcp", options: `{"project": "x"}`},
 		"config with an empty provider":  {config: `{"provider": {}}`, fails: true},
 		"broken config despite the flag": {config: `{`, flag: "aws", fails: true},
 	} {
@@ -33,7 +33,7 @@ func TestResolveProviderSources(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			p, err := Resolve(ResolveOptions{Dir: dir, Provider: ProviderID(tc.flag)})
+			p, err := Resolve(ResolveOptions{Dir: dir, Provider: tc.flag})
 			if (err != nil) != tc.fails {
 				t.Fatalf("err = %v, want failure %v", err, tc.fails)
 			}
@@ -41,7 +41,7 @@ func TestResolveProviderSources(t *testing.T) {
 				return
 			}
 			got := p.Provider
-			if string(got.ID) != tc.id || string(got.Options) != tc.options {
+			if got.ID != tc.id || string(got.Options) != tc.options {
 				t.Errorf("got %s %s, want %s %s", got.ID, got.Options, tc.id, tc.options)
 			}
 		})

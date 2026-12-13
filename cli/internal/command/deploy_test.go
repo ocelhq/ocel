@@ -1,33 +1,46 @@
 package command
 
 import (
+	"bytes"
+	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/clierror"
-	"github.com/ocelhq/ocel/cli/internal/deploy"
+	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
-func runOcel(t *testing.T, args ...string) error {
+func runOcel(t *testing.T, args ...string) (stdout string, err error) {
 	t.Helper()
+	var out, log bytes.Buffer
 	cmd := newRootCmd()
 	cmd.SetArgs(args)
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	return cmd.ExecuteContext(t.Context())
+	cmd.SetOut(&out)
+	cmd.SetErr(&log)
+	err = cmd.ExecuteContext(t.Context())
+	t.Log(log.String())
+	return out.String(), err
+}
+
+func useOnlyTheFakeProvider(t *testing.T) {
+	t.Helper()
+	real := providers
+	providers = map[string]provider.Open{"fake": func(context.Context, provider.Settings) (provider.Provider, error) { return fake.New(), nil }}
+	t.Cleanup(func() { providers = real })
 }
 
 func enterExpressApp(t *testing.T) {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	for name, content := range map[string]string{
-		"package.json":                      `{"name": "api", "dependencies": {"express": "5"}}`,
+		"package.json":                      `{"name": "api", "type": "module"}`,
 		"index.js":                          `import express from "express"; express().listen(3000)`,
 		"node_modules/express/package.json": `{"main": "index.js"}`,
 		"node_modules/express/index.js":     `module.exports = () => require("http").createServer()`,
+		"ocel.json":                         `{"framework": "express"}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatal(err)
@@ -38,25 +51,31 @@ func enterExpressApp(t *testing.T) {
 	}
 }
 
-func TestDeployAcceptsProvider(t *testing.T) {
+func TestDeployPrintsOnlyTheURLToStdout(t *testing.T) {
+	useOnlyTheFakeProvider(t)
 	for _, flag := range []string{"--provider", "-p"} {
 		t.Run(flag, func(t *testing.T) {
 			enterExpressApp(t)
-			if err := runOcel(t, "deploy", flag, "aws"); !errors.Is(err, deploy.ErrNotImplemented) {
-				t.Fatalf("got %v, want ErrNotImplemented", err)
+			stdout, err := runOcel(t, "deploy", flag, "fake")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "https://api-production.example\n"; stdout != want {
+				t.Errorf("stdout = %q, want %q", stdout, want)
 			}
 		})
 	}
 }
 
 func TestRefusalsCarryACodeAndAHint(t *testing.T) {
+	useOnlyTheFakeProvider(t)
 	for name, tc := range map[string]struct {
 		args []string
 		code clierror.Code
 		hint string
 	}{
-		"no provider":         {[]string{"deploy"}, clierror.NoProvider, "use --provider (available: aws)"},
-		"unknown provider":    {[]string{"deploy", "-p", "gcp"}, clierror.UnknownProvider, "available: aws"},
+		"no provider":         {[]string{"deploy"}, clierror.NoProvider, "use --provider (available: fake)"},
+		"unknown provider":    {[]string{"deploy", "-p", "gcp"}, clierror.UnknownProvider, "available: fake"},
 		"unknown command":     {[]string{"deplo"}, clierror.InvalidUsage, "run ocel --help"},
 		"unknown flag":        {[]string{"deploy", "--prod"}, clierror.InvalidUsage, "run ocel deploy --help"},
 		"unexpected argument": {[]string{"deploy", "web"}, clierror.InvalidUsage, "run ocel deploy --help"},
@@ -64,7 +83,7 @@ func TestRefusalsCarryACodeAndAHint(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			enterExpressApp(t)
 			var coded *clierror.Error
-			if err := runOcel(t, tc.args...); !errors.As(err, &coded) || coded.Code != tc.code || coded.Hint != tc.hint {
+			if _, err := runOcel(t, tc.args...); !errors.As(err, &coded) || coded.Code != tc.code || coded.Hint != tc.hint {
 				t.Fatalf("got %#v, want code %s and hint %q", err, tc.code, tc.hint)
 			}
 		})

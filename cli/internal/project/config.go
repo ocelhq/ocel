@@ -22,7 +22,7 @@ type config struct {
 }
 
 type providerConfig struct {
-	ID      ProviderID
+	ID      string
 	Options json.RawMessage
 }
 
@@ -31,7 +31,7 @@ func (p *providerConfig) UnmarshalJSON(raw []byte) error {
 		return nil
 	}
 
-	var keyed map[ProviderID]json.RawMessage
+	var keyed map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &keyed); err != nil || len(keyed) != 1 {
 		return errors.New(`"provider" must be a name, like "aws", or one name with its options, like {"aws": {}}`)
 	}

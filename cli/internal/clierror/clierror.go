@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/ocelhq/ocel/cli/internal/interrupt"
+	"github.com/ocelhq/ocel/pkg/provider"
 )
 
 type Code string
@@ -21,6 +22,7 @@ const (
 	FrameworkUnsupported     Code = "framework_unsupported"
 	EntrypointNotFound       Code = "entrypoint_not_found"
 	BuildFailed              Code = "build_failed"
+	NameTaken                Code = "name_taken"
 	NodeMissing              Code = "node_missing"
 	DependenciesMissing      Code = "dependencies_missing"
 	NativeModuleIncompatible Code = "native_module_incompatible"
@@ -81,13 +83,25 @@ func Print(w io.Writer, err error) {
 		return
 	}
 
-	var coded *Error
-	if !errors.As(err, &coded) {
+	code, hint := describe(err)
+	if code == "" {
 		fmt.Fprintf(w, "Error: %v\n", err)
 		return
 	}
-	fmt.Fprintf(w, "Error: %v (%s)\n", err, coded.Code)
-	if coded.Hint != "" {
-		fmt.Fprintf(w, "Hint: %s\n", coded.Hint)
+	fmt.Fprintf(w, "Error: %v (%s)\n", err, code)
+	if hint != "" {
+		fmt.Fprintf(w, "Hint: %s\n", hint)
 	}
+}
+
+func describe(err error) (code Code, hint string) {
+	var coded *Error
+	if errors.As(err, &coded) {
+		return coded.Code, coded.Hint
+	}
+	var failure *provider.Error
+	if errors.As(err, &failure) {
+		return "provider_" + Code(failure.Kind), failure.Hint
+	}
+	return "", ""
 }

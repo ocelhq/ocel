@@ -223,3 +223,5 @@ cli/platform/dist/
 !cli/internal/build/node/trace/dist/
 cli/internal/build/node/trace/dist/*
 !cli/internal/build/node/trace/dist/.gitkeep
+
+/bin/

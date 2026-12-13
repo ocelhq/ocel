@@ -30,15 +30,15 @@ func write(t *testing.T, dir, name, content string) {
 func TestResolve(t *testing.T) {
 	dir := expressApp(t)
 
-	p, err := Resolve(ResolveOptions{Dir: dir, Provider: ProviderIDAWS})
+	p, err := Resolve(ResolveOptions{Dir: dir, Provider: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Dir != dir {
 		t.Errorf("Dir = %q, want %q", p.Dir, dir)
 	}
-	if p.Provider.ID != ProviderIDAWS {
-		t.Errorf("Provider = %+v, want %s", p.Provider, ProviderIDAWS)
+	if p.Provider.ID != "aws" {
+		t.Errorf("Provider = %+v, want aws", p.Provider)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestResolveMakesDirAbsolute(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p, err := Resolve(ResolveOptions{Dir: ".", Provider: ProviderIDAWS})
+	p, err := Resolve(ResolveOptions{Dir: ".", Provider: "aws"})
 	if err != nil {
 		t.Fatal(err)
 	}

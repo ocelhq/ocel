@@ -1,0 +1,113 @@
+package fake
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+
+	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/provider"
+)
+
+const BrokenHandler = "broken"
+
+type app struct {
+	repository string
+	nextID     int
+	releases   []release
+	live       string
+}
+
+type release struct {
+	id       string
+	response string
+}
+
+type Provider struct {
+	apps map[provider.AppID]*app
+}
+
+var _ provider.Provider = (*Provider)(nil)
+
+func New() *Provider {
+	return &Provider{apps: map[provider.AppID]*app{}}
+}
+
+func (p *Provider) FindRepository(_ context.Context, id provider.AppID) (string, bool, error) {
+	if a := p.apps[id]; a != nil {
+		return a.repository, true, nil
+	}
+	return "", false, nil
+}
+
+func (p *Provider) CreateRelease(_ context.Context, build provider.Build) (provider.Release, error) {
+	function, err := buildoutput.Read(build.Dir)
+	if err != nil {
+		return provider.Release{}, err
+	}
+	response, err := os.ReadFile(filepath.Join(buildoutput.FunctionDir(build.Dir), function.Handler))
+	if err != nil {
+		return provider.Release{}, err
+	}
+	if string(response) == BrokenHandler {
+		return provider.Release{}, provider.Errorf(provider.Unhealthy, "%s doesn't start", build.App.Name)
+	}
+
+	a := p.apps[build.App]
+	if a == nil {
+		a = &app{}
+		p.apps[build.App] = a
+	}
+	a.repository = build.Repository
+	a.nextID++
+	created := release{id: strconv.Itoa(a.nextID), response: string(response)}
+	a.releases = append(a.releases, created)
+	return provider.Release{App: build.App, ID: created.id}, nil
+}
+
+func (p *Provider) Promote(_ context.Context, release provider.Release) (string, error) {
+	a := p.apps[release.App]
+	if a == nil || !a.has(release.ID) {
+		return "", provider.Errorf(provider.Unavailable, "%s has no release %s", release.App.Name, release.ID)
+	}
+	a.live = release.ID
+	return url(release.App), nil
+}
+
+func (p *Provider) DeleteOldReleases(_ context.Context, id provider.AppID, keep int) error {
+	a := p.apps[id]
+	if a == nil {
+		return nil
+	}
+	newest := a.releases[max(0, len(a.releases)-keep):]
+	a.releases = slices.DeleteFunc(slices.Clone(a.releases), func(r release) bool {
+		return r.id != a.live && !slices.Contains(newest, r)
+	})
+	return nil
+}
+
+func (p *Provider) DeleteApp(_ context.Context, id provider.AppID) error {
+	delete(p.apps, id)
+	return nil
+}
+
+func (p *Provider) Get(address string) (response string, ok bool) {
+	for id, a := range p.apps {
+		for _, r := range a.releases {
+			if url(id) == address && r.id == a.live {
+				return r.response, true
+			}
+		}
+	}
+	return "", false
+}
+
+func (a *app) has(id string) bool {
+	return slices.ContainsFunc(a.releases, func(r release) bool { return r.id == id })
+}
+
+func url(id provider.AppID) string {
+	return "https://" + id.Name + "-" + id.Environment + ".example"
+}

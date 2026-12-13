@@ -10,7 +10,7 @@ import (
 
 type ResolveOptions struct {
 	Dir      string
-	Provider ProviderID
+	Provider string
 }
 
 func Resolve(opts ResolveOptions) (Project, error) {
@@ -24,17 +24,12 @@ func Resolve(opts ResolveOptions) (Project, error) {
 		return Project{}, err
 	}
 
-	provider, err := resolveProvider(opts.Provider, cfg.Provider)
-	if err != nil {
-		return Project{}, err
-	}
-
 	app, err := resolveApp(dir, cfg)
 	if err != nil {
 		return Project{}, err
 	}
 
-	return Project{Dir: dir, Apps: []App{app}, Provider: provider}, nil
+	return Project{Dir: dir, Apps: []App{app}, Provider: resolveProvider(opts.Provider, cfg.Provider)}, nil
 }
 
 func resolveDir(dir string) (string, error) {
@@ -55,17 +50,9 @@ func resolveDir(dir string) (string, error) {
 	return abs, nil
 }
 
-func resolveProvider(requested ProviderID, configured *providerConfig) (Provider, error) {
-	var provider Provider
-	if configured != nil {
-		provider = Provider{ID: configured.ID, Options: configured.Options}
+func resolveProvider(requested string, configured *providerConfig) Provider {
+	if configured != nil && (requested == "" || requested == configured.ID) {
+		return Provider{ID: configured.ID, Options: configured.Options}
 	}
-	if requested != "" && requested != provider.ID {
-		provider = Provider{ID: requested}
-	}
-	if provider.ID == "" {
-		return Provider{}, clierror.New(clierror.NoProvider, "no provider specified").
-			WithHint("use --provider (available: %s)", AvailableProviders())
-	}
-	return provider, provider.ID.Validate()
+	return Provider{ID: requested}
 }

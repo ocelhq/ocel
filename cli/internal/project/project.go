@@ -13,7 +13,7 @@ type Project struct {
 }
 
 type Provider struct {
-	ID      ProviderID
+	ID      string
 	Options json.RawMessage
 }
 
