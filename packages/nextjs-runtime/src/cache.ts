@@ -1,7 +1,10 @@
+import type { Store } from "@ocel-internal/platform";
+
 import { fetchPath, packEntry, pagePath, resultPath, unpackEntry } from "./cache-entry.ts";
+import { currentAnswer } from "./cdn.ts";
 import type { Lifetime, Next } from "./next.ts";
 import type { Durations, RevalidatedTags } from "./revalidated-tags.ts";
-import { inFolder, type Storage, type Store } from "./storage.ts";
+import { inFolder } from "./storage.ts";
 
 const keepFor = 2_000;
 const tagsHeader = "x-next-cache-tags";
@@ -16,7 +19,7 @@ export type CacheHandlers = { FetchCache: unknown; DefaultCache: unknown; Remote
 
 export const cacheHandlers = Symbol.for("@next/cache-handlers");
 
-export function createCache({ release, app }: Storage, tags: RevalidatedTags, next: Next) {
+export function createCache(release: Store, tags: RevalidatedTags, next: Next) {
   const entries = recentEntries(inFolder(release, "cache"));
   const rememberLifetime = (key: string, { cacheControl }: Entry) => {
     if (cacheControl) next.rememberLifetime(key.replace(/(\/index)?\/?$/, "") || "/", cacheControl);
@@ -24,7 +27,7 @@ export function createCache({ release, app }: Storage, tags: RevalidatedTags, ne
   const onNode = {
     FetchCache: fetchCache(entries, tags, { onPage: rememberLifetime }),
     DefaultCache: { ...next.memoryCache(memorySize), ...tagMethods(tags) },
-    RemoteCache: remoteCache(inFolder(app, "cache"), tags),
+    RemoteCache: remoteCache(inFolder(release, "cache"), tags),
   };
   const onEdge = { FetchCache: fetchCache(entries, tags, { staleIsMissing: true }) };
   return { onNode, onEdge };
@@ -70,11 +73,16 @@ function recentEntries(store: Store): Entries {
 type Options = { staleIsMissing?: boolean; onPage?: (key: string, entry: Entry) => void };
 
 function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, onPage }: Options) {
+  const check = async (isFetch: boolean) => {
+    if (!isFetch && currentAnswer()?.isShared) return tags.checkNow();
+    await tags.check();
+    return true;
+  };
   return class OcelCache {
     async get(key: string, context: GetContext): Promise<Entry | null> {
       const isFetch = context.kind === "FETCH";
       try {
-        await tags.check();
+        const isCurrent = await check(isFetch);
         const requested = [...(context.tags ?? []), ...(context.softTags ?? [])];
         const named = (entry: Entry) => (isFetch ? requested : tagsOf(entry.value));
         const isExpired = (entry: Entry) => tags.isExpired(named(entry), entry.lastModified);
@@ -82,7 +90,10 @@ function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, o
         const path = isFetch ? fetchPath(key) : pagePath(key);
         const entry = await entries.read(path, (kept) => !isExpired(kept) && !isStale(kept));
         if (!entry || isExpired(entry) || (staleIsMissing && isStale(entry))) return null;
-        if (!isFetch) onPage?.(key, entry);
+        if (!isFetch) {
+          onPage?.(key, entry);
+          describePage(key, entry, entry.lastModified, isCurrent);
+        }
         return { ...entry };
       } catch (error) {
         console.error(`reading ${key} from the cache:`, error);
@@ -92,10 +103,13 @@ function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, o
 
     async set(key: string, value: Value | null, context: SetContext): Promise<void> {
       const isFetch = context.fetchCache || value?.kind === "FETCH";
-      const entry = isFetch
-        ? { lastModified: Date.now(), value: value && { ...value, tags: context.tags ?? [] } }
-        : { lastModified: Date.now(), value, cacheControl: context.cacheControl };
-      await entries.write(isFetch ? fetchPath(key) : pagePath(key), entry);
+      if (isFetch) {
+        const named = value && { ...value, tags: context.tags ?? [] };
+        return entries.write(fetchPath(key), { lastModified: Date.now(), value: named });
+      }
+      const entry = { lastModified: Date.now(), value, cacheControl: context.cacheControl };
+      await entries.write(pagePath(key), entry);
+      describePage(key, entry, currentAnswer()?.startedAt ?? entry.lastModified, await check(isFetch));
     }
 
     revalidateTag(revalidated: string | string[], durations?: Durations): Promise<void> {
@@ -104,6 +118,11 @@ function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, o
 
     resetRequestCache(): void {}
   };
+}
+
+function describePage(key: string, entry: Entry, since: number, isCurrent: boolean): void {
+  const answer = currentAnswer();
+  if (answer) answer.page = { key, tags: tagsOf(entry.value), since, isCurrent };
 }
 
 export function tagsOf(value: Value | null): string[] {

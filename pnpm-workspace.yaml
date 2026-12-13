@@ -1,4 +1,5 @@
 packages:
   - packages/*
+  - platform/aws/compute/node
 allowBuilds:
   esbuild: true

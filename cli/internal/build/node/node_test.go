@@ -29,7 +29,7 @@ func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir st
 	outputDir := dotocel.Output(appDir, "api")
 	var out strings.Builder
 	ctx := progress.WithObserver(t.Context(), func(e progress.Event) { fmt.Fprintln(&out, e.Text) })
-	if err := build.Run(ctx, builder, appDir, "", outputDir); err != nil {
+	if err := build.Run(ctx, builder, build.App{Dir: appDir}, outputDir); err != nil {
 		return "", buildoutput.Function{}, out.String(), err
 	}
 	output, err := buildoutput.Read(outputDir)

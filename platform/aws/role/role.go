@@ -2,7 +2,6 @@ package role
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -14,14 +13,26 @@ import (
 	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
+	"github.com/ocelhq/ocel/platform/aws/iampolicy"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
 const (
-	roleType      = "aws:iam:Role"
-	trustLambda   = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
-	logPolicyName = "logs"
+	roleType    = "aws:iam:Role"
+	trustLambda = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`
+	policyName  = "access"
 )
+
+type Access struct {
+	LogGroups []string
+	Files     *Files
+}
+
+type Files struct {
+	Bucket          string
+	Prefix          string
+	DistributionARN string
+}
 
 type Roles struct {
 	account account.Account
@@ -32,7 +43,7 @@ func New(a account.Account) *Roles {
 	return &Roles{account: a, client: iam.NewFromConfig(a.Config)}
 }
 
-func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]string, logGroups []string) (arn string, err error) {
+func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]string, access Access) (arn string, err error) {
 	name, path := naming.Role(app, r.account.Region), naming.RolePath(app, r.account.Region)
 	var iamTags []types.Tag
 	for key, value := range tags {
@@ -50,13 +61,8 @@ func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]
 		}
 	}
 
-	policy, err := r.writeLogsPolicy(logGroups)
-	if err != nil {
+	if err := r.ensurePolicy(ctx, name, access); err != nil {
 		return "", err
-	}
-	_, err = r.client.PutRolePolicy(ctx, &iam.PutRolePolicyInput{RoleName: &name, PolicyName: aws.String(logPolicyName), PolicyDocument: &policy})
-	if err != nil {
-		return "", apierror.Wrap(err, "let the role %s write logs", name)
 	}
 	return fmt.Sprintf("arn:%s:iam::%s:role%s%s", r.account.Partition, r.account.ID, path, name), nil
 }
@@ -106,9 +112,18 @@ func (r *Roles) ListResources(ctx context.Context, app provider.AppID) ([]resour
 
 func (r *Roles) Delete(ctx context.Context, app provider.AppID) error {
 	name := naming.Role(app, r.account.Region)
-	_, err := r.client.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{RoleName: &name, PolicyName: aws.String(logPolicyName)})
-	if apierror.IgnoreNotFound(err) != nil {
-		return apierror.Wrap(err, "delete the policy of the role %s", name)
+	policies, err := r.client.ListRolePolicies(ctx, &iam.ListRolePoliciesInput{RoleName: &name})
+	if apierror.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return apierror.Wrap(err, "list the policies of the role %s", name)
+	}
+	for _, policy := range policies.PolicyNames {
+		_, err := r.client.DeleteRolePolicy(ctx, &iam.DeleteRolePolicyInput{RoleName: &name, PolicyName: &policy})
+		if apierror.IgnoreNotFound(err) != nil {
+			return apierror.Wrap(err, "delete the policy of the role %s", name)
+		}
 	}
 	_, err = r.client.DeleteRole(ctx, &iam.DeleteRoleInput{RoleName: &name})
 	if apierror.IsNotFound(err) {
@@ -121,19 +136,28 @@ func (r *Roles) Delete(ctx context.Context, app provider.AppID) error {
 	return nil
 }
 
-func (r *Roles) writeLogsPolicy(logGroups []string) (string, error) {
-	type statement struct {
-		Effect   string
-		Action   []string
-		Resource []string
+func (r *Roles) ensurePolicy(ctx context.Context, name string, access Access) error {
+	var logs []string
+	for _, group := range access.LogGroups {
+		logs = append(logs, r.account.ARN("logs", "log-group:"+group+":*"))
 	}
-	allow := statement{Effect: "Allow", Action: []string{"logs:CreateLogStream", "logs:PutLogEvents"}}
-	for _, group := range logGroups {
-		allow.Resource = append(allow.Resource, r.account.ARN("logs", "log-group:"+group+":*"))
+	statements := []iampolicy.Statement{{Action: []string{"logs:CreateLogStream", "logs:PutLogEvents"}, Resource: logs}}
+	if access.Files != nil {
+		bucket := fmt.Sprintf("arn:%s:s3:::%s", r.account.Partition, access.Files.Bucket)
+		statements = append(statements,
+			iampolicy.Statement{Action: []string{"s3:GetObject", "s3:PutObject"}, Resource: []string{bucket + "/" + access.Files.Prefix + "*"}},
+			iampolicy.Statement{
+				Action:    []string{"s3:ListBucket"},
+				Resource:  []string{bucket},
+				Condition: iampolicy.Condition{"StringLike": {"s3:prefix": access.Files.Prefix + "*"}},
+			},
+			iampolicy.Statement{Action: []string{"cloudfront:CreateInvalidation"}, Resource: []string{access.Files.DistributionARN}},
+		)
 	}
-	raw, err := json.Marshal(struct {
-		Version   string
-		Statement []statement
-	}{"2012-10-17", []statement{allow}})
-	return string(raw), err
+	policy, err := iampolicy.Write(statements...)
+	if err != nil {
+		return err
+	}
+	_, err = r.client.PutRolePolicy(ctx, &iam.PutRolePolicyInput{RoleName: &name, PolicyName: aws.String(policyName), PolicyDocument: &policy})
+	return apierror.Wrap(err, "write the policy of the role %s", name)
 }

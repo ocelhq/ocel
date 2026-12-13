@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 
-import type { Store } from "./storage.ts";
+import type { Store } from "@ocel-internal/platform";
 
 export type Revalidated = { stale?: number; expired?: number };
 export type Durations = { expire?: number };
@@ -19,6 +19,7 @@ const outsideAnyRender = AsyncLocalStorage.snapshot();
 export class RevalidatedTags {
   readonly #store: Store;
   readonly #nextTags: Map<string, Revalidated>;
+  readonly #onSaved: (tags: string[]) => void;
   #known: Saved = { before: 0, tags: {} };
   #version: string | undefined;
   #checkedAt = 0;
@@ -26,28 +27,39 @@ export class RevalidatedTags {
   #isSaved = true;
   #saving: Promise<void> | undefined;
 
-  constructor(store: Store, nextTags: Map<string, Revalidated>) {
+  constructor(store: Store, nextTags: Map<string, Revalidated>, onSaved: (tags: string[]) => void) {
     this.#store = store;
     this.#nextTags = nextTags;
+    this.#onSaved = onSaved;
   }
 
   check(): Promise<void> {
     if (Date.now() - this.#checkedAt < checkAfter) return this.#checking ?? Promise.resolve();
     this.#checkedAt = Date.now();
-    const load = outsideAnyRender(() => this.#load()).catch((error) =>
-      console.error("reading revalidated tags:", error),
-    );
-    const giveUp = new AbortController();
-    const checking = Promise.race([load, wait(longestCheck, undefined, { signal: giveUp.signal }).catch(() => {})]);
-    this.#checking = checking.finally(() => {
-      giveUp.abort();
+    const checking = this.checkNow().then(() => {
       this.#checking = undefined;
     });
-    return this.#checking;
+    this.#checking = checking;
+    return checking;
   }
 
-  revalidate(tags: string[], durations?: Durations): Promise<void> {
-    if (tags.length === 0) return Promise.resolve();
+  async checkNow(): Promise<boolean> {
+    const load = outsideAnyRender(() => this.#load()).then(
+      () => true,
+      (error) => {
+        console.error("reading revalidated tags:", error);
+        return false;
+      },
+    );
+    const giveUp = new AbortController();
+    const tooLong = wait(longestCheck, false, { signal: giveUp.signal }).catch(() => false);
+    const isCurrent = await Promise.race([load, tooLong]);
+    giveUp.abort();
+    return isCurrent;
+  }
+
+  async revalidate(tags: string[], durations?: Durations): Promise<void> {
+    if (tags.length === 0) return;
     const now = Date.now();
     const expired = durations?.expire === undefined ? undefined : now + durations.expire * 1000;
     const record = durations ? { stale: now, expired } : { expired: now };
@@ -56,7 +68,8 @@ export class RevalidatedTags {
     this.#saving ??= outsideAnyRender(() => this.#save()).finally(() => {
       this.#saving = undefined;
     });
-    return this.#saving;
+    await this.#saving;
+    this.#onSaved(tags);
   }
 
   isExpired(tags: string[], since: number): boolean {

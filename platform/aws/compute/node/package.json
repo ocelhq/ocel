@@ -1,0 +1,13 @@
+{
+  "name": "@ocel-internal/aws-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "test": "node --test",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@ocel-internal/platform": "workspace:*"
+  }
+}

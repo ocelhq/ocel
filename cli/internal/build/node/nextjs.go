@@ -32,7 +32,8 @@ type nextjsBuild struct {
 		Path string `json:"path"`
 		Type string `json:"type"`
 	} `json:"staticFiles"`
-	MaxDuration int `json:"maxDuration"`
+	MaxDuration int               `json:"maxDuration"`
+	Edge        *buildoutput.Edge `json:"edge"`
 
 	app []byte
 }
@@ -120,7 +121,7 @@ func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
 		return nextjsBuild{}, err
 	}
 
-	env := append(os.Environ(), "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir)
+	env := append(os.Environ(), "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir, "NEXT_DEPLOYMENT_ID="+in.Release)
 	if err := runBuildScript(ctx, in.AppDir, env); err != nil {
 		var refusal nextjsRefusal
 		if readJSON(filepath.Join(dir, "refusal.json"), &refusal) == nil {
@@ -160,6 +161,7 @@ func writeNextjs(in build.Input, built nextjsBuild) (buildoutput.Output, error) 
 
 	output := buildoutput.Output{Function: nodeFunction(filepath.Join(built.RuntimeDir, "server.mjs"), relative(built.Root, in.AppDir))}
 	output.Function.MaxDuration = built.MaxDuration
+	output.Edge = built.Edge
 	for _, file := range built.StaticFiles {
 		if err := copyFile(file.File, filepath.Join(in.StaticDir, filepath.FromSlash(file.Path)), built.Root); err != nil {
 			return buildoutput.Output{}, err

@@ -35,18 +35,20 @@ const adapter: NextAdapter = {
   modifyConfig(config, { phase }) {
     if (phase !== productionBuild) return config;
     refuse(refuseConfig(config));
-    return { ...config, experimental: { ...config.experimental, trustHostHeader: true } };
+    const deploymentId = process.env.NEXT_DEPLOYMENT_ID || config.deploymentId;
+    return { ...config, deploymentId, experimental: { ...config.experimental, trustHostHeader: true } };
   },
 
   async onBuildComplete(complete) {
     refuse(refuseOutputs(complete.outputs));
     const require = createRequire(join(complete.projectDir, "package.json"));
-    const { app, files, staticFiles, maxDuration } = await readBuild(complete, require);
+    const { app, edge, files, staticFiles, maxDuration } = await readBuild(complete, require);
     await savePrerenders(complete.distDir, folder("OCEL_NEXTJS_CACHE_DIR"), require);
     write("app.json", app);
     write("build.json", {
       root: complete.repoRoot,
       runtimeDir: relative(complete.repoRoot, join(complete.distDir, "ocel")).split(sep).join("/"),
+      edge,
       files,
       staticFiles,
       maxDuration,

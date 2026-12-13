@@ -41,11 +41,11 @@ func newCheckEndpoint() string {
 	return checkEndpointPrefix + strings.ToLower(rand.Text()[:8])
 }
 
-func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revision, endpoint string) (err error) {
+func (f *Functions) checkHealth(ctx context.Context, p compute.Package, revision, endpoint string) (err error) {
 	ctx, end := progress.Start(ctx, "health check")
 	defer end(&err)
+	app := p.Build.App
 	name := naming.Function(app)
-	defer func() { _ = f.deleteEndpoint(context.WithoutCancel(ctx), name, endpoint) }()
 	if err := f.deleteAbandonedChecks(ctx, name); err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revisio
 
 	started := time.Now()
 	for {
-		response, err := f.signedRequest(ctx, url)
+		response, err := f.signedRequest(ctx, url, time.Duration(p.Timeout()+5)*time.Second)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -146,8 +146,8 @@ func (f *Functions) readLogs(ctx context.Context, group, revision string, since 
 	return lines[max(0, len(lines)-logLines):]
 }
 
-func (f *Functions) signedRequest(ctx context.Context, url string) (*http.Response, error) {
-	ctx, cancel := context.WithTimeout(ctx, (requestTimeout+5)*time.Second)
+func (f *Functions) signedRequest(ctx context.Context, url string, timeout time.Duration) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/", nil)
 	if err != nil {

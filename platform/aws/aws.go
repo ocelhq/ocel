@@ -13,6 +13,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
+	"github.com/ocelhq/ocel/platform/aws/cloudfront"
 	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/compute/eventfunction"
 	"github.com/ocelhq/ocel/platform/aws/compute/webfunction"
@@ -34,7 +35,14 @@ type Provider struct {
 	preference preference
 	roles      *role.Roles
 	services   map[string]compute.Service
-	promoted   map[provider.AppID]string
+	edges      *cloudfront.Edges
+	bucket     *account.Bucket
+	created    map[provider.AppID]created
+}
+
+type created struct {
+	kind string
+	edge *edge
 }
 
 var _ provider.Provider = (*Provider)(nil)
@@ -61,7 +69,9 @@ func Open(ctx context.Context, options json.RawMessage) (provider.Provider, erro
 			webKind:   webfunction.New(a, bucket),
 			eventKind: eventfunction.New(a, bucket),
 		},
-		promoted: map[provider.AppID]string{},
+		edges:   cloudfront.New(a, bucket),
+		bucket:  bucket,
+		created: map[provider.AppID]created{},
 	}, nil
 }
 
@@ -95,15 +105,26 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 		return provider.Release{}, err
 	}
 
-	tags := naming.Tags(build.App, build.Repository)
-	roleARN, err := p.roles.Ensure(ctx, build.App, tags, p.logGroups(build.App))
+	pkg := compute.Package{Build: build, Function: output.Function, Tags: naming.Tags(build.App, build.Repository)}
+	access := role.Access{LogGroups: p.logGroups(build.App)}
+	var behind *edge
+	if output.Edge != nil {
+		behind, err = p.prepareEdge(ctx, build, output, pkg)
+		if err != nil {
+			return provider.Release{}, err
+		}
+		pkg.Edge, pkg.Environment = behind.distribution.ARN, behind.environment
+		access.Files = &behind.files
+	}
+	pkg.RoleARN, err = p.roles.Ensure(ctx, build.App, pkg.Tags, access)
 	if err != nil {
 		return provider.Release{}, err
 	}
-	id, err := p.services[kind].CreateRelease(ctx, compute.Package{Build: build, Function: output.Function, RoleARN: roleARN, Tags: tags})
+	id, err := p.services[kind].CreateRelease(ctx, pkg)
 	if err != nil {
 		return provider.Release{}, err
 	}
+	p.created[build.App] = created{kind: kind, edge: behind}
 	return provider.Release{App: build.App, ID: kind + "/" + id}, nil
 }
 
@@ -113,16 +134,14 @@ func (p *Provider) Promote(ctx context.Context, release provider.Release) (strin
 	if !ok {
 		return "", fmt.Errorf("%q is not a release on AWS", release.ID)
 	}
-	url, err := service.Promote(ctx, release.App, id)
-	if err != nil {
-		return "", err
+	if behind := p.created[release.App].edge; behind != nil {
+		return p.promoteEdge(ctx, service, release.App, behind)
 	}
-	p.promoted[release.App] = kind
-	return url, nil
+	return service.Promote(ctx, release.App, id)
 }
 
 func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
-	live, ok := p.promoted[app]
+	live, ok := p.created[app]
 	for kind, service := range p.services {
 		exists, err := service.Exists(ctx, app)
 		if err != nil {
@@ -130,20 +149,26 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, ke
 		}
 		switch {
 		case !exists:
-		case ok && kind != live:
+		case ok && kind != live.kind:
 			err = service.Delete(ctx, app)
 		default:
-			err = service.DeleteOldReleases(ctx, app, keep)
+			err = service.DeleteOldReleases(ctx, app, keep, live.edge != nil)
 		}
 		if err != nil {
 			return err
 		}
 	}
-	return nil
+	if live.edge == nil {
+		return p.deleteEdge(ctx, app)
+	}
+	return p.deleteOldFiles(ctx, p.services[live.kind], app)
 }
 
 func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error) {
-	var resources []resource.Resource
+	resources, err := p.listEdgeResources(ctx, app)
+	if err != nil {
+		return nil, err
+	}
 	for _, kind := range kinds {
 		found, err := p.services[kind].ListResources(ctx, app)
 		if err != nil {
@@ -156,6 +181,9 @@ func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]res
 }
 
 func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
+	if err := p.deleteEdge(ctx, app); err != nil {
+		return err
+	}
 	for _, kind := range kinds {
 		if err := p.services[kind].Delete(ctx, app); err != nil {
 			return err

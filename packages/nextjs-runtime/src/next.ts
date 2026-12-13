@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { Duplex } from "node:stream";
 import type { UrlWithParsedQuery } from "node:url";
 
 import type * as BodyStreams from "next/dist/server/body-streams.js";
@@ -13,6 +14,7 @@ import type * as Headers from "next/dist/server/lib/server-ipc/utils.js";
 import type * as Sandbox from "next/dist/server/web/sandbox/sandbox.js";
 
 export const usedNextModules = [
+  "next/dist/compiled/compression",
   "next/dist/server/node-environment",
   "next/dist/server/body-streams",
   "next/dist/server/lib/cache-handlers/default",
@@ -30,6 +32,7 @@ type EdgeParams = Omit<Parameters<typeof Sandbox.getRuntimeContext>[0], "request
 
 export type Next = {
   require: NodeJS.Require;
+  compress(req: IncomingMessage, res: ServerResponse): void;
   removeInternalHeaders(headers: IncomingMessage["headers"]): void;
   replayableBody: typeof BodyStreams.getCloneableBody;
   edgeContext(params: EdgeParams): ReturnType<typeof Sandbox.getRuntimeContext>;
@@ -45,12 +48,26 @@ export type Next = {
   ): Promise<unknown>;
 };
 
+type Compression = () => (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+
+function stopCompressing(res: ServerResponse): void {
+  const compressor: unknown = res.on("drain", () => {});
+  if (compressor !== res && compressor instanceof Duplex) compressor.destroy();
+}
+
 export function loadNext(projectDir: string): Next {
   const require = createRequire(join(projectDir, "package.json"));
   require("next/dist/server/node-environment");
   const load = <T>(module: (typeof usedNextModules | typeof usedEdgeModules)[number]) => require(module) as T;
+  const compression = load<Compression>("next/dist/compiled/compression")();
   return {
     require,
+    compress(req, res) {
+      compression(req, res, () => {});
+      res.once("close", () => {
+        if (!res.writableFinished) stopCompressing(res);
+      });
+    },
     get removeInternalHeaders() {
       return load<typeof Headers>("next/dist/server/lib/server-ipc/utils").filterInternalHeaders;
     },

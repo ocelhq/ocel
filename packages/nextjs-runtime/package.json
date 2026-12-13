@@ -9,9 +9,11 @@
   },
   "scripts": {
     "build": "node build.ts",
+    "test": "node --test",
     "typecheck": "tsc"
   },
   "devDependencies": {
+    "@ocel-internal/platform": "workspace:*",
     "@next/routing": "16.5.1",
     "next": "16.5.1",
     "react": "19.1.10",

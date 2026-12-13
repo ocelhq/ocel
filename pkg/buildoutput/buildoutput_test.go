@@ -13,6 +13,10 @@ func TestReadReturnsWhatWriteWrote(t *testing.T) {
 	want := Output{
 		Function: Function{Runtime: RuntimeNode24, Handler: "apps/api/dist/main.js", LauncherType: "Nodejs", WorkingDirectory: "apps/api", MaxDuration: 60},
 		Static:   []StaticFile{{Path: "_next/static/app.js", ContentType: "application/javascript"}, {Path: "logo", ContentType: "image/svg+xml"}},
+		Edge: &Edge{
+			Immutable: []string{"/_next/static/"},
+			Never:     []Rule{{Path: "^/admin", Missing: []Condition{{Type: "cookie", Key: "session"}}}},
+		},
 	}
 	if err := Write(dir, want); err != nil {
 		t.Fatal(err)

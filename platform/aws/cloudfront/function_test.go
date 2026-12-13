@@ -1,0 +1,121 @@
+package cloudfront
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"testing"
+
+	"github.com/ocelhq/ocel/pkg/buildoutput"
+)
+
+type viewerRequest struct {
+	Method      string            `json:"method,omitempty"`
+	URI         string            `json:"uri"`
+	Headers     map[string]string `json:"headers,omitempty"`
+	Cookies     map[string]string `json:"cookies,omitempty"`
+	Querystring map[string]string `json:"querystring,omitempty"`
+}
+
+type routed struct {
+	Origin string `json:"origin"`
+	URI    string `json:"uri"`
+	Key    string `json:"key"`
+	Shared bool   `json:"shared"`
+	Status int    `json:"status"`
+}
+
+func aRelease() Release {
+	edge := buildoutput.Edge{
+		Immutable: []string{"/_next/static/"},
+		Shared:    []string{"/", "/about", "/blog/*", "/docs/**", "/account", "/beta"},
+		Never: []buildoutput.Rule{
+			{Path: `^\/admin`},
+			{Path: `^\/account$`, Missing: []buildoutput.Condition{{Type: "cookie", Key: "session"}}},
+			{Path: `^\/beta$`, Has: []buildoutput.Condition{{Type: "query", Key: "on", Value: "y.s"}}},
+		},
+		VaryBy:         []string{"rsc", "next-router-prefetch"},
+		PrivateCookies: []string{"draft"},
+	}
+	edge.Release = buildoutput.ReleaseParameters{Header: "x-deployment-id", Query: "dpl"}
+	return Release{ID: "new", Hosts: map[string]string{"new": "new.host", "old": "old.host"}, Timeout: 30, Edge: edge}
+}
+
+func route(t *testing.T, r routes, requests ...viewerRequest) []routed {
+	t.Helper()
+	code, err := r.function()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, err := json.Marshal(map[string]any{"code": string(code), "requests": requests})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", "testdata/run.mjs")
+	cmd.Stdin, cmd.Stderr = bytes.NewReader(input), os.Stderr
+	raw, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answers []routed
+	if err := json.Unmarshal(raw, &answers); err != nil {
+		t.Fatal(err)
+	}
+	return answers
+}
+
+func TestTheEdgeRoutesARequest(t *testing.T) {
+	shared := func(uri, key string) routed { return routed{Origin: "new.host", URI: uri, Key: key, Shared: true} }
+	alone := func(uri string) routed { return routed{Origin: "new.host", URI: uri, Key: "unique"} }
+	cases := map[string]struct {
+		request viewerRequest
+		want    routed
+	}{
+		"a page":                               {viewerRequest{URI: "/about"}, shared("/about", "new||")},
+		"a page with a trailing slash":         {viewerRequest{URI: "/about/"}, shared("/about/", "new||")},
+		"a page for the router":                {viewerRequest{URI: "/about", Headers: map[string]string{"rsc": "1"}}, shared("/about", "new|1|")},
+		"a dynamic page":                       {viewerRequest{URI: "/blog/a"}, shared("/blog/a", "new||")},
+		"a page one level too deep":            {viewerRequest{URI: "/blog/a/b"}, alone("/blog/a/b")},
+		"a page in a folder":                   {viewerRequest{URI: "/docs/a/b"}, shared("/docs/a/b", "new||")},
+		"a folder itself":                      {viewerRequest{URI: "/docs"}, alone("/docs")},
+		"a page nobody shares":                 {viewerRequest{URI: "/cart"}, alone("/cart")},
+		"a POST":                               {viewerRequest{Method: "POST", URI: "/about"}, alone("/about")},
+		"a draft":                              {viewerRequest{URI: "/about", Cookies: map[string]string{"draft": "x"}}, alone("/about")},
+		"a page that needs a session":          {viewerRequest{URI: "/account"}, alone("/account")},
+		"a page that needs a session, spelled": {viewerRequest{URI: "/%61ccount"}, alone("/%61ccount")},
+		"a page that needs a session, with it": {viewerRequest{URI: "/account", Cookies: map[string]string{"session": "x"}}, shared("/account", "new||")},
+		"a rule that asks for a query":         {viewerRequest{URI: "/beta", Querystring: map[string]string{"on": "%79es"}}, alone("/beta")},
+		"a rule whose query differs":           {viewerRequest{URI: "/beta", Querystring: map[string]string{"on": "no"}}, shared("/beta", "new||")},
+		"a file":                               {viewerRequest{URI: "/_next/static/a.js"}, routed{Origin: "files", URI: "/new/static/_next/static/a.js", Key: "file"}},
+		"an older release's file":              {viewerRequest{URI: "/_next/static/a.js", Querystring: map[string]string{"dpl": "old"}}, routed{Origin: "files", URI: "/old/static/_next/static/a.js", Key: "file"}},
+		"an older release's page":              {viewerRequest{URI: "/about", Headers: map[string]string{"x-deployment-id": "old"}}, routed{Origin: "old.host", URI: "/about", Key: "unique"}},
+		"a release that is gone":               {viewerRequest{URI: "/about", Headers: map[string]string{"x-deployment-id": "constructor"}}, shared("/about", "new||")},
+		"a visitor who claims to be the edge":  {viewerRequest{URI: "/cart", Headers: map[string]string{"x-ocel-shared": "1"}}, alone("/cart")},
+		"a check":                              {viewerRequest{URI: "/", Headers: map[string]string{"ocel-release": "?"}}, routed{Origin: "files", Status: 204}},
+	}
+	var names []string
+	var requests []viewerRequest
+	for name, c := range cases {
+		names, requests = append(names, name), append(requests, c.request)
+	}
+	for i, got := range route(t, routesOf(aRelease()), requests...) {
+		if want := cases[names[i]].want; got != want {
+			t.Errorf("%s: got %+v, want %+v", names[i], got, want)
+		}
+	}
+}
+
+func TestTheEdgeSharesNothingWhenItCannotTell(t *testing.T) {
+	unreadable := aRelease()
+	unreadable.Edge.Never = []buildoutput.Rule{{Path: "(?<=lookbehind"}}
+	for name, r := range map[string]routes{
+		"a rule it can't read": routesOf(unreadable),
+		"more rules than fit":  routesOf(aRelease()).sharingNothing(),
+	} {
+		answers := route(t, r, viewerRequest{URI: "/about"}, viewerRequest{URI: "/_next/static/a.js"})
+		if answers[0].Shared || answers[0].Key != "unique" || answers[1].Origin != "files" {
+			t.Errorf("%s: got %+v", name, answers)
+		}
+	}
+}

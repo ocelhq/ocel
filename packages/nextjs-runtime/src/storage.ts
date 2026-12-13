@@ -2,14 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-export type Stored = { body: Buffer; version: string };
+import type { Platform, Store } from "@ocel-internal/platform";
 
-export type Store = {
-  read(path: string, unless?: { version: string }): Promise<Stored | "unchanged" | undefined>;
-  write(path: string, body: Buffer, replacing?: { version: string | undefined }): Promise<boolean>;
-};
-
-export type Storage = { release: Store; app: Store };
+export const folderPlatform = (dir: string): Platform => ({
+  release: folderStore(join(dir, "release")),
+  app: folderStore(join(dir, "app")),
+  waitUntil() {},
+});
 
 export function folderStore(dir: string): Store {
   let writing: Promise<unknown> = Promise.resolve();

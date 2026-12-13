@@ -138,6 +138,14 @@ func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
 		wantSameResponse(t, submitAction(t, ours), submitAction(t, reference), nil)
 	})
 	t.Run("a page that streams", func(t *testing.T) { wantStreamed(t, ours) })
+	t.Run("a page for a browser that decompresses", func(t *testing.T) {
+		gzip := map[string]string{"accept-encoding": "gzip"}
+		for path, want := range map[string]string{"/time": "gzip", "/robots.txt": "", "/stream": "gzip"} {
+			if got := send(t, ours, request{path: path, headers: gzip}).headers["Content-Encoding"]; strings.Join(got, "") != want {
+				t.Errorf("%s is encoded as %q, want %q", path, got, want)
+			}
+		}
+	})
 	t.Run("work after the answer", func(t *testing.T) {
 		send(t, ours, request{path: "/api/after"})
 		time.Sleep(time.Second)

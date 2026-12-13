@@ -3,33 +3,37 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { parse } from "node:url";
 
+import type { Platform } from "@ocel-internal/platform";
+
 import type { App, Entry } from "./app.ts";
 import { cacheHandlers, createCache } from "./cache.ts";
+import { type Answer, answerWith, createClear, currentAnswer } from "./cdn.ts";
 import { type Context, loadEntries } from "./entry.ts";
 import { sendFile } from "./files.ts";
 import { hasBody, origin, replaceHeaders, send, setHeaders, webHeaders, webRequest } from "./http.ts";
 import { loadNext } from "./next.ts";
 import { RevalidatedTags } from "./revalidated-tags.ts";
 import { createRouter, type Decision } from "./router.ts";
-import { inFolder, type Storage } from "./storage.ts";
+import { inFolder } from "./storage.ts";
 
 const neverCache = "private, no-cache, no-store, max-age=0, must-revalidate";
 const currentDir = ".";
 
-export function createHandler(app: App, storage: Storage): RequestListener {
+export function createHandler(app: App, platform: Platform): RequestListener {
+  const waitUntil = (work: Promise<unknown>) => {
+    platform.waitUntil(work.catch((error) => console.error(error)));
+  };
+
   const next = loadNext(join(app.root, app.projectDir));
-  const tags = new RevalidatedTags(storage.app, next.revalidatedTags);
-  const cache = createCache(storage, tags, next);
+  const clear = createClear(platform.cdn, waitUntil);
+  const tags = new RevalidatedTags(platform.app, next.revalidatedTags, clear);
+  const cache = createCache(platform.release, tags, next);
   share(cacheHandlers, cache.onNode);
   const entries = loadEntries(app, next, (edge) => {
     edge[cacheHandlers] = cache.onEdge;
   });
-  const files = inFolder(storage.release, "static");
+  const files = inFolder(platform.release, "static");
   const route = createRouter(app);
-
-  const waitUntil = (work: Promise<unknown>) => {
-    work.catch((error) => console.error(error));
-  };
 
   const addresses = new WeakMap<IncomingMessage, string>();
   const context = (req: IncomingMessage, meta: Context["requestMeta"]): Context => {
@@ -48,6 +52,8 @@ export function createHandler(app: App, storage: Storage): RequestListener {
   };
 
   const askProxy = async (entry: Entry, url: URL, headers: Headers, req: IncomingMessage, res: ServerResponse) => {
+    const answer = currentAnswer();
+    if (answer) answer.proxyRan = true;
     const body = hasBody(req.method) ? next.replayableBody(req, app.bodySizeLimit) : undefined;
     const request = webRequest(
       url.href,
@@ -70,6 +76,8 @@ export function createHandler(app: App, storage: Storage): RequestListener {
     const file = app.files[pathname];
     const stored = file && (await files.read(file.path));
     if (!stored || stored === "unchanged") return false;
+    const answer = currentAnswer();
+    if (answer) answer.page = { key: pathname, tags: [], since: Date.now(), isCurrent: true, neverChanges: true };
     sendFile(req, res, file, stored);
     return true;
   };
@@ -174,7 +182,7 @@ export function createHandler(app: App, storage: Storage): RequestListener {
     await respond(req, res, decision);
   };
 
-  const answer = async (req: IncomingMessage, res: ServerResponse) => {
+  const handleOrExplain = async (req: IncomingMessage, res: ServerResponse) => {
     try {
       await handle(req, res);
     } catch (error) {
@@ -188,18 +196,25 @@ export function createHandler(app: App, storage: Storage): RequestListener {
     }
   };
 
+  const answer = (req: IncomingMessage, res: ServerResponse): Promise<Answer> =>
+    answerWith(req, res, tags, (isShared) => {
+      if (app.compress && !isShared && req.socket) next.compress(req, res);
+      return handleOrExplain(req, res);
+    });
+
   share(Symbol.for("@next/router-server-methods"), {
     [currentDir]: {
       render404: (req: IncomingMessage, res: ServerResponse, _url: unknown, setHeaders = true) =>
         sendErrorPage(req, res, 404, { keepCacheControl: !setHeaders }),
       async revalidate({ urlPath, headers, opts }: Revalidation) {
         const { req, res } = next.mockRequest({ url: urlPath, headers });
-        await answer(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+        const { page } = await answer(req as unknown as IncomingMessage, res as unknown as ServerResponse);
         await (res as unknown as { hasStreamed: Promise<boolean> }).hasStreamed;
         const isSkipped = res.statusCode === 404 && opts.unstable_onlyGenerated;
         if (res.getHeader("x-nextjs-cache") !== "REVALIDATED" && res.statusCode !== 200 && !isSkipped) {
           throw new Error(`revalidating ${urlPath} answered ${res.statusCode}`);
         }
+        if (page) clear([page.key]);
       },
     },
   });

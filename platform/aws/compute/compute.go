@@ -11,16 +11,28 @@ import (
 type Service interface {
 	Exists(ctx context.Context, app provider.AppID) (bool, error)
 	CreateRelease(ctx context.Context, p Package) (id string, err error)
+	EdgeReleases(ctx context.Context, app provider.AppID) (hosts map[string]string, err error)
 	Promote(ctx context.Context, app provider.AppID, id string) (url string, err error)
-	DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error
+	DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, behindEdge bool) error
 	ListResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error)
 	Delete(ctx context.Context, app provider.AppID) error
 	LogGroups(app provider.AppID) []string
 }
 
 type Package struct {
-	Build    provider.Build
-	Function buildoutput.Function
-	RoleARN  string
-	Tags     map[string]string
+	Build       provider.Build
+	Function    buildoutput.Function
+	RoleARN     string
+	Tags        map[string]string
+	Environment map[string]string
+	Edge        string
+}
+
+const (
+	shortestTimeout = 30
+	longestTimeout  = 900
+)
+
+func (p Package) Timeout() int {
+	return min(max(p.Function.MaxDuration, shortestTimeout), longestTimeout)
 }

@@ -19,8 +19,8 @@ const signInHint = "sign in to AWS again, or set AWS_PROFILE to a profile that i
 var (
 	badCredentials = []string{"ExpiredToken", "ExpiredTokenException", "InvalidClientTokenId", "UnrecognizedClientException", "InvalidAccessKeyId", "SignatureDoesNotMatch", "AuthFailure"}
 	denied         = []string{"AccessDenied", "AccessDeniedException", "UnauthorizedOperation", "Forbidden"}
-	busy           = []string{"Throttling", "ThrottlingException", "TooManyRequestsException", "SlowDown", "RequestLimitExceeded", "ResourceConflictException", "ConflictException", "OperationAborted", "ConcurrentModification"}
-	overLimit      = []string{"ServiceQuotaExceededException", "LimitExceeded", "LimitExceededException", "CodeStorageExceededException", "TooManyBuckets"}
+	busy           = []string{"Throttling", "ThrottlingException", "TooManyRequestsException", "SlowDown", "RequestLimitExceeded", "ResourceConflictException", "ConflictException", "OperationAborted", "ConcurrentModification", "PreconditionFailed"}
+	overLimit      = []string{"ServiceQuotaExceededException", "LimitExceeded", "LimitExceededException", "CodeStorageExceededException", "TooManyBuckets", "TooManyDistributions", "TooManyFunctions", "TooManyCachePolicies", "TooManyOriginAccessControls"}
 )
 
 func Wrap(err error, format string, args ...any) error {
@@ -81,11 +81,11 @@ func Code(err error) string {
 }
 
 func IsNotFound(err error) bool {
-	return slices.Contains([]string{"ResourceNotFoundException", "NoSuchEntity", "NoSuchBucket", "NoSuchKey", "NotFound"}, Code(err))
+	return slices.Contains([]string{"ResourceNotFoundException", "NoSuchEntity", "NoSuchBucket", "NoSuchKey", "NotFound", "NoSuchDistribution", "NoSuchFunctionExists"}, Code(err))
 }
 
 func AlreadyExists(err error) bool {
-	return slices.Contains([]string{"EntityAlreadyExists", "ResourceAlreadyExistsException", "ResourceConflictException", "ConflictException", "BucketAlreadyOwnedByYou"}, Code(err))
+	return slices.Contains([]string{"EntityAlreadyExists", "ResourceAlreadyExistsException", "ResourceConflictException", "ConflictException", "BucketAlreadyOwnedByYou", "FunctionAlreadyExists", "CachePolicyAlreadyExists", "OriginAccessControlAlreadyExists"}, Code(err))
 }
 
 func IgnoreNotFound(err error) error {

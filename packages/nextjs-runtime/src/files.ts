@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { Stored } from "@ocel-internal/platform";
+
 import type { StaticFile } from "./app.ts";
-import type { Stored } from "./storage.ts";
 
 type Range = { start: number; end: number };
 

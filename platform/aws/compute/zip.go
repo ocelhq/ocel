@@ -15,6 +15,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/runtime/node"
+	awsnode "github.com/ocelhq/ocel/platform/aws/compute/node"
 )
 
 const (
@@ -40,8 +41,13 @@ func (p Package) Zip(path string, maxMegabytes int64, extra ...File) error {
 	if err != nil {
 		return err
 	}
+	platform, err := awsnode.Platform()
+	if err != nil {
+		return err
+	}
 	files := append([]File{
 		{Path: StartFile, Mode: 0o644, Content: index},
+		{Path: RuntimeDir + "/platform.mjs", Mode: 0o644, Content: platform},
 		{Path: RuntimeDir + "/start.mjs", Mode: 0o644, Content: []byte(node.Start)},
 	}, extra...)
 
@@ -66,6 +72,7 @@ func startNodeApp(function buildoutput.Function) ([]byte, error) {
 		return nil, err
 	}
 	return fmt.Appendf(nil, `import { dirname } from "node:path";
+import "./platform.mjs";
 import { start } from "./start.mjs";
 
 await start({ root: dirname(import.meta.dirname), address: process.env.AWS_LAMBDA_HTTP_ENDPOINT, ...%s });

@@ -46,7 +46,11 @@ func readsTwoWays(app provider.AppID) bool {
 	return slices.Contains(words, app.Project.Environment)
 }
 
-func Role(app provider.AppID, region string) string {
+func Role(app provider.AppID, region string) string { return acrossRegions(app, region) }
+
+func Edge(app provider.AppID, region string) string { return acrossRegions(app, region) }
+
+func acrossRegions(app provider.AppID, region string) string {
 	return fit(Function(app) + "-" + region)
 }
 
@@ -65,6 +69,10 @@ func AppOfRole(project provider.ProjectID, path string) provider.AppID {
 func UploadPrefix(app provider.AppID) string {
 	return strings.Join(identity(app), "/") + "/"
 }
+
+func ReleasesPrefix(app provider.AppID) string { return UploadPrefix(app) + "releases/" }
+
+func SharedFilesPrefix(app provider.AppID) string { return UploadPrefix(app) + "shared/" }
 
 func identity(app provider.AppID) []string {
 	return []string{app.Project.Name, app.Project.Environment, app.Name}

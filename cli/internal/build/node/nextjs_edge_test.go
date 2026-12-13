@@ -1,0 +1,65 @@
+package node
+
+import (
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
+	"github.com/ocelhq/ocel/pkg/buildoutput"
+)
+
+func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
+	appDir, functionDir, function := buildNextjsApp(t, "nextjs", "{}")
+	output, err := buildoutput.Read(dotocel.Output(appDir, "api"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edge := output.Edge
+	if want := []string{"/_next/static/"}; !reflect.DeepEqual(edge.Immutable, want) {
+		t.Errorf("immutable is %q, want %q", edge.Immutable, want)
+	}
+	want := []string{
+		"/", "/404", "/500", "/_next/data/*/legacy/*", "/blog/*", "/cached/pages/*", "/closed/*", "/feed", "/files/**", "/legacy", "/legacy/*", "/photos", "/plain.html", "/robots.txt", "/tagged",
+	}
+	if !reflect.DeepEqual(edge.Shared, want) {
+		t.Errorf("shared is %q, want %q", edge.Shared, want)
+	}
+	var conditional int
+	for _, rule := range edge.Never {
+		if len(rule.Has)+len(rule.Missing) > 0 {
+			conditional++
+		}
+	}
+	if len(edge.Never) != 7 || conditional != 3 {
+		t.Errorf("never is %+v, want the proxy's 5 matchers and 2 conditional rules", edge.Never)
+	}
+
+	ours := serveFunction(t, functionDir, function, newStorage(t, appDir))
+	for path, want := range map[string]string{
+		"/blog/hello":     "s-maxage=3",
+		"/tagged":         "s-maxage=31536000",
+		"/cached/pages/a": "s-maxage=3",
+		"/robots.txt":     "public, max-age=0, s-maxage=31536000",
+		"/legacy/one":     "s-maxage=0",
+		"/stream":         "",
+	} {
+		t.Run(path, func(t *testing.T) {
+			request, _ := http.NewRequest(http.MethodGet, "http://"+ours+path, nil)
+			request.Header.Set("x-ocel-shared", "1")
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = response.Body.Close()
+			kept, tags := response.Header.Get("cache-control"), response.Header.Get("cache-tag")
+			if !strings.Contains(kept, want) {
+				t.Errorf("cache-control is %q, want %q", kept, want)
+			}
+			if isKept := want != "" && want != "s-maxage=0"; isKept != (tags != "") {
+				t.Errorf("cache-tag is %q", tags)
+			}
+		})
+	}
+}

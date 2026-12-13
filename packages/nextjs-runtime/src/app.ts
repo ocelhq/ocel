@@ -7,6 +7,7 @@ export type App = {
   deploymentId: string;
   basePath: string;
   trailingSlash: boolean;
+  compress: boolean;
   i18n?: ResolveRoutesParams["i18n"];
   bodySizeLimit?: number;
   externalRewriteTimeout?: number;

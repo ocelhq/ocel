@@ -15,18 +15,26 @@ type Input struct {
 	StaticDir   string
 	CacheDir    string
 	Entrypoint  string
+	Release     string
 }
 
-func Run(ctx context.Context, builder Builder, appDir, entrypoint, outputDir string) error {
+type App struct {
+	Dir        string
+	Entrypoint string
+	Release    string
+}
+
+func Run(ctx context.Context, builder Builder, app App, outputDir string) error {
 	if err := prepareOutput(outputDir); err != nil {
 		return err
 	}
 	output, err := builder(ctx, Input{
-		AppDir:      appDir,
+		AppDir:      app.Dir,
 		FunctionDir: buildoutput.FunctionDir(outputDir),
 		StaticDir:   buildoutput.StaticDir(outputDir),
 		CacheDir:    buildoutput.CacheDir(outputDir),
-		Entrypoint:  entrypoint,
+		Entrypoint:  app.Entrypoint,
+		Release:     app.Release,
 	})
 	if err != nil {
 		return err

@@ -38,6 +38,9 @@ importers:
       '@next/routing':
         specifier: 16.5.1
         version: 16.5.1
+      '@ocel-internal/platform':
+        specifier: workspace:*
+        version: link:../platform
       next:
         specifier: 16.5.1
         version: 16.5.1(@types/node@24.10.1)(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
@@ -53,6 +56,14 @@ importers:
       '@vercel/nft':
         specifier: 1.11.22
         version: 1.11.22
+
+  packages/platform: {}
+
+  platform/aws/compute/node:
+    devDependencies:
+      '@ocel-internal/platform':
+        specifier: workspace:*
+        version: link:../../../../packages/platform
 
 packages:
 

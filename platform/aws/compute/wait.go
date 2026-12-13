@@ -13,9 +13,10 @@ import (
 const (
 	PollInterval = 500 * time.Millisecond
 
-	roleTimeout       = 30 * time.Second
-	switchoverTimeout = 20 * time.Second
-	answersToTrust    = 3
+	ReleaseHeader = "Ocel-Release"
+
+	roleTimeout    = 30 * time.Second
+	answersToTrust = 3
 )
 
 func RetryUntilRoleIsReady(ctx context.Context, create func() error) error {
@@ -30,11 +31,11 @@ func RetryUntilRoleIsReady(ctx context.Context, create func() error) error {
 	}
 }
 
-func AwaitSwitchover(ctx context.Context, url string, isNewRelease func(http.Header) bool) (err error) {
+func AwaitSwitchover(ctx context.Context, url string, timeout time.Duration, isNewRelease func(http.Header) bool) (err error) {
 	ctx, end := progress.Start(ctx, "switching over")
 	defer end(&err)
 	answers := 0
-	for deadline := time.Now().Add(switchoverTimeout); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); {
 		header, err := head(ctx, url)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -58,6 +59,7 @@ func head(ctx context.Context, url string) (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
+	request.Header.Set(ReleaseHeader, "?")
 	request.Close = true
 	response, err := tracing.RoundTrip(request)
 	if err != nil {

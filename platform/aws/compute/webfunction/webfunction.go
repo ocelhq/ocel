@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,8 +31,9 @@ const (
 	endpointType = "aws:lambda:WebFunctionEndpoint"
 
 	liveEndpoint     = "live"
+	mostEdgeReleases = 9
 	maxMegabytes     = 512
-	requestTimeout   = 30
+	switchoverTime   = 20 * time.Second
 	settleTimeout    = 3 * time.Minute
 	entrypointVar    = "AWS_LAMBDA_NODEJS_ENTRYPOINT"
 	appLogGroup      = "/aws/lambda/web/%s"
@@ -84,13 +86,24 @@ func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (strin
 		return "", err
 	}
 
-	revision, check, err := f.createRevision(ctx, p, f.revisionConfig(p, object))
+	if p.Edge != "" {
+		if err := f.makeRoomForEndpoint(ctx, app); err != nil {
+			return "", err
+		}
+	}
+	revision, endpoint, err := f.createRevision(ctx, p, f.revisionConfig(p, object))
 	if revision == "" {
 		_ = f.bucket.Delete(context.WithoutCancel(ctx), object)
 		return "", err
 	}
 	if err == nil {
-		err = f.checkHealth(ctx, app, revision, check)
+		err = f.checkHealth(ctx, p, revision, endpoint)
+	}
+	if err == nil && p.Edge != "" {
+		err = f.letIn(ctx, app, p.Edge)
+	}
+	if err != nil || p.Edge == "" {
+		_ = f.deleteEndpoint(context.WithoutCancel(ctx), naming.Function(app), endpoint)
 	}
 	if err != nil {
 		_ = f.deleteRevision(context.WithoutCancel(ctx), app, revision)
@@ -109,12 +122,14 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 	if err := p.Zip(path, maxMegabytes); err != nil {
 		return account.Object{}, err
 	}
-	return f.bucket.Upload(ctx, uploadPrefix(p.Build.App)+"function.zip", path)
+	return f.bucket.Upload(ctx, uploadPrefix(p.Build.App)+p.Build.Release+".zip", path)
 }
 
 func uploadPrefix(app provider.AppID) string { return naming.UploadPrefix(app) + "web/" }
 
 func (f *Functions) revisionConfig(p compute.Package, object account.Object) *types.RevisionConfig {
+	environment := map[string]string{entrypointVar: compute.StartFile, "NODE_ENV": "production"}
+	maps.Copy(environment, p.Environment)
 	return &types.RevisionConfig{
 		BuildConfig: &types.BuildConfig{
 			CodeConfig:    &types.CodeConfig{S3Object: &types.S3Object{Bucket: &f.bucket.Name, Key: &object.Key, VersionId: &object.VersionID}},
@@ -122,18 +137,21 @@ func (f *Functions) revisionConfig(p compute.Package, object account.Object) *ty
 		},
 		ServiceConfig: &types.ServiceConfig{
 			ExecutionRoleArn:     &p.RoleARN,
-			EnvironmentVariables: map[string]string{entrypointVar: compute.StartFile, "NODE_ENV": "production"},
-			TimeoutSeconds:       aws.Int32(requestTimeout),
+			EnvironmentVariables: environment,
+			TimeoutSeconds:       aws.Int32(int32(p.Timeout())),
 			TelemetryConfig:      &types.TelemetryConfig{LoggingConfig: &types.LoggingConfig{SystemLogLevel: types.SystemLogLevelWarn}},
 		},
 	}
 }
 
-func (f *Functions) createRevision(ctx context.Context, p compute.Package, config *types.RevisionConfig) (revision, checkEndpoint string, err error) {
+func (f *Functions) createRevision(ctx context.Context, p compute.Package, config *types.RevisionConfig) (revision, endpoint string, err error) {
 	ctx, end := progress.Start(ctx, "creating release")
 	defer end(&err)
 	name := naming.Function(p.Build.App)
-	checkEndpoint = newCheckEndpoint()
+	endpoint = newCheckEndpoint()
+	if p.Edge != "" {
+		endpoint = p.Build.Release
+	}
 	exists, err := f.Exists(ctx, p.Build.App)
 	if err != nil {
 		return "", "", err
@@ -145,7 +163,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 				FunctionName:   &name,
 				RevisionConfig: config,
 				Tags:           p.Tags,
-				EndpointConfig: &types.EndpointConfig{EndpointName: &checkEndpoint, EndpointType: types.EndpointTypeHomeRegion, AuthType: types.AuthTypeIamAuth},
+				EndpointConfig: &types.EndpointConfig{EndpointName: &endpoint, EndpointType: types.EndpointTypeHomeRegion, AuthType: types.AuthTypeIamAuth},
 			})
 			if err == nil {
 				revision = aws.ToString(created.Revision.RevisionId)
@@ -156,7 +174,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 			return "", "", apierror.Wrap(err, "create the web function %s", name)
 		}
 		progress.ReportCreated(ctx, functionType, name)
-		return revision, checkEndpoint, f.awaitRevision(ctx, name, revision)
+		return revision, endpoint, f.awaitRevision(ctx, name, revision)
 	}
 
 	if _, err := f.client.TagResource(ctx, &lambdaweb.TagResourceInput{Resource: f.arn(p.Build.App), Tags: p.Tags}); err != nil {
@@ -174,7 +192,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 	if err := f.awaitRevision(ctx, name, revision); err != nil {
 		return revision, "", err
 	}
-	return revision, checkEndpoint, f.createEndpoint(ctx, name, checkEndpoint, revision, types.AuthTypeIamAuth)
+	return revision, endpoint, f.createEndpoint(ctx, name, endpoint, revision, types.AuthTypeIamAuth)
 }
 
 func (f *Functions) awaitRevision(ctx context.Context, name, revision string) error {
@@ -237,7 +255,7 @@ func (f *Functions) Promote(ctx context.Context, app provider.AppID, revision st
 	if firstTime {
 		progress.ReportCreated(ctx, endpointType, url)
 	}
-	return url, compute.AwaitSwitchover(ctx, url, func(header http.Header) bool {
+	return url, compute.AwaitSwitchover(ctx, url, switchoverTime, func(header http.Header) bool {
 		return strings.Contains(header.Get(logStreamHeader), "["+revision+"]")
 	})
 }
@@ -258,20 +276,25 @@ func (f *Functions) moveLiveEndpoint(ctx context.Context, name, revision string)
 	return apierror.Wrap(err, "wait for %s to serve the release", name)
 }
 
-func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
+func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, behindEdge bool) error {
 	name := naming.Function(app)
 	revisions, err := f.listRevisions(ctx, name)
 	if err != nil {
 		return err
 	}
-	live, err := f.client.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: &name, EndpointName: aws.String(liveEndpoint)})
+	endpoints, err := f.deleteOldEndpoints(ctx, name, keep, behindEdge)
 	if err != nil {
-		return apierror.Wrap(err, "read the live endpoint of %s", name)
+		return err
+	}
+	isServed := func(id string) bool {
+		return slices.ContainsFunc(endpoints, func(endpoint types.FunctionEndpointSummary) bool {
+			return slices.ContainsFunc(endpoint.RevisionWeights, func(w types.RevisionWeight) bool { return aws.ToString(w.RevisionId) == id })
+		})
 	}
 
 	for _, revision := range revisions[min(keep, len(revisions)):] {
 		id := aws.ToString(revision.RevisionId)
-		if slices.ContainsFunc(live.RevisionWeights, func(w types.RevisionWeight) bool { return aws.ToString(w.RevisionId) == id }) {
+		if isServed(id) {
 			continue
 		}
 		if err := f.deleteRevision(ctx, app, id); err != nil {
@@ -390,19 +413,6 @@ func (f *Functions) deleteFunction(ctx context.Context, name string) (err error)
 	}
 	progress.ReportDeleted(ctx, functionType, name)
 	return nil
-}
-
-func (f *Functions) listEndpoints(ctx context.Context, name string) ([]types.FunctionEndpointSummary, error) {
-	var endpoints []types.FunctionEndpointSummary
-	pages := lambdaweb.NewListWebFunctionEndpointsPaginator(f.client, &lambdaweb.ListWebFunctionEndpointsInput{FunctionName: &name})
-	for pages.HasMorePages() {
-		page, err := pages.NextPage(ctx)
-		if err != nil {
-			return nil, apierror.Wrap(err, "list the endpoints of %s", name)
-		}
-		endpoints = append(endpoints, page.Endpoints...)
-	}
-	return endpoints, nil
 }
 
 func (f *Functions) deleteEndpoint(ctx context.Context, name, endpoint string) error {

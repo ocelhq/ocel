@@ -1,0 +1,92 @@
+import cf from "cloudfront";
+
+const app = __APP__;
+
+const textOf = (entry) => (entry ? entry.value : undefined);
+
+async function handler(event) {
+  const request = event.request;
+  const headers = request.headers;
+  if (headers["ocel-release"]) return { statusCode: 204, headers: { "ocel-release": { value: app.live } } };
+  delete headers["x-ocel-shared"];
+
+  const asked = textOf(headers[app.release.header]) || textOf(request.querystring[app.release.query]);
+  const release = typeof app.hosts[asked] === "string" ? asked : app.live;
+  if (app.immutable.some((folder) => request.uri.startsWith(folder))) {
+    request.uri = `/${release}/static${request.uri}`;
+    request.cookies = {};
+    request.querystring = {};
+    headers["x-ocel-key"] = { value: "file" };
+    return request;
+  }
+
+  const isShared = release === app.live && maySharePage(request);
+  const variant = app.varyBy.map((name) => textOf(headers[name]) || "").join("|");
+  headers["x-ocel-key"] = { value: isShared ? `${release}|${variant}` : event.context.requestId };
+  if (isShared) headers["x-ocel-shared"] = { value: "1" };
+  headers["x-forwarded-host"] = { value: textOf(headers.host) };
+  headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
+  cf.updateRequestOrigin({
+    domainName: app.hosts[release],
+    originPath: "",
+    originAccessControlConfig: {
+      enabled: true,
+      signingBehavior: "always-amz-auth",
+      signingProtocol: "sigv4",
+      originType: "lambda",
+    },
+    customOriginConfig: { port: 443, protocol: "https", sslProtocols: ["TLSv1.2"] },
+    timeouts: { readTimeout: app.timeout, connectionTimeout: 10 },
+  });
+  return request;
+}
+
+function maySharePage(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (app.privateCookies.some((name) => request.cookies[name])) return false;
+  const path = request.uri.includes("%") ? decode(request.uri) : request.uri;
+  if (!matches(app.shared, path, "", false)) return false;
+  return !app.never.some((rule) => applies(rule, request, path));
+}
+
+function decode(uri) {
+  try {
+    return decodeURIComponent(uri);
+  } catch (_) {
+    return uri;
+  }
+}
+
+function applies(rule, request, path) {
+  const isOnPath = matches(rule.path, path, "i", true);
+  if (!isOnPath && (path === request.uri || !matches(rule.path, request.uri, "i", true))) return false;
+  if (!rule.has && !rule.missing) return true;
+  const mayHold = (condition) => {
+    const pattern = `^${condition.value || ".*"}$`;
+    return read(condition, request).some((one) => matches(pattern, one, "", true));
+  };
+  const surelyHolds = (condition) => {
+    const found = read(condition, request);
+    const pattern = `^${condition.value || ".+"}$`;
+    return found.length > 0 && found.every((one) => matches(pattern, one, "", false));
+  };
+  return (rule.has || []).every(mayHold) && !(rule.missing || []).some(surelyHolds);
+}
+
+function read(condition, request) {
+  const type = condition.type;
+  if (type === "host") return [textOf(request.headers.host).split(":")[0].toLowerCase()];
+  const sources = { header: request.headers, cookie: request.cookies, query: request.querystring };
+  const entry = sources[type] && sources[type][type === "header" ? condition.key.toLowerCase() : condition.key];
+  if (!entry) return [];
+  const values = (entry.multiValue || [entry]).map((one) => one.value);
+  return values.concat(values.map(decode));
+}
+
+function matches(pattern, value, flags, otherwise) {
+  try {
+    return new RegExp(pattern, flags).test(value);
+  } catch (_) {
+    return otherwise;
+  }
+}

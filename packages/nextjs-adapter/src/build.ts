@@ -4,14 +4,15 @@ import { extname, join, relative, resolve, sep } from "node:path";
 
 import type { App, EdgeEntry, Entry, StaticFile } from "@ocel-internal/nextjs-runtime/app";
 import { usedEdgeModules, usedNextModules } from "@ocel-internal/nextjs-runtime/next";
-import type { NextAdapter } from "next";
 
-type Complete = Parameters<NonNullable<NextAdapter["onBuildComplete"]>>[0];
-type Outputs = Complete["outputs"];
+import type { Complete, Outputs } from "./complete.ts";
+import { type Edge, readEdge } from "./edge.ts";
+
 type Route = Outputs["pages" | "appPages" | "pagesApi" | "appRoutes"][number] | NonNullable<Outputs["middleware"]>;
 
 export type Build = {
   app: App;
+  edge: Edge;
   files: string[];
   staticFiles: { file: string; path: string; type: string }[];
   maxDuration?: number;
@@ -64,6 +65,7 @@ export async function readBuild(complete: Complete, require: NodeJS.Require): Pr
 
   const functions = [...routes, ...(outputs.middleware ? [outputs.middleware] : [])];
   const durations = functions.flatMap(({ config }) => config.maxDuration ?? []);
+  const matchers = outputs.middleware?.config.matchers?.map(withOptionalLanguage) ?? [];
   const { middlewareMatchers: _matchers, rsc: _rsc, ...rules } = routing;
   return {
     app: {
@@ -73,13 +75,14 @@ export async function readBuild(complete: Complete, require: NodeJS.Require): Pr
       deploymentId: config.deploymentId ?? "",
       basePath: config.basePath,
       trailingSlash: config.trailingSlash,
+      compress: config.compress,
       i18n: (config.i18n ?? undefined) as App["i18n"],
       bodySizeLimit: bytes(config.experimental.proxyClientMaxBodySize),
       externalRewriteTimeout: config.experimental.proxyTimeout,
       routes: {
         ...rules,
         dynamicRoutes: config.i18n ? rules.dynamicRoutes.map(withoutApiLanguage) : rules.dynamicRoutes,
-        middlewareMatchers: outputs.middleware?.config.matchers?.map(withOptionalLanguage) ?? [],
+        middlewareMatchers: matchers,
       },
       entries,
       pages,
@@ -88,6 +91,7 @@ export async function readBuild(complete: Complete, require: NodeJS.Require): Pr
       emptyData,
       proxy: outputs.middleware && toEntry(outputs.middleware, edgeAssets, fromRoot),
     },
+    edge: readEdge(complete, matchers, files),
     files: await functionFiles(complete, functions, require),
     staticFiles,
     maxDuration: durations.length > 0 ? Math.max(...durations) : undefined,

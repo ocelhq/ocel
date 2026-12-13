@@ -29,6 +29,33 @@ type Function struct {
 type Output struct {
 	Function Function
 	Static   []StaticFile
+	Edge     *Edge
+}
+
+type Edge struct {
+	Immutable      []string          `json:"immutable"`
+	Shared         []string          `json:"shared"`
+	Never          []Rule            `json:"never"`
+	VaryBy         []string          `json:"varyBy"`
+	PrivateCookies []string          `json:"privateCookies"`
+	Release        ReleaseParameters `json:"release"`
+}
+
+type ReleaseParameters struct {
+	Header string `json:"header"`
+	Query  string `json:"query"`
+}
+
+type Rule struct {
+	Path    string      `json:"path"`
+	Has     []Condition `json:"has,omitempty"`
+	Missing []Condition `json:"missing,omitempty"`
+}
+
+type Condition struct {
+	Type  string `json:"type"`
+	Key   string `json:"key,omitempty"`
+	Value string `json:"value,omitempty"`
 }
 
 type StaticFile struct {
@@ -40,6 +67,7 @@ type config struct {
 	Version   int                 `json:"version"`
 	Routes    []route             `json:"routes"`
 	Overrides map[string]override `json:"overrides,omitempty"`
+	Edge      *Edge               `json:"edge,omitempty"`
 }
 
 type override struct {
@@ -75,6 +103,7 @@ func Write(dir string, output Output) error {
 		Version:   version,
 		Routes:    []route{{Source: "/.*", Destination: "/index"}},
 		Overrides: overrides,
+		Edge:      output.Edge,
 	})
 }
 
@@ -87,7 +116,7 @@ func Read(dir string) (Output, error) {
 		return Output{}, fmt.Errorf("build output version is %d, want %d", cfg.Version, version)
 	}
 
-	var output Output
+	output := Output{Edge: cfg.Edge}
 	function := &output.Function
 	if err := readJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), function); err != nil {
 		return Output{}, err

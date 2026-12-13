@@ -2,8 +2,10 @@ package deploy
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
@@ -115,10 +117,15 @@ func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Bu
 	progress.Note(ctx, "compute: %s", app.Compute)
 	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
 	outputDir := dotocel.Output(opts.Project.Dir, app.ID.Name)
-	if err := build.Run(ctx, app.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
+	release := newReleaseID()
+	if err := build.Run(ctx, app.Builder, build.App{Dir: app.Dir, Entrypoint: app.Entrypoint, Release: release}, outputDir); err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Dir: outputDir}, nil
+	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Release: release, Dir: outputDir}, nil
+}
+
+func newReleaseID() string {
+	return time.Now().UTC().Format("20060102-150405") + "-" + strings.ToLower(rand.Text()[:4])
 }
 
 func createRelease(ctx context.Context, p provider.Provider, built provider.Build) (_ provider.Release, err error) {

@@ -26,6 +26,7 @@ type Build struct {
 	App        AppID
 	Compute    Compute
 	Repository Repository
+	Release    string
 	Dir        string
 }
 

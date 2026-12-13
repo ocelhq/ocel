@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/lambda/types"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
@@ -29,11 +30,10 @@ const (
 	urlType      = "aws:lambda:Url"
 
 	liveAlias      = "live"
-	releaseHeader  = "Ocel-Release"
+	switchoverTime = 20 * time.Second
 	latestVersion  = "$LATEST"
 	maxMegabytes   = 250
 	memoryMB       = 1024
-	requestTimeout = 30
 	settleTimeout  = 3 * time.Minute
 )
 
@@ -67,6 +67,10 @@ func (f *Functions) Exists(ctx context.Context, app provider.AppID) (bool, error
 
 func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (string, error) {
 	app := p.Build.App
+	if p.Edge != "" {
+		return "", failure.New(failure.ComputeUnsupported, "%s needs Lambda Web Functions", app).
+			WithHint("deploy to a region that has them, without OCEL_PREFER_LAMBDA_WEB_FUNCTIONS=off")
+	}
 	if err := f.logs.EnsureGroups(ctx, f.LogGroups(app), p.Tags); err != nil {
 		return "", err
 	}
@@ -139,7 +143,7 @@ func (f *Functions) create(ctx context.Context, name string, p compute.Package, 
 			Handler:       aws.String(compute.StartFile),
 			Architectures: []types.Architecture{types.ArchitectureArm64},
 			MemorySize:    aws.Int32(memoryMB),
-			Timeout:       aws.Int32(requestTimeout),
+			Timeout:       aws.Int32(int32(p.Timeout())),
 			Environment:   environment(),
 			Tags:          p.Tags,
 			Publish:       true,
@@ -170,7 +174,7 @@ func (f *Functions) update(ctx context.Context, name string, p compute.Package, 
 		Runtime:      types.Runtime(p.Function.Runtime),
 		Handler:      aws.String(compute.StartFile),
 		MemorySize:   aws.Int32(memoryMB),
-		Timeout:      aws.Int32(requestTimeout),
+		Timeout:      aws.Int32(int32(p.Timeout())),
 		Environment:  environment(),
 	})
 	if err != nil {
@@ -228,7 +232,7 @@ func (f *Functions) Promote(ctx context.Context, app provider.AppID, version str
 	} else if url, err = f.createURL(ctx, name); err != nil {
 		return "", err
 	}
-	return url, compute.AwaitSwitchover(ctx, url, func(header http.Header) bool { return header.Get(releaseHeader) == version })
+	return url, compute.AwaitSwitchover(ctx, url, switchoverTime, func(header http.Header) bool { return header.Get(compute.ReleaseHeader) == version })
 }
 
 func (f *Functions) createURL(ctx context.Context, name string) (string, error) {
@@ -255,7 +259,11 @@ func (f *Functions) createURL(ctx context.Context, name string) (string, error) 
 	return url, nil
 }
 
-func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
+func (f *Functions) EdgeReleases(context.Context, provider.AppID) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (f *Functions) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int, _ bool) error {
 	name := naming.Function(app)
 	versions, err := f.listVersions(ctx, name)
 	if err != nil {
