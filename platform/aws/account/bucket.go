@@ -1,0 +1,112 @@
+package account
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+
+	"github.com/ocelhq/ocel/platform/aws/apierror"
+	"github.com/ocelhq/ocel/platform/aws/naming"
+)
+
+type Bucket struct {
+	Name    string
+	account Account
+	client  *s3.Client
+	report  func(string)
+}
+
+type Object struct {
+	Key       string
+	VersionID string
+}
+
+func (a Account) Bucket(report func(string)) *Bucket {
+	return &Bucket{Name: naming.Bucket(a.ID, a.Region), account: a, client: s3.NewFromConfig(a.Config), report: report}
+}
+
+func (b *Bucket) Upload(ctx context.Context, key, path string) (Object, error) {
+	if err := b.ensure(ctx); err != nil {
+		return Object{}, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return Object{}, err
+	}
+	defer file.Close()
+	stored, err := b.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &b.Name, Key: &key, Body: file, ExpectedBucketOwner: &b.account.ID})
+	if err != nil {
+		return Object{}, apierror.Wrap(err, "upload to the bucket %s", b.Name)
+	}
+	return Object{Key: key, VersionID: aws.ToString(stored.VersionId)}, nil
+}
+
+func (b *Bucket) Delete(ctx context.Context, object Object) error {
+	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &b.Name, Key: &object.Key, VersionId: &object.VersionID, ExpectedBucketOwner: &b.account.ID})
+	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete %s from the bucket %s", object.Key, b.Name)
+}
+
+func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
+	pages := s3.NewListObjectVersionsPaginator(b.client, &s3.ListObjectVersionsInput{Bucket: &b.Name, Prefix: &prefix, ExpectedBucketOwner: &b.account.ID})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if apierror.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return apierror.Wrap(err, "list the bucket %s", b.Name)
+		}
+		for _, version := range page.Versions {
+			if err := b.Delete(ctx, Object{Key: aws.ToString(version.Key), VersionID: aws.ToString(version.VersionId)}); err != nil {
+				return err
+			}
+		}
+		for _, marker := range page.DeleteMarkers {
+			if err := b.Delete(ctx, Object{Key: aws.ToString(marker.Key), VersionID: aws.ToString(marker.VersionId)}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (b *Bucket) ensure(ctx context.Context) error {
+	versioning, err := b.client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: &b.Name, ExpectedBucketOwner: &b.account.ID})
+	if err == nil && versioning.Status == types.BucketVersioningStatusEnabled {
+		return nil
+	}
+	if err != nil && !apierror.IsNotFound(err) {
+		return apierror.Wrap(err, "read the bucket %s", b.Name)
+	}
+
+	b.report(fmt.Sprintf("Creating the bucket %s", b.Name))
+	if err := b.create(ctx); err != nil {
+		return err
+	}
+	policy := fmt.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":["s3:GetObject","s3:GetObjectVersion"],"Resource":"arn:%s:s3:::%s/*","Condition":{"StringEquals":{"aws:SourceAccount":"%s"}}}]}`,
+		b.account.Partition, b.Name, b.account.ID)
+	if _, err := b.client.PutBucketPolicy(ctx, &s3.PutBucketPolicyInput{Bucket: &b.Name, Policy: &policy, ExpectedBucketOwner: &b.account.ID}); err != nil {
+		return apierror.Wrap(err, "let Lambda read the bucket %s", b.Name)
+	}
+	_, err = b.client.PutBucketVersioning(ctx, &s3.PutBucketVersioningInput{
+		Bucket:                  &b.Name,
+		ExpectedBucketOwner:     &b.account.ID,
+		VersioningConfiguration: &types.VersioningConfiguration{Status: types.BucketVersioningStatusEnabled},
+	})
+	return apierror.Wrap(err, "version the bucket %s", b.Name)
+}
+
+func (b *Bucket) create(ctx context.Context) error {
+	input := &s3.CreateBucketInput{Bucket: &b.Name}
+	if b.account.Region != "us-east-1" {
+		input.CreateBucketConfiguration = &types.CreateBucketConfiguration{LocationConstraint: types.BucketLocationConstraint(b.account.Region)}
+	}
+	if _, err := b.client.CreateBucket(ctx, input); err != nil && apierror.Code(err) != "BucketAlreadyOwnedByYou" {
+		return apierror.Wrap(err, "create the bucket %s", b.Name)
+	}
+	return nil
+}

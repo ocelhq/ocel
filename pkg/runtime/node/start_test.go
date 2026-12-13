@@ -85,6 +85,16 @@ func TestAnAppIsServedOnTheGivenAddress(t *testing.T) {
 	}
 }
 
+func TestAnAppThatThrowsShowsItsErrorOnce(t *testing.T) {
+	_, log, wait := startApp(t, "app.js", `throw new Error("the database is missing")`)
+	if err := wait(); err == nil {
+		t.Error("the process succeeded")
+	}
+	if strings.Count(log.String(), "the database is missing") != 1 || !strings.Contains(log.String(), "app/app.js:1") || strings.Contains(log.String(), "never") {
+		t.Errorf("got %q", log)
+	}
+}
+
 func TestAnAppThatNeverListensSaysSo(t *testing.T) {
 	_, log, wait := startApp(t, "app.js", `export const unrelated = 1`)
 	if err := wait(); err != nil {

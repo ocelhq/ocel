@@ -16,6 +16,15 @@ const toServer = (exported) => {
   if (typeof exported === "function") return createServer(exported);
 };
 
+const load = async (file) => {
+  try {
+    return await import(pathToFileURL(file));
+  } catch (error) {
+    console.error(error);
+    process.exit(1);
+  }
+};
+
 export async function start({ root, entrypoint, workingDirectory, address }) {
   const separator = address.lastIndexOf(":");
   const host = address.slice(0, separator);
@@ -44,11 +53,11 @@ export async function start({ root, entrypoint, workingDirectory, address }) {
   process.argv[1] = file;
   process.env.PORT = String(port);
   process.chdir(resolve(root, workingDirectory));
-  process.once("exit", explainSilence);
+  process.once("exit", (code) => code === 0 && explainSilence());
   setTimeout(explainSilence, SLOW_START_MS).unref();
 
   Server.prototype.listen = listenOnAddress;
-  const exported = unwrapDefault(await import(pathToFileURL(file)));
+  const exported = unwrapDefault(await load(file));
   if (serving) return;
 
   const server = toServer(exported) ?? toServer(exported?.app);

@@ -77,6 +77,7 @@ func Run(t *testing.T, s Subject) {
 			if !errors.As(err, &failure) || failure.Kind != provider.Unhealthy {
 				t.Errorf("err = %v, want one of kind %s", err, provider.Unhealthy)
 			}
+			t.Log(err)
 			wantResponse(t, url, "two")
 		}},
 		{"an older release can be promoted again", func(t *testing.T) {

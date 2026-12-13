@@ -9,9 +9,10 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/platform/aws"
 )
 
-var providers = map[string]provider.Open{}
+var providers = map[string]provider.Open{"aws": aws.Open}
 
 func openProvider(ctx context.Context, p project.Provider, report func(string)) (provider.Provider, error) {
 	if p.ID == "" {

@@ -15,3 +15,8 @@ run = "go build -o bin/ocel ./cli/cmd/ocel"
 description = "Run every test that needs no cloud account"
 depends = ["generate"]
 run = "go test ./..."
+
+[tasks."test:aws"]
+description = "Run the provider suite in the AWS account you are signed in to, and remove what it creates"
+depends = ["generate"]
+run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
