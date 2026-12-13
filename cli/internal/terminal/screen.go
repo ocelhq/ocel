@@ -145,11 +145,11 @@ func (s *Screen) printAll(lines []line) {
 		width = max(width, len(l.resource.Type))
 	}
 	for _, l := range lines {
-		text := l.text
-		if l.resource.Type != "" {
-			text = fmt.Sprintf("%-*s  %s", width, l.resource.Type, l.resource.ID)
+		if l.resource.Type == "" {
+			s.print(l.sign + " " + l.text)
+			continue
 		}
-		s.print(l.sign + " " + text)
+		s.print(fmt.Sprintf("  %s %-*s  %s", l.sign, width, l.resource.Type, l.resource.ID))
 	}
 }
 

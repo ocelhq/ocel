@@ -35,19 +35,19 @@ func TestWithoutATerminalEachStepHasALineAtItsStartAndEnd(t *testing.T) {
 		want    string
 	}{
 		"success": {
-			want: "web → aws\n\nReleasing web\n✓ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n✓ Releasing web  0.0s\n  + aws:s3:Bucket        ocel-1\n  + aws:lambda:Function  ocel-web\n  - aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"failure": {
 			fail: errors.New("boom"),
-			want: "web → aws\n\nReleasing web\n✗ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n✗ Releasing web  0.0s\n  + aws:s3:Bucket        ocel-1\n  + aws:lambda:Function  ocel-web\n  - aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"interrupted": {
 			fail: context.Canceled,
-			want: "web → aws\n\nReleasing web\n! Releasing web  stopped after 0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
+			want: "web → aws\n\nReleasing web\n! Releasing web  stopped after 0.0s\n  + aws:s3:Bucket        ocel-1\n  + aws:lambda:Function  ocel-web\n  - aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 		"verbose": {
 			verbose: true,
-			want:    "web → aws\n\nReleasing web\n  web is Express\n  uploading\n✓ Releasing web  0.0s\n+ aws:s3:Bucket        ocel-1\n+ aws:lambda:Function  ocel-web\n- aws:iam:Role         ocel-web\n! public/ was left out\n",
+			want:    "web → aws\n\nReleasing web\n  web is Express\n  uploading\n✓ Releasing web  0.0s\n  + aws:s3:Bucket        ocel-1\n  + aws:lambda:Function  ocel-web\n  - aws:iam:Role         ocel-web\n! public/ was left out\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

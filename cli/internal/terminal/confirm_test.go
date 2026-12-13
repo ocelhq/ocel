@@ -31,7 +31,7 @@ func TestOnlyTypingTheNameConfirms(t *testing.T) {
 		if errors.As(err, &known); (want == "") != (err == nil) || known != nil && known.Code != want {
 			t.Errorf("typing %q gave %v, want code %q", typed, err, want)
 		}
-		if !strings.Contains(out.String(), "- aws:lambda:Function  ocel-web\n\nType web to destroy it: ") {
+		if !strings.Contains(out.String(), "  - aws:lambda:Function  ocel-web\n\nType web to destroy it: ") {
 			t.Errorf("asked\n%s", out.String())
 		}
 	}
@@ -41,7 +41,7 @@ func TestWithoutATerminalNothingIsConfirmedButItIsListed(t *testing.T) {
 	var out strings.Builder
 	err := Open(&out).ConfirmDestroy(t.Context(), strings.NewReader("web\n"), "web", web)
 	var known *failure.Error
-	if !errors.As(err, &known) || known.Code != failure.ConfirmationRequired || !strings.HasSuffix(out.String(), "- aws:lambda:Function  ocel-web\n") {
+	if !errors.As(err, &known) || known.Code != failure.ConfirmationRequired || !strings.HasSuffix(out.String(), "  - aws:lambda:Function  ocel-web\n") {
 		t.Errorf("got %v after\n%s", err, out.String())
 	}
 }
