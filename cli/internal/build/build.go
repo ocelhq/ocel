@@ -13,6 +13,7 @@ type Input struct {
 	AppDir      string
 	FunctionDir string
 	StaticDir   string
+	CacheDir    string
 	Entrypoint  string
 }
 
@@ -24,6 +25,7 @@ func Run(ctx context.Context, builder Builder, appDir, entrypoint, outputDir str
 		AppDir:      appDir,
 		FunctionDir: buildoutput.FunctionDir(outputDir),
 		StaticDir:   buildoutput.StaticDir(outputDir),
+		CacheDir:    buildoutput.CacheDir(outputDir),
 		Entrypoint:  entrypoint,
 	})
 	if err != nil {

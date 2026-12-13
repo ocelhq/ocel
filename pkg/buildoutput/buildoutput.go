@@ -59,6 +59,10 @@ func StaticDir(dir string) string {
 	return filepath.Join(dir, "static")
 }
 
+func CacheDir(dir string) string {
+	return filepath.Join(dir, "cache")
+}
+
 func Write(dir string, output Output) error {
 	if err := writeJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), output.Function); err != nil {
 		return err

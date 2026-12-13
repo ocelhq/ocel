@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,7 +132,7 @@ func segment(name string) map[string]string {
 }
 
 func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "{}")
+	reference, ours, buildID := serveNextjsApp(t, "nextjs", "{}")
 	compareAnswers(t, nextjsRequests, reference, ours, buildID)
 	t.Run("a server action without javascript", func(t *testing.T) {
 		wantSameResponse(t, submitAction(t, ours), submitAction(t, reference), nil)
@@ -185,14 +186,64 @@ var movedNextjsRequests = map[string]request{
 	"a pages router prerender's data":     {path: "/shop/_next/data/BUILD/en/legacy/one.json?id=one", headers: data},
 }
 
+var cacheComponentsRequests = map[string]request{
+	"a partly prerendered page":                           {path: "/"},
+	"a partly prerendered page for the router":            {path: "/", headers: rsc},
+	"a partly prerendered page's segments":                {path: "/", headers: segment("/_tree")},
+	"a partly prerendered page's page segment":            {path: "/", headers: segment("/__PAGE__")},
+	"a partly prerendered page without its body":          {method: "HEAD", path: "/"},
+	"a page made of a cache":                              {path: "/kept"},
+	"a page made of a cache for the router":               {path: "/kept", headers: rsc},
+	"a page with a known parameter":                       {path: "/items/one"},
+	"a page with a known parameter's segments":            {path: "/items/one", headers: segment("/_tree")},
+	"a page with a new parameter":                         {path: "/items/two"},
+	"a page with a new parameter for the router":          {path: "/items/three", headers: rsc},
+	"a page with a new parameter's segments":              {path: "/items/four", headers: segment("/_tree")},
+	"a page with a new parameter that is asked for twice": {path: "/items/two"},
+	"a page that isn't found":                             {path: "/nothing"},
+}
+
+func TestNextjsAppWithCacheComponentsAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, "nextjs-cache-components", "{}")
+	compareAnswers(t, cacheComponentsRequests, reference, ours, buildID)
+}
+
 func TestNextjsAppWithABasePathAndLanguagesAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
+	reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
 	compareAnswers(t, movedNextjsRequests, reference, ours, buildID)
 }
 
-func serveNextjsApp(t *testing.T, config string) (reference, ours, buildID string) {
+func serveNextjsApp(t *testing.T, app, config string) (reference, ours, buildID string) {
 	t.Helper()
+	appDir, functionDir, function := buildNextjsApp(t, app, config)
+	id, err := os.ReadFile(filepath.Join(appDir, ".next", "BUILD_ID"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours = serveFunction(t, functionDir, function, newStorage(t, appDir))
+	return serveWithNextjs(t, appDir), ours, string(id)
+}
+
+func newStorage(t *testing.T, appDir string) string {
+	t.Helper()
+	storage := t.TempDir()
+	for _, dir := range []string{"static", "cache"} {
+		from := filepath.Join(dotocel.Output(appDir, "api"), dir)
+		if err := os.CopyFS(filepath.Join(storage, "release", dir), os.DirFS(from)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return storage
+}
+
+func buildNextjsApp(t *testing.T, app, config string) (appDir, functionDir string, function buildoutput.Function) {
+	t.Helper()
+	var counted atomic.Int64
 	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/count" {
+			fmt.Fprintf(w, "number %d", counted.Add(1))
+			return
+		}
 		raw, _ := io.ReadAll(r.Body)
 		fmt.Fprintf(w, "elsewhere %s %s %s", r.Method, r.URL, raw)
 	}))
@@ -200,17 +251,12 @@ func serveNextjsApp(t *testing.T, config string) (reference, ours, buildID strin
 	t.Setenv("ELSEWHERE", elsewhere.URL)
 	t.Setenv("NEXTJS_TEST_CONFIG", config)
 
-	appDir := installNextjsApp(t)
+	appDir = installNextjsApp(t, app)
 	functionDir, function, log, err := buildIn(t, appDir, Nextjs())
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
-	id, err := os.ReadFile(filepath.Join(appDir, ".next", "BUILD_ID"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ours = serveFunction(t, functionDir, function, buildoutput.StaticDir(dotocel.Output(appDir, "api")))
-	return serveWithNextjs(t, appDir), ours, string(id)
+	return appDir, functionDir, function
 }
 
 func compareAnswers(t *testing.T, requests map[string]request, reference, ours, buildID string) {
@@ -278,7 +324,7 @@ func TestNextjsRefuses(t *testing.T) {
 		"its own cache handlers": {`{"cacheHandlers": {"remote": "MODULE"}}`, "this app sets cacheHandlers, and ocel brings its own cache", "remove cacheHandlers from the Next.js config"},
 		"its own adapter":        {`{"adapterPath": "MODULE"}`, "the build script didn't build this app for ocel", `make sure it runs "next build", and remove adapterPath from the Next.js config`},
 	}
-	appDir := installNextjsApp(t)
+	appDir := installNextjsApp(t, "nextjs")
 	module := filepath.Join(t.TempDir(), "module.mjs")
 	if err := writeFile(module, []byte(`export default { name: "its own" };`)); err != nil {
 		t.Fatal(err)
@@ -326,14 +372,14 @@ func wantFailure(t *testing.T, err error, message, hint string) {
 	}
 }
 
-func installNextjsApp(t *testing.T) string {
+func installNextjsApp(t *testing.T, app string) string {
 	t.Helper()
-	if dir := os.Getenv("OCEL_TEST_NEXTJS_APP"); dir != "" {
-		return dir
+	if dir := os.Getenv("OCEL_TEST_INSTALLED_APPS"); dir != "" {
+		return filepath.Join(dir, app)
 	}
-	dir := filepath.Join(t.TempDir(), "nextjs")
+	dir := filepath.Join(t.TempDir(), app)
 	tracked := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard")
-	tracked.Dir = "../../../../tests/apps/nextjs"
+	tracked.Dir = filepath.Join("../../../../tests/apps", app)
 	listed, err := tracked.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +411,7 @@ func serveWithNextjs(t *testing.T, appDir string) string {
 	return serve(t, cmd, address)
 }
 
-func serveFunction(t *testing.T, functionDir string, function buildoutput.Function, staticDir string) string {
+func serveFunction(t *testing.T, functionDir string, function buildoutput.Function, storage string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "function")
 	if err := os.CopyFS(root, os.DirFS(functionDir)); err != nil {
@@ -380,7 +426,7 @@ func serveFunction(t *testing.T, functionDir string, function buildoutput.Functi
 		}
 	}
 	cmd := exec.Command("node", filepath.Join(root, "run.mjs"))
-	cmd.Env = append(os.Environ(), "OCEL_STATIC_DIR="+staticDir, "NODE_ENV=production")
+	cmd.Env = append(os.Environ(), "OCEL_STORAGE_DIR="+storage, "NODE_ENV=production")
 	return serve(t, cmd, address)
 }
 

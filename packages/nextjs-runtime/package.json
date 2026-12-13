@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./app": "./src/app.ts",
+    "./cache-entry": "./src/cache-entry.ts",
     "./next": "./src/next.ts"
   },
   "scripts": {

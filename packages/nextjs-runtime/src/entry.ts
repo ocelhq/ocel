@@ -19,7 +19,9 @@ export type Entries = {
   handleRequest(entry: Entry): Promise<HandleRequest>;
 };
 
-export function loadEntries({ root, deploymentId }: App, next: Next): Entries {
+type PrepareEdge = (context: Record<symbol, unknown>) => void;
+
+export function loadEntries({ root, deploymentId }: App, next: Next, prepareEdge: PrepareEdge): Entries {
   const loaded = new Map<Entry, Promise<unknown>>();
   const once = <T>(entry: Entry, load: () => Promise<T>) => {
     const loading = loaded.get(entry) ?? load();
@@ -33,7 +35,7 @@ export function loadEntries({ root, deploymentId }: App, next: Next): Entries {
   };
   const load = (entry: Entry) =>
     once<Handle | HandleRequest>(entry, () =>
-      entry.runtime === "edge" ? loadEdge(root, deploymentId, entry, next) : loadNode(entry),
+      entry.runtime === "edge" ? loadEdge(root, deploymentId, entry, next, prepareEdge) : loadNode(entry),
     );
 
   return {
@@ -55,7 +57,13 @@ export function loadEntries({ root, deploymentId }: App, next: Next): Entries {
   };
 }
 
-async function loadEdge(root: string, deploymentId: string, entry: EdgeEntry, next: Next): Promise<HandleRequest> {
+async function loadEdge(
+  root: string,
+  deploymentId: string,
+  entry: EdgeEntry,
+  next: Next,
+  prepareEdge: PrepareEdge,
+): Promise<HandleRequest> {
   const listed = (files: Record<string, string>) =>
     Object.entries(files).map(([name, file]) => ({ name, filePath: join(root, file) }));
   const { context } = await next.edgeContext({
@@ -65,6 +73,7 @@ async function loadEdge(root: string, deploymentId: string, entry: EdgeEntry, ne
     distDir: root,
     clientAssetToken: deploymentId,
   });
+  prepareEdge(context);
   const handlers: Record<string, HandleRequest> | undefined = await context._ENTRIES?.[entry.key];
   const handler = handlers?.[entry.handler];
   if (!handler) throw new Error(`the build has no edge entry ${entry.key}`);

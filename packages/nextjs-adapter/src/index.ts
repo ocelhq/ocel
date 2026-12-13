@@ -6,13 +6,19 @@ import process from "node:process";
 import type { NextAdapter } from "next";
 
 import { readBuild } from "./build.ts";
+import { savePrerenders } from "./prerenders.ts";
 import { type Refusal, refuseConfig, refuseOutputs } from "./refusals.ts";
 
 const productionBuild = "phase-production-build";
 
+const folder = (name: "OCEL_NEXTJS_BUILD_DIR" | "OCEL_NEXTJS_CACHE_DIR") => {
+  const dir = process.env[name];
+  if (!dir) throw new Error(`${name} is not set`);
+  return dir;
+};
+
 const write = (name: string, value: unknown) => {
-  const dir = process.env.OCEL_NEXTJS_BUILD_DIR;
-  if (!dir) throw new Error("OCEL_NEXTJS_BUILD_DIR is not set");
+  const dir = folder("OCEL_NEXTJS_BUILD_DIR");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), JSON.stringify(value));
 };
@@ -36,6 +42,7 @@ const adapter: NextAdapter = {
     refuse(refuseOutputs(complete.outputs));
     const require = createRequire(join(complete.projectDir, "package.json"));
     const { app, files, staticFiles, maxDuration } = await readBuild(complete, require);
+    await savePrerenders(complete.distDir, folder("OCEL_NEXTJS_CACHE_DIR"), require);
     write("app.json", app);
     write("build.json", {
       root: complete.repoRoot,

@@ -56,7 +56,7 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err := checkNextjsCanBuild(dir, in.Entrypoint); err != nil {
 		return buildoutput.Output{}, err
 	}
-	built, err := runNextjsBuild(ctx, in.AppDir)
+	built, err := runNextjsBuild(ctx, in)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
@@ -105,7 +105,7 @@ func isNextjsSupported(version string) bool {
 	return major > oldestNextjsMajor || major == oldestNextjsMajor && minor >= oldestNextjsMinor
 }
 
-func runNextjsBuild(ctx context.Context, appDir string) (nextjsBuild, error) {
+func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
 	script, err := nextjsadapter.Script()
 	if err != nil {
 		return nextjsBuild{}, err
@@ -120,8 +120,8 @@ func runNextjsBuild(ctx context.Context, appDir string) (nextjsBuild, error) {
 		return nextjsBuild{}, err
 	}
 
-	env := append(os.Environ(), "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir)
-	if err := runBuildScript(ctx, appDir, env); err != nil {
+	env := append(os.Environ(), "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir)
+	if err := runBuildScript(ctx, in.AppDir, env); err != nil {
 		var refusal nextjsRefusal
 		if readJSON(filepath.Join(dir, "refusal.json"), &refusal) == nil {
 			return nextjsBuild{}, failure.New(failure.FrameworkUnsupported, "%s", refusal.Message).WithHint("%s", refusal.Hint)

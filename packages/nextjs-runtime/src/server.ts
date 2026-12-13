@@ -4,18 +4,27 @@ import type { Readable } from "node:stream";
 import { parse } from "node:url";
 
 import type { App, Entry } from "./app.ts";
+import { cacheHandlers, createCache } from "./cache.ts";
 import { type Context, loadEntries } from "./entry.ts";
-import { type Files, sendFile } from "./files.ts";
+import { sendFile } from "./files.ts";
 import { hasBody, origin, replaceHeaders, send, setHeaders, webHeaders, webRequest } from "./http.ts";
 import { loadNext } from "./next.ts";
+import { RevalidatedTags } from "./revalidated-tags.ts";
 import { createRouter, type Decision } from "./router.ts";
+import { inFolder, type Storage } from "./storage.ts";
 
 const neverCache = "private, no-cache, no-store, max-age=0, must-revalidate";
 const currentDir = ".";
 
-export function createHandler(app: App, files: Files): RequestListener {
+export function createHandler(app: App, storage: Storage): RequestListener {
   const next = loadNext(join(app.root, app.projectDir));
-  const entries = loadEntries(app, next);
+  const tags = new RevalidatedTags(storage.app, next.revalidatedTags);
+  const cache = createCache(storage, tags, next);
+  share(cacheHandlers, cache.onNode);
+  const entries = loadEntries(app, next, (edge) => {
+    edge[cacheHandlers] = cache.onEdge;
+  });
+  const files = inFolder(storage.release, "static");
   const route = createRouter(app);
 
   const waitUntil = (work: Promise<unknown>) => {
@@ -32,6 +41,7 @@ export function createHandler(app: App, files: Files): RequestListener {
         hostname,
         initURL: addresses.get(req),
         initProtocol: protocol.slice(0, -1),
+        ...routerMeta(req),
         ...meta,
       },
     };
@@ -58,9 +68,10 @@ export function createHandler(app: App, files: Files): RequestListener {
 
   const sendStatic = async (req: IncomingMessage, res: ServerResponse, pathname: string) => {
     const file = app.files[pathname];
-    const stored = file && (await files(file.path));
-    if (stored) await sendFile(req, res, file, stored);
-    return Boolean(stored);
+    const stored = file && (await files.read(file.path));
+    if (!stored || stored === "unchanged") return false;
+    sendFile(req, res, file, stored);
+    return true;
   };
 
   const sendPage = async (
@@ -177,8 +188,7 @@ export function createHandler(app: App, files: Files): RequestListener {
     }
   };
 
-  const servers = Symbol.for("@next/router-server-methods");
-  (globalThis as unknown as Record<symbol, unknown>)[servers] = {
+  share(Symbol.for("@next/router-server-methods"), {
     [currentDir]: {
       render404: (req: IncomingMessage, res: ServerResponse, _url: unknown, setHeaders = true) =>
         sendErrorPage(req, res, 404, { keepCacheControl: !setHeaders }),
@@ -192,7 +202,7 @@ export function createHandler(app: App, files: Files): RequestListener {
         }
       },
     },
-  };
+  });
 
   return (req, res) => {
     answer(req, res).catch((error) => {
@@ -200,6 +210,17 @@ export function createHandler(app: App, files: Files): RequestListener {
       res.destroy();
     });
   };
+}
+
+function routerMeta({ headers }: IncomingMessage): Context["requestMeta"] {
+  if (headers.rsc !== "1") return {};
+  const isPrefetchRSCRequest = headers["next-router-prefetch"] === "1";
+  const segment = isPrefetchRSCRequest ? headers["next-router-segment-prefetch"] : undefined;
+  return { isRSCRequest: true, isPrefetchRSCRequest, segmentPrefetchRSCRequest: segment };
+}
+
+function share(name: symbol, value: unknown): void {
+  (globalThis as unknown as Record<symbol, unknown>)[name] = value;
 }
 
 type Revalidation = {

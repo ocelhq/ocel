@@ -177,14 +177,6 @@ async function functionFiles(complete: Complete, functions: Route[], require: No
     for (const file of Object.values(route.assets)) files.add(file);
     for (const file of Object.values(route.wasmAssets ?? {})) files.add(file);
   }
-  for (const { fallback } of complete.outputs.prerenders) {
-    if (!fallback?.filePath) continue;
-    const meta = fallback.filePath.replace(/\.(html|body|rsc)$/, ".meta");
-    for (const file of [fallback.filePath, meta]) if (existsSync(file)) files.add(file);
-  }
-  for (const file of await filesUnder(join(complete.distDir, "server"))) {
-    if (/[\\/]_not-found\.(html|rsc|meta|segments[\\/].*)$/.test(file)) files.add(file);
-  }
   for (const file of await traceNextModules(complete, functions, require)) files.add(file);
   return [...files].sort();
 }
