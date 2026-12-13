@@ -38,6 +38,8 @@ func TestNextjsInstancesShareWhatCacheComponentsKeep(t *testing.T) {
 	wantShared(t, "nextjs-cache-components", map[string]sharedCase{
 		"a prerendered page by its tag":     {"/kept", byTag("kept")},
 		"a prerendered page by its path":    {"/kept", byPath("/kept")},
+		"a prerendered route by its tag":    {"/api/number", byTag("route")},
+		"a prerendered route by its path":   {"/api/number", byPath("/api/number")},
 		"a remote cache":                    {"/remote", byTag("remote")},
 		"a remote cache by its page's path": {"/remote", byPath("/remote")},
 	})
@@ -86,7 +88,7 @@ func TestNextjsRevalidatesAnotherInstancesMemory(t *testing.T) {
 func TestNextjsServesWhatIsStaleWhileItRevalidates(t *testing.T) {
 	cases := map[string]map[string]string{
 		"nextjs":                  {"/tagged": "tagged", "/cached/fetch": "fetched"},
-		"nextjs-cache-components": {"/kept": "kept", "/remote": "remote", "/memory": "memory"},
+		"nextjs-cache-components": {"/kept": "kept", "/remote": "remote", "/memory": "memory", "/api/number": "route"},
 	}
 	for app, tags := range cases {
 		appDir, functionDir, function := buildNextjsApp(t, app, "{}")

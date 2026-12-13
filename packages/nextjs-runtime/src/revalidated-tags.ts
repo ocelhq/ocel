@@ -1,7 +1,8 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as wait } from "node:timers/promises";
 
 import type { Store } from "@ocel-internal/platform";
+
+import { now, outsideRender } from "./outside-render.ts";
 
 export type Revalidated = { stale?: number; expired?: number };
 export type Durations = { expire?: number };
@@ -13,8 +14,6 @@ const attempts = 8;
 const mostTags = 10_000;
 
 type Saved = { before: number; tags: Record<string, Revalidated> };
-
-const outsideAnyRender = AsyncLocalStorage.snapshot();
 
 export class RevalidatedTags {
   readonly #store: Store;
@@ -34,8 +33,8 @@ export class RevalidatedTags {
   }
 
   check(): Promise<void> {
-    if (Date.now() - this.#checkedAt < checkAfter) return this.#checking ?? Promise.resolve();
-    this.#checkedAt = Date.now();
+    if (now() - this.#checkedAt < checkAfter) return this.#checking ?? Promise.resolve();
+    this.#checkedAt = now();
     const checking = this.checkNow().then(() => {
       this.#checking = undefined;
     });
@@ -44,7 +43,7 @@ export class RevalidatedTags {
   }
 
   async checkNow(): Promise<boolean> {
-    const load = outsideAnyRender(() => this.#load()).then(
+    const load = outsideRender(() => this.#load()).then(
       () => true,
       (error) => {
         console.error("reading revalidated tags:", error);
@@ -60,25 +59,25 @@ export class RevalidatedTags {
 
   async revalidate(tags: string[], durations?: Durations): Promise<void> {
     if (tags.length === 0) return;
-    const now = Date.now();
-    const expired = durations?.expire === undefined ? undefined : now + durations.expire * 1000;
-    const record = durations ? { stale: now, expired } : { expired: now };
+    const time = now();
+    const expired = durations?.expire === undefined ? undefined : time + durations.expire * 1000;
+    const record = durations ? { stale: time, expired } : { expired: time };
     for (const tag of tags) this.#learn(tag, record);
     this.#isSaved = false;
-    this.#saving ??= outsideAnyRender(() => this.#save()).finally(() => {
+    this.#saving ??= outsideRender(() => this.#save()).finally(() => {
       this.#saving = undefined;
     });
     await this.#saving;
-    this.#onSaved(tags);
+    outsideRender(() => this.#onSaved(tags));
   }
 
   isExpired(tags: string[], since: number): boolean {
-    const now = Date.now();
+    const time = now();
     return (
       since < this.#known.before ||
       tags.some((tag) => {
         const expired = this.#known.tags[tag]?.expired;
-        return expired !== undefined && expired > since && expired <= now;
+        return expired !== undefined && expired > since && expired <= time;
       })
     );
   }
@@ -134,7 +133,7 @@ export class RevalidatedTags {
     const newestFirst = tags.sort(([, a], [, b]) => newest(b) - newest(a));
     const [, dropped] = newestFirst[mostTags / 2] as [string, Revalidated];
     this.#known = {
-      before: Math.max(this.#known.before, Math.min(newest(dropped), Date.now())),
+      before: Math.max(this.#known.before, Math.min(newest(dropped), now())),
       tags: Object.fromEntries(newestFirst.slice(0, mostTags / 2)),
     };
     return this.#known;

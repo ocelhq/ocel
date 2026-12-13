@@ -13,6 +13,7 @@ import { sendFile } from "./files.ts";
 import { hasBody, origin, replaceHeaders, send, setHeaders, webHeaders, webRequest } from "./http.ts";
 import { createImages } from "./images.ts";
 import { loadNext } from "./next.ts";
+import { storeOutsideRender } from "./outside-render.ts";
 import { RevalidatedTags } from "./revalidated-tags.ts";
 import { createRouter, type Decision, pageUrl } from "./router.ts";
 import { inFolder } from "./storage.ts";
@@ -29,12 +30,13 @@ export function createHandler(app: App, platform: Platform): RequestListener {
   const next = loadNext(join(app.root, app.projectDir));
   const clear = createClear(platform.cdn, waitUntil);
   const tags = new RevalidatedTags(platform.app, next.revalidatedTags, clear);
-  const cache = createCache(platform.release, tags, next);
+  const release = storeOutsideRender(platform.release);
+  const cache = createCache(release, tags, next);
   share(cacheHandlers, cache.onNode);
   const entries = loadEntries(app, next, (edge) => {
     edge[cacheHandlers] = cache.onEdge;
   });
-  const files = inFolder(platform.release, "static");
+  const files = inFolder(release, "static");
   const route = createRouter(app);
   const sendImage =
     app.images &&

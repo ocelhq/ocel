@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import type { Cdn } from "@ocel-internal/platform";
 
+import { now } from "./outside-render.ts";
 import type { RevalidatedTags } from "./revalidated-tags.ts";
 
 const sharedHeader = "x-ocel-shared";
@@ -19,7 +20,7 @@ const recheck = "public, max-age=0, must-revalidate";
 export type Page = { key: string; tags: string[]; since: number; isCurrent: boolean; neverChanges?: boolean };
 
 export class Answer {
-  readonly startedAt = Date.now();
+  readonly startedAt = now();
   readonly isShared: boolean;
   page?: Page;
   proxyRan = false;
@@ -67,7 +68,7 @@ function describeToCdn(res: ServerResponse, { page, proxyRan }: Answer, tags: Re
   res.setHeader(tagHeader, named.map(cdnTag).join(","));
   const lifetime = page.neverChanges ? oneYear : Number(/s-maxage=(\d+)/.exec(header)?.[1] ?? 0);
   if (lifetime === 0) return;
-  const age = lifetime >= oneYear ? 0 : Math.floor((Date.now() - page.since) / 1000);
+  const age = lifetime >= oneYear ? 0 : Math.floor((now() - page.since) / 1000);
   const kept = isNextjsLifetime(res) ? "public, max-age=0" : header;
   res.setHeader("cache-control", withLifetime(kept, isStale ? 1 : Math.max(1, lifetime - age)));
 }

@@ -3,6 +3,7 @@ import type { Store } from "@ocel-internal/platform";
 import { fetchPath, packEntry, pagePath, resultPath, unpackEntry } from "./cache-entry.ts";
 import { currentAnswer } from "./cdn.ts";
 import type { Lifetime, Next } from "./next.ts";
+import { now } from "./outside-render.ts";
 import type { Durations, RevalidatedTags } from "./revalidated-tags.ts";
 import { inFolder } from "./storage.ts";
 
@@ -41,19 +42,19 @@ type Entries = {
 function recentEntries(store: Store): Entries {
   const recent = new Map<string, { at: number; entry: Promise<Entry | undefined> }>();
   const keep = (path: string, entry: Promise<Entry | undefined>) => {
-    const now = Date.now();
+    const time = now();
     for (const [old, { at }] of recent) {
-      if (now - at < keepFor) break;
+      if (time - at < keepFor) break;
       recent.delete(old);
     }
     recent.delete(path);
-    recent.set(path, { at: now, entry });
+    recent.set(path, { at: time, entry });
     return entry;
   };
   return {
     async read(path, isCurrent) {
       const kept = recent.get(path);
-      if (kept && Date.now() - kept.at < keepFor) {
+      if (kept && now() - kept.at < keepFor) {
         const entry = await kept.entry;
         if (!entry || isCurrent(entry)) return entry;
       }
@@ -107,9 +108,9 @@ function fetchCache(entries: Entries, tags: RevalidatedTags, { staleIsMissing, o
       const isFetch = context.fetchCache || value?.kind === "FETCH";
       if (isFetch) {
         const named = value && { ...value, tags: context.tags ?? [] };
-        return entries.write(fetchPath(key), { lastModified: Date.now(), value: named });
+        return entries.write(fetchPath(key), { lastModified: now(), value: named });
       }
-      const entry = { lastModified: Date.now(), value, cacheControl: context.cacheControl };
+      const entry = { lastModified: now(), value, cacheControl: context.cacheControl };
       await entries.write(pagePath(key), entry);
       describePage(key, entry, currentAnswer()?.startedAt ?? entry.lastModified, await check(isFetch));
     }
@@ -165,7 +166,7 @@ function remoteCache(store: Store, tags: RevalidatedTags) {
         const { result, body } = unpackEntry<{ result: Omit<CachedResult, "value">; body: { bytes: Buffer } }>(
           stored.body,
         );
-        if (Date.now() > result.timestamp + result.expire * 1000) return undefined;
+        if (now() > result.timestamp + result.expire * 1000) return undefined;
         if (tags.isExpired(result.tags, result.timestamp)) return undefined;
         const revalidate = tags.isStale(result.tags, result.timestamp) ? -1 : result.revalidate;
         return { ...result, revalidate, value: new Blob([new Uint8Array(body.bytes)]).stream() };
