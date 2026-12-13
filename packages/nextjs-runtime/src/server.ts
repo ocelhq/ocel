@@ -131,9 +131,12 @@ export function createHandler(app: App, platform: Platform): RequestListener {
     res.end(status === 404 ? "Not Found" : "Internal Server Error");
   };
 
-  const pageBehindData = async (res: ServerResponse, url: URL, asked: Headers) => {
+  const addressBehindData = (res: ServerResponse, url: URL) => {
     const rewritten = res.getHeader("x-nextjs-rewrite");
-    const target = rewritten ? new URL(String(rewritten), url) : pageUrl(app, url);
+    return rewritten ? new URL(String(rewritten), url) : pageUrl(app, url);
+  };
+
+  const pageAt = async (target: URL, asked: Headers) => {
     const headers = new Headers(asked);
     headers.delete("x-nextjs-data");
     const decision = await route(target, headers, () => Promise.resolve(letThrough()));
@@ -142,10 +145,17 @@ export function createHandler(app: App, platform: Platform): RequestListener {
 
   const sendMissing = async (req: IncomingMessage, res: ServerResponse, asked: Headers) => {
     if (app.proxy && asked.get("x-nextjs-data")) {
-      const page = await pageBehindData(res, new URL(req.url ?? "/", origin(req)), asked);
+      const target = addressBehindData(res, new URL(req.url ?? "/", origin(req)));
+      const page = await pageAt(target, asked);
       if (page) return sendEmptyData(res, page);
+      if (app.basePath || !app.pages["/_not-found"]) {
+        res.setHeader("cache-control", neverCache);
+        return sendEmptyData(res, target.pathname, 404);
+      }
     }
-    const isBundled = [app.basePath, app.assetPath].some((path) => req.url?.startsWith(`${path}/_next/static/`));
+    const languages = app.i18n?.locales.map((language) => `${app.basePath}/${language}`) ?? [];
+    const folders = [app.basePath, app.assetPath, ...languages];
+    const isBundled = folders.some((folder) => req.url?.startsWith(`${folder}/_next/static/`));
     const destination = req.headers["sec-fetch-dest"];
     const wantsPage = !destination || ["document", "empty", "iframe", "frame"].includes(String(destination));
     if (isBundled || (!hasBody(req.method) && !wantsPage)) {
@@ -267,8 +277,8 @@ function routeBehindData(app: App, page: string, language = ""): string {
   return language && route.startsWith(`/${language}/`) ? route.slice(language.length + 1) : route;
 }
 
-function sendEmptyData(res: ServerResponse, page: string): void {
-  res.statusCode = 200;
+function sendEmptyData(res: ServerResponse, page: string, status = 200): void {
+  res.statusCode = status;
   res.setHeader("content-type", "application/json");
   res.setHeader("x-nextjs-matched-path", page);
   res.end("{}");

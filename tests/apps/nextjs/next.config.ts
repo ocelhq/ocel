@@ -24,7 +24,8 @@ const config: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [{ source: "/robots-alias", destination: "/robots.txt" }],
-      afterFiles: [{ source: "/articles/:slug", destination: "/blog/:slug?from=articles" }],
+      afterFiles: [{ source: "/shut/:name", destination: "/closed/:name/" },
+        { source: "/articles/:slug", destination: "/blog/:slug?from=articles" }],
       fallback: [{ source: "/elsewhere/:path*", destination: `${process.env.ELSEWHERE ?? "http://127.0.0.1:1"}/:path*` }],
     };
   },

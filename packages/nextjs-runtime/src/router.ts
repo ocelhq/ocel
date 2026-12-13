@@ -30,7 +30,7 @@ const isRedirect = (status: number | undefined) => status !== undefined && statu
 
 export type Router = (url: URL, requestHeaders: Headers, askProxy: AskProxy) => Promise<Decision>;
 
-type Paths = { known: string[]; aliases: Map<string, string>; languages: Languages };
+type Paths = { known: string[]; aliases: Map<string, string>; spelled: Map<string, string>; languages: Languages };
 
 export function createRouter(app: App): Router {
   const languages = createLanguages(app);
@@ -38,19 +38,35 @@ export function createRouter(app: App): Router {
   if (app.images) pathnames.push(app.basePath + imagePath);
   const aliases = new Map<string, string>();
   for (const pathname of pathnames) {
-    for (const alias of languages.aliases(pathname)) aliases.set(alias, pathname);
+    for (const spelling of [pathname, ...spellings(pathname)]) {
+      aliases.set(spelling, pathname);
+      for (const alias of languages.aliases(spelling)) aliases.set(alias, pathname);
+    }
   }
   for (const pathname of pathnames) aliases.delete(pathname);
-  const paths = { known: [...pathnames, ...aliases.keys()], aliases, languages };
+  const known = [...pathnames, ...aliases.keys()];
+  const spelled = new Map(known.map((pathname) => [fullyEncoded(pathname), aliases.get(pathname) ?? pathname]));
+  const paths = { known, aliases, spelled, languages };
 
   const slashes = app.routes.beforeMiddleware.filter(isSlashRule);
-  const routes = { ...app.routes, beforeMiddleware: app.routes.beforeMiddleware.filter((rule) => !isSlashRule(rule)) };
+  const routes = {
+    ...app.routes,
+    beforeMiddleware: app.routes.beforeMiddleware.filter((rule) => !isSlashRule(rule)),
+    beforeFiles: app.routes.beforeFiles.map(toPathWithoutSlash),
+    afterFiles: app.routes.afterFiles.map(toPathWithoutSlash),
+    fallback: app.routes.fallback.map(toPathWithoutSlash),
+  };
   return async (url, requestHeaders, askProxy) => {
     const location = await canonicalPath(url, requestHeaders, slashes);
     if (location) return { kind: "redirect", status: 308, location, headers: new Headers() };
     return decide({ ...app, routes }, paths, url, requestHeaders, askProxy);
   };
 }
+
+const toPathWithoutSlash = <Rule extends { destination?: string }>(rule: Rule): Rule => ({
+  ...rule,
+  destination: rule.destination?.replace(/^(\/[^?]+)\/(?=\?|$)/, "$1"),
+});
 
 const isSlashRule = (rule: object) => "priority" in rule && rule.priority === true;
 
@@ -76,7 +92,7 @@ async function canonicalPath(
 
 async function decide(
   app: App,
-  { known, aliases, languages }: Paths,
+  { known, aliases, spelled, languages }: Paths,
   url: URL,
   requestHeaders: Headers,
   askProxy: AskProxy,
@@ -85,6 +101,15 @@ async function decide(
 
   const routed = new URL(url);
   routed.pathname = withoutSlash(url.pathname);
+  const pathnames = [...known];
+  const otherSpellings = new Map<string, string>();
+  const allowSpelling = (pathname: string) => {
+    const found = pathname.includes("%") && !aliases.has(pathname) ? spelled.get(fullyEncoded(pathname)) : undefined;
+    if (!found || found === pathname) return;
+    otherSpellings.set(pathname, found);
+    pathnames.push(pathname);
+  };
+  allowSpelling(languages.prefix(routed.pathname, url.hostname));
   let answer: Response | undefined;
   const result = await resolveRoutes({
     url: routed,
@@ -93,7 +118,7 @@ async function decide(
     i18n: app.i18n,
     headers: requestHeaders,
     requestBody: new ReadableStream(),
-    pathnames: known,
+    pathnames,
     routes: app.routes,
     async invokeMiddleware({ headers }) {
       answer = await askProxy(pageUrl(app, url), headers);
@@ -101,6 +126,7 @@ async function decide(
       requestHeaders = result.requestHeaders ?? requestHeaders;
       if (result.rewrite?.origin === url.origin) {
         result.rewrite.pathname = languages.prefix(withoutSlash(result.rewrite.pathname), url.hostname);
+        allowSpelling(result.rewrite.pathname);
       }
       return result;
     },
@@ -125,7 +151,8 @@ async function decide(
     return { kind: "missing", status, headers, requestHeaders };
   }
 
-  const page = aliases.get(result.resolvedPathname) ?? result.resolvedPathname;
+  const { resolvedPathname } = result;
+  const page = otherSpellings.get(resolvedPathname) ?? aliases.get(resolvedPathname) ?? resolvedPathname;
   const target = languages.of(page)
     ? result.invocationTarget.pathname
     : languages.withoutDefault(result.invocationTarget.pathname);
@@ -168,6 +195,30 @@ export function pageUrl({ basePath, buildId, routes, trailingSlash }: App, url: 
   const page = asked.pathname.slice(data.length).replace(/\.json$/, "");
   asked.pathname = `${basePath}/${page === "index" ? "" : page}${trailingSlash && page !== "index" ? "/" : ""}`;
   return asked;
+}
+
+const isTemplate = (pathname: string) => /\[[^/]+\]/.test(pathname);
+
+function spellings(pathname: string): string[] {
+  if (isTemplate(pathname)) return [];
+  const asLink = pathname
+    .split("/")
+    .map((segment) => encodeURI(decoded(segment)).replace(/[/?#]/g, encodeURIComponent));
+  return [asLink.join("/"), fullyEncoded(pathname)];
+}
+
+const fullyEncoded = (pathname: string) =>
+  pathname
+    .split("/")
+    .map((segment) => encodeURIComponent(decoded(segment)))
+    .join("/");
+
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 const withoutSlash = (pathname: string) => pathname.replace(/(.)\/$/, "$1");

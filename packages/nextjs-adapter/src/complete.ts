@@ -1,4 +1,5 @@
-import { join, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
 
 import type { App } from "@ocel-internal/nextjs-runtime/app";
 import type { NextAdapter } from "next";
@@ -22,10 +23,15 @@ export function withServedPaths(complete: Complete, require: NodeJS.Require): Co
       ...outputs,
       pages: outputs.pages.map(serve),
       pagesApi: outputs.pagesApi.map(serve),
-      staticFiles: outputs.staticFiles.map((file) => (isPagesRouterFile(file, distDir) ? serve(file) : file)),
+      staticFiles: outputs.staticFiles.map((file) =>
+        isPagesRouterFile(file, distDir) ? serve({ ...file, filePath: written(file.filePath) }) : file,
+      ),
     },
   };
 }
+
+const written = (filePath: string) =>
+  existsSync(filePath) ? filePath : join(dirname(filePath), "index", basename(filePath));
 
 export const assetPath = ({ basePath, assetPrefix }: Complete["config"]): string =>
   assetPrefix?.startsWith("/") ? assetPrefix : basePath;

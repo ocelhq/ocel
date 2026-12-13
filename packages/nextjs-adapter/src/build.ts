@@ -163,7 +163,11 @@ async function toStaticFile(
     return { path: `_next/${path}`, type: "text/html; charset=utf-8", cacheControl, page: true };
   }
   const path = decodeURI(output.pathname).slice(1);
-  if (extname(output.filePath) !== ".body") return { path, type: typeOf(output.filePath), cacheControl };
+  if (extname(output.filePath) !== ".body") {
+    const isBundled = output.filePath.startsWith(join(distDir, "static") + sep);
+    const kept = isBundled ? "public, max-age=31536000, immutable" : cacheControl;
+    return { path, type: typeOf(output.filePath), cacheControl: kept };
+  }
   const { headers }: { headers: Record<string, string> } = JSON.parse(
     await readFile(output.filePath.replace(/\.body$/, ".meta"), "utf8"),
   );
