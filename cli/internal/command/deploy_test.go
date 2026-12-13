@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/deploy"
 )
 
@@ -48,11 +49,24 @@ func TestDeployAcceptsProvider(t *testing.T) {
 	}
 }
 
-func TestDeployWithoutProviderNamesTheFlag(t *testing.T) {
-	enterExpressApp(t)
-	err := runOcel(t, "deploy")
-	want := "no provider specified; use --provider (available: aws)"
-	if err == nil || err.Error() != want {
-		t.Fatalf("got %v, want %s", err, want)
+func TestRefusalsCarryACodeAndAHint(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		code clierror.Code
+		hint string
+	}{
+		"no provider":         {[]string{"deploy"}, clierror.NoProvider, "use --provider (available: aws)"},
+		"unknown provider":    {[]string{"deploy", "-p", "gcp"}, clierror.UnknownProvider, "available: aws"},
+		"unknown command":     {[]string{"deplo"}, clierror.InvalidUsage, "run ocel --help"},
+		"unknown flag":        {[]string{"deploy", "--prod"}, clierror.InvalidUsage, "run ocel deploy --help"},
+		"unexpected argument": {[]string{"deploy", "web"}, clierror.InvalidUsage, "run ocel deploy --help"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			enterExpressApp(t)
+			var coded *clierror.Error
+			if err := runOcel(t, tc.args...); !errors.As(err, &coded) || coded.Code != tc.code || coded.Hint != tc.hint {
+				t.Fatalf("got %#v, want code %s and hint %q", err, tc.code, tc.hint)
+			}
+		})
 	}
 }

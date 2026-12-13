@@ -14,11 +14,8 @@ import (
 var ErrNotImplemented = errors.New("deploy is not implemented yet")
 
 func Run(ctx context.Context, opts Options) error {
-	if err := opts.validate(); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
 	}
 
 	for _, app := range opts.Project.Apps {

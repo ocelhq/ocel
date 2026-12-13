@@ -4,26 +4,21 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/framework"
 )
 
 const configFile = "ocel.json"
 
 type config struct {
-	Provider *providerConfig `json:"provider"`
-	Apps     []appConfig     `json:"apps"`
-}
-
-type appConfig struct {
-	Name       string       `json:"name"`
-	Path       string       `json:"path"`
-	Framework  framework.ID `json:"framework"`
-	Entrypoint string       `json:"entrypoint"`
+	Provider   *providerConfig `json:"provider"`
+	Name       string          `json:"name"`
+	Framework  framework.ID    `json:"framework"`
+	Entrypoint string          `json:"entrypoint"`
 }
 
 type providerConfig struct {
@@ -59,7 +54,7 @@ func readConfig(dir string) (config, error) {
 	decoder.DisallowUnknownFields()
 	var cfg config
 	if err := decoder.Decode(&cfg); err != nil {
-		return config{}, fmt.Errorf("%s: %w", configFile, err)
+		return config{}, clierror.New(clierror.InvalidConfig, "can't read %s", configFile).WithCause(err)
 	}
 	return cfg, nil
 }

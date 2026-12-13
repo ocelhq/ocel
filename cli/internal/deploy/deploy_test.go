@@ -11,7 +11,7 @@ import (
 func awsProject(dir string) project.Project {
 	return project.Project{
 		Dir:      dir,
-		Provider: &project.Provider{ID: project.ProviderIDAWS},
+		Provider: project.Provider{ID: project.ProviderIDAWS},
 	}
 }
 
@@ -29,12 +29,5 @@ func TestRunWithoutProgress(t *testing.T) {
 	err := Run(t.Context(), Options{Project: awsProject(t.TempDir())})
 	if !errors.Is(err, ErrNotImplemented) {
 		t.Fatalf("Run() = %v, want ErrNotImplemented", err)
-	}
-}
-
-func TestRunRequiresProvider(t *testing.T) {
-	err := Run(t.Context(), Options{Project: project.Project{Dir: t.TempDir()}})
-	if !errors.Is(err, ErrNoProvider) {
-		t.Fatalf("Run() = %v, want ErrNoProvider", err)
 	}
 }

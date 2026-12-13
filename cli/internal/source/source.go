@@ -3,11 +3,12 @@ package source
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 )
 
 type Dir struct {
@@ -33,7 +34,7 @@ func Read(path string) (Dir, error) {
 		return Dir{}, err
 	}
 	if err := json.Unmarshal(raw, &dir.Package); err != nil {
-		return Dir{}, fmt.Errorf("%s: %w", manifest, err)
+		return Dir{}, clierror.New(clierror.InvalidConfig, "can't read %s", manifest).WithCause(err)
 	}
 	return dir, nil
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/source"
 )
 
@@ -21,18 +22,20 @@ func Detect(dir source.Dir, configured ID) (Detection, error) {
 	matches := withoutSuperseded(matching(dir))
 	switch len(matches) {
 	case 0:
-		return Detection{}, fmt.Errorf("no framework detected in %s (supported: %s); if this is one of them, set \"framework\" for the app in ocel.json", dir.Path, supported())
+		return Detection{}, clierror.New(clierror.FrameworkNotFound, "no framework detected in %s", dir.Path).
+			WithHint("ocel deploys %s; if this is one of them, set \"framework\" in ocel.json", supported())
 	case 1:
 		return matches[0], requireBuilder(matches[0].Framework)
 	default:
-		return Detection{}, fmt.Errorf("%s matches several frameworks: %s; set \"framework\" for the app in ocel.json", dir.Path, describe(matches))
+		return Detection{}, clierror.New(clierror.FrameworkAmbiguous, "%s matches several frameworks: %s", dir.Path, describe(matches)).
+			WithHint("set \"framework\" in ocel.json")
 	}
 }
 
 func useConfigured(id ID) (Detection, error) {
 	f, ok := find(id)
 	if !ok {
-		return Detection{}, fmt.Errorf("unknown framework %q in ocel.json (supported: %s)", id, supported())
+		return Detection{}, clierror.New(clierror.InvalidConfig, "unknown framework %q in ocel.json", id).WithHint("ocel deploys %s", supported())
 	}
 	return Detection{Framework: f, Evidence: "set in ocel.json"}, requireBuilder(f)
 }
@@ -57,7 +60,7 @@ func withoutSuperseded(matches []Detection) []Detection {
 
 func requireBuilder(f Framework) error {
 	if f.Builder == nil {
-		return fmt.Errorf("this is a %s app, which ocel cannot deploy yet (supported: %s)", f.Name, supported())
+		return clierror.New(clierror.FrameworkUnsupported, "this is a %s app, which ocel can't deploy yet", f.Name).WithHint("ocel deploys %s", supported())
 	}
 	return nil
 }

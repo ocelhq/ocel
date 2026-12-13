@@ -1,7 +1,6 @@
 package command
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -16,7 +15,7 @@ func newDeployCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Deploy the app in the current directory",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := project.Resolve(project.ResolveOptions{
 				Dir:      ".",
@@ -26,20 +25,16 @@ func newDeployCmd() *cobra.Command {
 				return err
 			}
 
-			err = deploy.Run(cmd.Context(), deploy.Options{
+			return deploy.Run(cmd.Context(), deploy.Options{
 				Project:  p,
 				Progress: func(e deploy.Event) { cmd.PrintErrln(e.Message) },
 				BuildLog: cmd.ErrOrStderr(),
 			})
-			if errors.Is(err, deploy.ErrNoProvider) {
-				return fmt.Errorf("%w; use --provider (available: %s)", err, project.AvailableProviders())
-			}
-			return err
 		},
 	}
 
 	cmd.Flags().StringVarP(&provider, "provider", "p", "",
-		fmt.Sprintf("where to deploy, required (available: %s)", project.AvailableProviders()))
+		fmt.Sprintf("where to deploy (available: %s)", project.AvailableProviders()))
 
 	return cmd
 }

@@ -1,13 +1,10 @@
 package deploy
 
 import (
-	"errors"
 	"io"
 
 	"github.com/ocelhq/ocel/cli/internal/project"
 )
-
-var ErrNoProvider = errors.New("no provider specified")
 
 type Options struct {
 	Project  project.Project
@@ -17,13 +14,6 @@ type Options struct {
 
 type Event struct {
 	Message string
-}
-
-func (o Options) validate() error {
-	if o.Project.Provider == nil {
-		return ErrNoProvider
-	}
-	return nil
 }
 
 func (o Options) report(message string) {

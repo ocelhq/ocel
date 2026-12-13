@@ -8,10 +8,8 @@ import (
 
 type Project struct {
 	Dir      string
-	Path     string
-	Name     string
 	Apps     []App
-	Provider *Provider
+	Provider Provider
 }
 
 type Provider struct {
@@ -20,9 +18,10 @@ type Provider struct {
 }
 
 type App struct {
-	Dir        string
-	Name       string
-	Framework  framework.Framework
-	Evidence   string
-	Entrypoint string
+	Dir           string
+	Name          string
+	NameIsGuessed bool
+	Framework     framework.Framework
+	Evidence      string
+	Entrypoint    string
 }

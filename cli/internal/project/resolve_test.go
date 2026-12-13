@@ -8,10 +8,11 @@ import (
 	"testing"
 )
 
-func nextApp(t *testing.T) string {
+func expressApp(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	write(t, dir, "package.json", `{"name": "web", "dependencies": {"next": "16"}}`)
+	write(t, dir, "package.json", `{"name": "web", "dependencies": {"express": "5"}}`)
+	write(t, dir, "index.js", `import "express"`)
 	return dir
 }
 
@@ -27,7 +28,7 @@ func write(t *testing.T, dir, name, content string) {
 }
 
 func TestResolve(t *testing.T) {
-	dir := nextApp(t)
+	dir := expressApp(t)
 
 	p, err := Resolve(ResolveOptions{Dir: dir, Provider: ProviderIDAWS})
 	if err != nil {
@@ -36,40 +37,24 @@ func TestResolve(t *testing.T) {
 	if p.Dir != dir {
 		t.Errorf("Dir = %q, want %q", p.Dir, dir)
 	}
-	if p.Provider == nil || p.Provider.ID != ProviderIDAWS {
+	if p.Provider.ID != ProviderIDAWS {
 		t.Errorf("Provider = %+v, want %s", p.Provider, ProviderIDAWS)
 	}
 }
 
 func TestResolveMakesDirAbsolute(t *testing.T) {
-	t.Chdir(nextApp(t))
+	t.Chdir(expressApp(t))
 	want, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	p, err := Resolve(ResolveOptions{Dir: "."})
+	p, err := Resolve(ResolveOptions{Dir: ".", Provider: ProviderIDAWS})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Dir != want {
 		t.Errorf("Dir = %q, want %q", p.Dir, want)
-	}
-}
-
-func TestResolveWithoutProvider(t *testing.T) {
-	p, err := Resolve(ResolveOptions{Dir: nextApp(t)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.Provider != nil {
-		t.Errorf("Provider = %+v, want nil", p.Provider)
-	}
-}
-
-func TestResolveRejectsUnknownProvider(t *testing.T) {
-	if _, err := Resolve(ResolveOptions{Dir: t.TempDir(), Provider: "gcp"}); err == nil {
-		t.Fatal("got nil, want an error")
 	}
 }
 

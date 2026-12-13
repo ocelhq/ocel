@@ -1,9 +1,10 @@
 package project
 
 import (
-	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 )
 
 type ProviderID string
@@ -26,7 +27,7 @@ func AvailableProviders() string {
 
 func (id ProviderID) Validate() error {
 	if !slices.Contains(Providers(), id) {
-		return fmt.Errorf("unknown provider %q (available: %s)", string(id), AvailableProviders())
+		return clierror.New(clierror.UnknownProvider, "unknown provider %q", string(id)).WithHint("available: %s", AvailableProviders())
 	}
 	return nil
 }

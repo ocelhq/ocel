@@ -2,9 +2,10 @@ package project
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/ocelhq/ocel/cli/internal/clierror"
 )
 
 type ResolveOptions struct {
@@ -15,7 +16,7 @@ type ResolveOptions struct {
 func Resolve(opts ResolveOptions) (Project, error) {
 	dir, err := resolveDir(opts.Dir)
 	if err != nil {
-		return Project{}, fmt.Errorf("project directory: %w", err)
+		return Project{}, clierror.New(clierror.InvalidDirectory, "can't use the project directory").WithCause(err)
 	}
 
 	cfg, err := readConfig(dir)
@@ -28,17 +29,12 @@ func Resolve(opts ResolveOptions) (Project, error) {
 		return Project{}, err
 	}
 
-	name, err := resolveName(dir)
+	app, err := resolveApp(dir, cfg)
 	if err != nil {
 		return Project{}, err
 	}
 
-	apps, err := resolveApps(dir, cfg.Apps)
-	if err != nil {
-		return Project{}, err
-	}
-
-	return Project{Dir: dir, Name: name, Apps: apps, Provider: provider}, nil
+	return Project{Dir: dir, Apps: []App{app}, Provider: provider}, nil
 }
 
 func resolveDir(dir string) (string, error) {
@@ -54,12 +50,12 @@ func resolveDir(dir string) (string, error) {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s is not a directory", abs)
+		return "", errors.New(abs + " is not a directory")
 	}
 	return abs, nil
 }
 
-func resolveProvider(requested ProviderID, configured *providerConfig) (*Provider, error) {
+func resolveProvider(requested ProviderID, configured *providerConfig) (Provider, error) {
 	var provider Provider
 	if configured != nil {
 		provider = Provider{ID: configured.ID, Options: configured.Options}
@@ -67,12 +63,9 @@ func resolveProvider(requested ProviderID, configured *providerConfig) (*Provide
 	if requested != "" && requested != provider.ID {
 		provider = Provider{ID: requested}
 	}
-
-	if configured == nil && requested == "" {
-		return nil, nil
+	if provider.ID == "" {
+		return Provider{}, clierror.New(clierror.NoProvider, "no provider specified").
+			WithHint("use --provider (available: %s)", AvailableProviders())
 	}
-	if err := provider.ID.Validate(); err != nil {
-		return nil, err
-	}
-	return &provider, nil
+	return provider, provider.ID.Validate()
 }
