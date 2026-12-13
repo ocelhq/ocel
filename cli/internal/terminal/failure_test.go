@@ -43,9 +43,9 @@ func TestFail(t *testing.T) {
 			"Interrupted.\n",
 		},
 		"interrupted, saying what is live": {
-			failure.New(failure.Interrupted, "interrupted").WithHint("The release that was live still is.").WithCause(interrupt.Err),
+			failure.New(failure.Interrupted, "interrupted").WithHint("The new release didn't go live.").WithCause(interrupt.Err),
 			"",
-			"Interrupted. The release that was live still is.\n",
+			"Interrupted. The new release didn't go live.\n",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

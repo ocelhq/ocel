@@ -58,7 +58,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 		return provider.Release{}, err
 	}
 	if string(response) == BrokenHandler {
-		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("the release that was live still is")
+		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("fix the error above, then deploy again; this release didn't go live")
 	}
 
 	a := p.apps[build.App]

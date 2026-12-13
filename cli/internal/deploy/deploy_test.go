@@ -106,8 +106,8 @@ func TestAGuessedNameNeverReplacesAnotherRepositorysApp(t *testing.T) {
 
 func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
 	for during, want := range map[string]string{
-		"Building web":          "The release that was live still is.",
-		"Releasing web":         "The release that was live still is.",
+		"Building web":          "The new release didn't go live.",
+		"Releasing web":         "The new release didn't go live.",
 		"Promoting web":         "The new release of web may be live already.",
 		"Deleting old releases": "The new release of web is live.",
 	} {

@@ -109,13 +109,13 @@ func (f *Functions) unhealthy(ctx context.Context, app provider.AppID, revision,
 	group := f.LogGroups(app)[0]
 	for deadline := time.Now().Add(logsTimeout); time.Now().Before(deadline); {
 		if lines := f.readLogs(ctx, group, revision, since); len(lines) > 0 {
-			return unhealthy.WithHint("the release that was live still is").WithOutput(strings.Join(lines, "\n"))
+			return unhealthy.WithHint("fix the error above, then deploy again; this release didn't go live").WithOutput(strings.Join(lines, "\n"))
 		}
 		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
 			return err
 		}
 	}
-	return unhealthy.WithHint("its logs are in %s; the release that was live still is", group)
+	return unhealthy.WithHint("its logs are in %s; this release didn't go live", group)
 }
 
 func (f *Functions) readLogs(ctx context.Context, group, revision string, since time.Time) []string {

@@ -41,7 +41,7 @@ func (r Result) String() string {
 }
 
 func Run(ctx context.Context, opts Options) (_ Result, err error) {
-	whatIsLive := "The release that was live still is."
+	whatIsLive := "The new release didn't go live."
 	defer func() {
 		if err != nil && ctx.Err() != nil {
 			err = failure.New(failure.Interrupted, "the deploy was stopped").WithHint("%s", whatIsLive).WithCause(context.Cause(ctx))

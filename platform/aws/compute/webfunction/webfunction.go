@@ -183,7 +183,7 @@ func (f *Functions) awaitRevision(ctx context.Context, name, revision string) er
 	}
 	found, getErr := f.client.GetWebFunctionRevision(ctx, &lambdaweb.GetWebFunctionRevisionInput{FunctionName: &name, RevisionId: &revision})
 	if getErr == nil && found.State == types.RevisionStateFailed {
-		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("the release that was live still is")
+		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("this release didn't go live")
 	}
 	return apierror.Wrap(err, "wait for the release")
 }

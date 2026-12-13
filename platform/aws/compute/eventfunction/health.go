@@ -32,7 +32,7 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version
 	}
 
 	return failure.New(failure.AppUnhealthy, "%s doesn't start", app.Name).
-		WithHint("the release that was live still is").
+		WithHint("fix the error above, then deploy again; this release didn't go live").
 		WithOutput(lastRunOfTheApp(aws.ToString(answer.LogResult)))
 }
 
