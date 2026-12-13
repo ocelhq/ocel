@@ -45,3 +45,8 @@ run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
 description = "Deploy the apps in tests/apps to the AWS account you are signed in to, and remove them"
 depends = ["build"]
 run = "go test -tags aws -count=1 -timeout 45m -v ./tests"
+
+[tasks."test:nextjs"]
+description = "Run Next.js's own deploy suite, in the Next.js clone that NEXTJS_DIR names, against this build"
+depends = ["generate"]
+run = "node tests/nextjs/run.mjs"
