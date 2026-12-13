@@ -11,7 +11,8 @@ type Provider interface {
 	CreateRelease(ctx context.Context, build Build) (Release, error)
 	Promote(ctx context.Context, release Release) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app AppID, keep int) error
-	DeleteApp(ctx context.Context, app AppID) error
+	ListResources(ctx context.Context, app AppID) (descriptions []string, err error)
+	DestroyApp(ctx context.Context, app AppID) error
 }
 
 type Open func(ctx context.Context, options json.RawMessage) (Provider, error)

@@ -12,6 +12,7 @@ One meaning per word, in code, messages and pull requests.
 | **promote** | point the app's URL at a release |
 | **live** | the release the app's URL points at now |
 | **deploy** | the whole command: build, create a release, promote it |
+| **destroy** | take an app off a platform for good, with its URL, releases and logs; ocel *destroys* an app and *deletes* the pieces |
 | **platform** | someone else's infrastructure, such as AWS or Cloudflare |
 | **provider** | the code that puts releases on a platform, behind `pkg/provider` |
 | **runtime** | the code that runs beside the app to start and serve it |

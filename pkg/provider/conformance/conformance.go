@@ -51,6 +51,14 @@ func Run(t *testing.T, s Subject) {
 		}
 	}
 
+	wantResources := func(t *testing.T, want bool) {
+		t.Helper()
+		got, err := s.Provider.ListResources(s.Context, s.App)
+		if err != nil || (len(got) > 0) != want {
+			t.Errorf("ListResources() = %q, %v, want some: %v", got, err, want)
+		}
+	}
+
 	var url string
 	var first provider.Release
 	steps := []struct {
@@ -59,12 +67,14 @@ func Run(t *testing.T, s Subject) {
 	}{
 		{"an app that was never deployed has no repository", func(t *testing.T) {
 			wantRepository(t, "", false)
+			wantResources(t, false)
 		}},
 		{"the first release answers at the url once promoted", func(t *testing.T) {
 			first = create(t, "one")
 			url = promote(t, first)
 			wantResponse(t, url, "one")
 			wantRepository(t, repository, true)
+			wantResources(t, true)
 		}},
 		{"a new release is not live until it is promoted", func(t *testing.T) {
 			second := create(t, "two")
@@ -96,13 +106,14 @@ func Run(t *testing.T, s Subject) {
 			promote(t, third)
 			wantResponse(t, url, "three")
 		}},
-		{"a deleted app is gone, and deleting it again is fine", func(t *testing.T) {
+		{"a destroyed app is gone, and destroying it again is fine", func(t *testing.T) {
 			for range 2 {
-				if err := s.Provider.DeleteApp(s.Context, s.App); err != nil {
+				if err := s.Provider.DestroyApp(s.Context, s.App); err != nil {
 					t.Fatal(err)
 				}
 			}
 			wantRepository(t, "", false)
+			wantResources(t, false)
 		}},
 	}
 	for _, step := range steps {

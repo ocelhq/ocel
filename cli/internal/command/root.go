@@ -10,10 +10,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/cli/internal/run"
 	"github.com/ocelhq/ocel/cli/internal/terminal"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/version"
 )
 
@@ -67,13 +69,17 @@ func newRootCmd(s *session) *cobra.Command {
 	})
 	cmd.PersistentFlags().BoolVar(&s.screen.Verbose, "verbose", false, "show every step and what builds print")
 
-	cmd.AddCommand(newDeployCmd(s))
+	cmd.AddCommand(newDeployCmd(s), newDestroyCmd(s))
 
 	return cmd
 }
 
-func (s *session) inRun(ctx context.Context, projectDir, command string, work func(context.Context) (fmt.Stringer, error)) error {
-	ctx, r, err := run.Start(ctx, projectDir, command)
+func (s *session) inRun(cmd *cobra.Command, p project.Project, work func(context.Context, provider.Provider) (fmt.Stringer, error)) error {
+	open, err := findProvider(p.Provider.ID)
+	if err != nil {
+		return err
+	}
+	ctx, r, err := run.Start(cmd.Context(), p.Dir, cmd.Name())
 	if err != nil {
 		return err
 	}
@@ -85,14 +91,21 @@ func (s *session) inRun(ctx context.Context, projectDir, command string, work fu
 	})
 	var result fmt.Stringer
 	err = catchPanic(func() (err error) {
-		result, err = work(ctx)
+		progress.Update(ctx, "Connecting to %s", p.Provider.ID)
+		provider, err := open(ctx, p.Provider.Options)
+		if err != nil {
+			return err
+		}
+		result, err = work(ctx, provider)
 		return err
 	}, func(stack string) { progress.Note(ctx, "%s", stack) })
 	r.End(err)
 	if err != nil {
 		return err
 	}
-	s.screen.Result(s.stdout, result.String())
+	if result != nil {
+		s.screen.Result(s.stdout, result.String())
+	}
 	return nil
 }
 

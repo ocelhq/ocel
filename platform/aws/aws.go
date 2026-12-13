@@ -86,7 +86,7 @@ func (p *Provider) FindRepository(ctx context.Context, app provider.AppID) (stri
 			return repository, exists, err
 		}
 	}
-	return "", false, nil
+	return p.roles.FindRepository(ctx, naming.Role(app, p.account.Region))
 }
 
 func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
@@ -146,9 +146,26 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, app provider.AppID, ke
 	return nil
 }
 
-func (p *Provider) DeleteApp(ctx context.Context, app provider.AppID) error {
-	for _, functions := range p.functions {
-		if err := functions.Delete(ctx, app); err != nil {
+func (p *Provider) ListResources(ctx context.Context, app provider.AppID) ([]string, error) {
+	var descriptions []string
+	for _, kind := range []string{webKind, eventKind} {
+		found, err := p.functions[kind].ListResources(ctx, app)
+		if err != nil {
+			return nil, err
+		}
+		descriptions = append(descriptions, found...)
+	}
+	role := naming.Role(app, p.account.Region)
+	_, exists, err := p.roles.FindRepository(ctx, role)
+	if exists {
+		descriptions = append(descriptions, "role "+role)
+	}
+	return descriptions, err
+}
+
+func (p *Provider) DestroyApp(ctx context.Context, app provider.AppID) error {
+	for _, kind := range []string{webKind, eventKind} {
+		if err := p.functions[kind].Delete(ctx, app); err != nil {
 			return err
 		}
 	}

@@ -9,6 +9,9 @@ const (
 	FilesUnavailable Code = "files_unavailable"
 	Interrupted      Code = "interrupted"
 
+	ConfirmationRequired Code = "confirmation_required"
+	NotConfirmed         Code = "not_confirmed"
+
 	NoProvider      Code = "no_provider"
 	UnknownProvider Code = "unknown_provider"
 

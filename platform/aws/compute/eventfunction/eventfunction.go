@@ -299,6 +299,31 @@ func (f *Functions) deleteVersion(ctx context.Context, app provider.AppID, versi
 	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete version %s of %s", version, name)
 }
 
+func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (descriptions []string, err error) {
+	_, exists, err := f.FindRepository(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		name := naming.Function(app)
+		description := "function " + name
+		live, err := f.client.GetFunctionUrlConfig(ctx, &lambda.GetFunctionUrlConfigInput{FunctionName: &name, Qualifier: aws.String(liveAlias)})
+		if apierror.IgnoreNotFound(err) != nil {
+			return nil, apierror.Wrap(err, "read the URL of %s", name)
+		}
+		if err == nil {
+			description += ", live at " + strings.TrimSuffix(aws.ToString(live.FunctionUrl), "/")
+		}
+		descriptions = append(descriptions, description)
+	}
+	uploads, err := f.bucket.ListUploads(ctx, uploadPrefix(app))
+	if err != nil {
+		return nil, err
+	}
+	logs, err := f.logs.ListGroups(ctx, f.LogGroups(app))
+	return slices.Concat(descriptions, uploads, logs), err
+}
+
 func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
 	name := naming.Function(app)
 	_, err := f.client.DeleteFunction(ctx, &lambda.DeleteFunctionInput{FunctionName: &name})

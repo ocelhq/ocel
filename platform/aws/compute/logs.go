@@ -2,9 +2,11 @@ package compute
 
 import (
 	"context"
+	"slices"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
+	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
 
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
@@ -36,6 +38,19 @@ func (l Logs) EnsureGroups(ctx context.Context, names []string, tags map[string]
 		progress.Change(ctx, "created log group %s", name)
 	}
 	return nil
+}
+
+func (l Logs) ListGroups(ctx context.Context, names []string) (descriptions []string, err error) {
+	for _, name := range names {
+		found, err := l.Client.DescribeLogGroups(ctx, &cloudwatchlogs.DescribeLogGroupsInput{LogGroupNamePrefix: &name})
+		if err != nil {
+			return nil, apierror.Wrap(err, "look for the log group %s", name)
+		}
+		if slices.ContainsFunc(found.LogGroups, func(group types.LogGroup) bool { return aws.ToString(group.LogGroupName) == name }) {
+			descriptions = append(descriptions, "log group "+name)
+		}
+	}
+	return descriptions, nil
 }
 
 func (l Logs) DeleteGroups(ctx context.Context, names []string) error {

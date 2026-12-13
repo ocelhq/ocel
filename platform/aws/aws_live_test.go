@@ -33,7 +33,7 @@ func TestConformance(t *testing.T) {
 
 			app := provider.AppID{Name: fmt.Sprintf("test-%s-%d", preference, time.Now().Unix()), Environment: "production"}
 			t.Cleanup(func() {
-				if err := p.DeleteApp(context.Background(), app); err != nil {
+				if err := p.DestroyApp(context.Background(), app); err != nil {
 					t.Error(err)
 				}
 			})

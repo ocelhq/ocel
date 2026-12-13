@@ -12,10 +12,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
-const (
-	environment    = "production"
-	releasesToKeep = 10
-)
+const releasesToKeep = 10
 
 type Options struct {
 	Project    project.Project
@@ -101,7 +98,7 @@ func refuseTakenNames(ctx context.Context, opts Options) error {
 		if !app.NameIsGuessed {
 			continue
 		}
-		repository, exists, err := opts.Provider.FindRepository(ctx, appID(app))
+		repository, exists, err := opts.Provider.FindRepository(ctx, app.ID())
 		if err != nil {
 			return err
 		}
@@ -121,7 +118,7 @@ func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Bu
 	if err := build.Run(ctx, app.Framework.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: appID(app), Repository: opts.Repository, Dir: outputDir}, nil
+	return provider.Build{App: app.ID(), Repository: opts.Repository, Dir: outputDir}, nil
 }
 
 func createRelease(ctx context.Context, p provider.Provider, built provider.Build) (_ provider.Release, err error) {
@@ -134,10 +131,6 @@ func promote(ctx context.Context, p provider.Provider, release provider.Release)
 	ctx, end := progress.Start(ctx, "Promoting %s", release.App.Name)
 	defer end(&err)
 	return p.Promote(ctx, release)
-}
-
-func appID(app project.App) provider.AppID {
-	return provider.AppID{Name: app.Name, Environment: environment}
 }
 
 func names(apps []project.App) string {

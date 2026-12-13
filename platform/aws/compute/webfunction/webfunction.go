@@ -309,6 +309,31 @@ func (f *Functions) deleteRevision(ctx context.Context, app provider.AppID, revi
 	return f.bucket.Delete(ctx, account.Object{Key: aws.ToString(object.Key), VersionID: aws.ToString(object.VersionId)})
 }
 
+func (f *Functions) ListResources(ctx context.Context, app provider.AppID) (descriptions []string, err error) {
+	_, exists, err := f.FindRepository(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		name := naming.Function(app)
+		description := "web function " + name
+		live, err := f.client.GetWebFunctionEndpoint(ctx, &lambdaweb.GetWebFunctionEndpointInput{FunctionName: &name, EndpointName: aws.String(liveEndpoint)})
+		if apierror.IgnoreNotFound(err) != nil {
+			return nil, apierror.Wrap(err, "read the live endpoint of %s", name)
+		}
+		if err == nil {
+			description += ", live at https://" + aws.ToString(live.DomainName)
+		}
+		descriptions = append(descriptions, description)
+	}
+	uploads, err := f.bucket.ListUploads(ctx, uploadPrefix(app))
+	if err != nil {
+		return nil, err
+	}
+	logs, err := f.logs.ListGroups(ctx, f.LogGroups(app))
+	return slices.Concat(descriptions, uploads, logs), err
+}
+
 func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
 	_, exists, err := f.FindRepository(ctx, app)
 	if err != nil {
@@ -325,7 +350,9 @@ func (f *Functions) Delete(ctx context.Context, app provider.AppID) error {
 	return f.logs.DeleteGroups(ctx, f.LogGroups(app))
 }
 
-func (f *Functions) deleteFunction(ctx context.Context, name string) error {
+func (f *Functions) deleteFunction(ctx context.Context, name string) (err error) {
+	ctx, end := progress.Start(ctx, "deleting the web function")
+	defer end(&err)
 	endpoints, err := f.listEndpoints(ctx, name)
 	if err != nil {
 		return err

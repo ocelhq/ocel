@@ -4,7 +4,6 @@ package tests
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ocelhq/ocel/pkg/provider"
-	"github.com/ocelhq/ocel/platform/aws"
 	"github.com/ocelhq/ocel/platform/aws/awstest"
 )
 
@@ -50,7 +47,7 @@ func TestAppsDeployToAWS(t *testing.T) {
 			}
 			write(t, filepath.Join(dir, "ocel.json"), string(config))
 			run(t, root, app.install...)
-			t.Cleanup(func() { deleteApp(t, name) })
+			t.Cleanup(func() { run(t, dir, ocel, "destroy", "--yes") })
 
 			url := run(t, dir, ocel, "deploy")
 			wantBody(t, url+"/", "one")
@@ -64,6 +61,8 @@ func TestAppsDeployToAWS(t *testing.T) {
 				t.Errorf("the URL moved from %s to %s", url, again)
 			}
 			wantBody(t, url+"/", "two")
+
+			run(t, dir, ocel, "destroy", "--yes")
 		})
 	}
 }
@@ -138,7 +137,7 @@ func body(t *testing.T, response *http.Response) string {
 func run(t *testing.T, dir string, command ...string) (stdout string) {
 	t.Helper()
 	var out, log bytes.Buffer
-	cmd := exec.CommandContext(t.Context(), command[0], command[1:]...)
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, &out, &log
 	err := cmd.Run()
 	t.Logf("%s\n%s", strings.Join(command, " "), log.String())
@@ -152,16 +151,5 @@ func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func deleteApp(t *testing.T, name string) {
-	t.Helper()
-	p, err := aws.Open(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := p.DeleteApp(context.Background(), provider.AppID{Name: name, Environment: "production"}); err != nil {
-		t.Error(err)
 	}
 }

@@ -100,7 +100,17 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, id provider.AppID, kee
 	return nil
 }
 
-func (p *Provider) DeleteApp(_ context.Context, id provider.AppID) error {
+func (p *Provider) ListResources(_ context.Context, id provider.AppID) ([]string, error) {
+	if p.apps[id] == nil {
+		return nil, nil
+	}
+	return []string{"the app " + id.Name + " at " + url(id)}, nil
+}
+
+func (p *Provider) DestroyApp(ctx context.Context, id provider.AppID) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	delete(p.apps, id)
 	return nil
 }

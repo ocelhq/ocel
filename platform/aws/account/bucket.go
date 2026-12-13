@@ -56,7 +56,22 @@ func (b *Bucket) Delete(ctx context.Context, object Object) error {
 	return apierror.Wrap(apierror.IgnoreNotFound(err), "delete %s from the bucket %s", object.Key, b.Name)
 }
 
+func (b *Bucket) ListUploads(ctx context.Context, prefix string) (descriptions []string, err error) {
+	found, err := b.client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: &b.Name, Prefix: &prefix, ExpectedBucketOwner: &b.account.ID})
+	if apierror.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apierror.Wrap(err, "list the bucket %s", b.Name)
+	}
+	if len(found.Versions)+len(found.DeleteMarkers) == 0 {
+		return nil, nil
+	}
+	return []string{"uploads in bucket " + b.Name + "/" + prefix}, nil
+}
+
 func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
+	deleted := false
 	pages := s3.NewListObjectVersionsPaginator(b.client, &s3.ListObjectVersionsInput{Bucket: &b.Name, Prefix: &prefix, ExpectedBucketOwner: &b.account.ID})
 	for pages.HasMorePages() {
 		page, err := pages.NextPage(ctx)
@@ -66,16 +81,22 @@ func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
 		if err != nil {
 			return apierror.Wrap(err, "list the bucket %s", b.Name)
 		}
+		var objects []Object
 		for _, version := range page.Versions {
-			if err := b.Delete(ctx, Object{Key: aws.ToString(version.Key), VersionID: aws.ToString(version.VersionId)}); err != nil {
-				return err
-			}
+			objects = append(objects, Object{Key: aws.ToString(version.Key), VersionID: aws.ToString(version.VersionId)})
 		}
 		for _, marker := range page.DeleteMarkers {
-			if err := b.Delete(ctx, Object{Key: aws.ToString(marker.Key), VersionID: aws.ToString(marker.VersionId)}); err != nil {
+			objects = append(objects, Object{Key: aws.ToString(marker.Key), VersionID: aws.ToString(marker.VersionId)})
+		}
+		for _, object := range objects {
+			if err := b.Delete(ctx, object); err != nil {
 				return err
 			}
+			deleted = true
 		}
+	}
+	if deleted {
+		progress.Change(ctx, "deleted uploads in bucket %s/%s", b.Name, prefix)
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ type Functions interface {
 	CreateRelease(ctx context.Context, p Package) (id string, err error)
 	Promote(ctx context.Context, app provider.AppID, id string) (url string, err error)
 	DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error
+	ListResources(ctx context.Context, app provider.AppID) (descriptions []string, err error)
 	Delete(ctx context.Context, app provider.AppID) error
 	LogGroups(app provider.AppID) []string
 }

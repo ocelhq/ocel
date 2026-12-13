@@ -28,7 +28,8 @@ func runOcel(t *testing.T, args ...string) (stdout, stderr string, exitCode int)
 func useOnlyTheFakeProvider(t *testing.T) {
 	t.Helper()
 	real := providers
-	providers = map[string]provider.Open{"fake": func(context.Context, json.RawMessage) (provider.Provider, error) { return fake.New(), nil }}
+	p := fake.New()
+	providers = map[string]provider.Open{"fake": func(context.Context, json.RawMessage) (provider.Provider, error) { return p, nil }}
 	t.Cleanup(func() { providers = real })
 }
 
@@ -52,9 +53,9 @@ func enterExpressApp(t *testing.T) {
 }
 
 func TestDeployPrintsOnlyTheURLToStdout(t *testing.T) {
-	useOnlyTheFakeProvider(t)
 	for _, flag := range []string{"--provider", "-p"} {
 		t.Run(flag, func(t *testing.T) {
+			useOnlyTheFakeProvider(t)
 			enterExpressApp(t)
 			stdout, stderr, exitCode := runOcel(t, "deploy", flag, "fake")
 			if exitCode != 0 {

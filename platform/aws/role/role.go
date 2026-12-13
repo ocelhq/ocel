@@ -12,6 +12,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
+	"github.com/ocelhq/ocel/platform/aws/naming"
 )
 
 const (
@@ -54,6 +55,22 @@ func (r *Roles) Ensure(ctx context.Context, name string, tags map[string]string,
 		return "", apierror.Wrap(err, "let the role %s write logs", name)
 	}
 	return fmt.Sprintf("arn:%s:iam::%s:role/%s", r.account.Partition, r.account.ID, name), nil
+}
+
+func (r *Roles) FindRepository(ctx context.Context, name string) (repository string, exists bool, err error) {
+	found, err := r.client.ListRoleTags(ctx, &iam.ListRoleTagsInput{RoleName: &name})
+	if apierror.IsNotFound(err) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, apierror.Wrap(err, "read the tags of the role %s", name)
+	}
+	for _, tag := range found.Tags {
+		if aws.ToString(tag.Key) == naming.RepositoryTag {
+			repository = aws.ToString(tag.Value)
+		}
+	}
+	return repository, true, nil
 }
 
 func (r *Roles) Delete(ctx context.Context, name string) error {

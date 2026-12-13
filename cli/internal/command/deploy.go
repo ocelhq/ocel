@@ -9,7 +9,7 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/deploy"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/cli/internal/repository"
-	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/provider"
 )
 
 func newDeployCmd(s *session) *cobra.Command {
@@ -24,16 +24,7 @@ func newDeployCmd(s *session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			open, err := findProvider(p.Provider.ID)
-			if err != nil {
-				return err
-			}
-			return s.inRun(cmd.Context(), p.Dir, cmd.Name(), func(ctx context.Context) (fmt.Stringer, error) {
-				progress.Update(ctx, "Connecting to %s", p.Provider.ID)
-				provider, err := open(ctx, p.Provider.Options)
-				if err != nil {
-					return nil, err
-				}
+			return s.inRun(cmd, p, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
 				return deploy.Run(ctx, deploy.Options{
 					Project:    p,
 					Provider:   provider,
@@ -43,7 +34,7 @@ func newDeployCmd(s *session) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&providerID, "provider", "p", "", fmt.Sprintf("where to deploy (available: %s)", availableProviders()))
+	addProviderFlag(cmd, &providerID, "where to deploy")
 
 	return cmd
 }
