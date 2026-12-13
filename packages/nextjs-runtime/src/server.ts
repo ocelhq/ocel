@@ -185,8 +185,8 @@ export function createHandler(app: App, platform: Platform): RequestListener {
       if (await sendStatic(req, res, decision.page)) return;
       return sendMissing(req, res, decision.requestHeaders);
     }
-    const { page, url, query, language } = decision;
-    if (!(await sendPage(req, res, page, { query, locale: language }, url)))
+    const { page, url, query, params, language } = decision;
+    if (!(await sendPage(req, res, page, { query, locale: language, ...(params && { params }) }, url)))
       await sendMissing(req, res, decision.requestHeaders);
   };
 
@@ -229,8 +229,8 @@ export function createHandler(app: App, platform: Platform): RequestListener {
         sendErrorPage(req, res, 404, { keepCacheControl: !setHeaders }),
       async revalidate({ urlPath, headers, opts }: Revalidation) {
         const { req, res } = next.mockRequest({ url: urlPath, headers });
-        const { page } = await answer(req as unknown as IncomingMessage, res as unknown as ServerResponse);
-        await (res as unknown as { hasStreamed: Promise<boolean> }).hasStreamed;
+        const { page } = await answer(req, res);
+        await res.hasStreamed;
         const isSkipped = res.statusCode === 404 && opts.unstable_onlyGenerated;
         if (res.getHeader("x-nextjs-cache") !== "REVALIDATED" && res.statusCode !== 200 && !isSkipped) {
           throw new Error(`revalidating ${urlPath} answered ${res.statusCode}`);

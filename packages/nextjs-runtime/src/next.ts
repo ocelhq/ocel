@@ -33,6 +33,11 @@ export const usedEdgeModules = ["next/dist/server/web/sandbox/sandbox"] as const
 export type Lifetime = Parameters<Lifetimes.SharedCacheControls["set"]>[1];
 type EdgeParams = Omit<Parameters<typeof Sandbox.getRuntimeContext>[0], "request" | "useCache">;
 
+type MockedRequest = {
+  req: IncomingMessage;
+  res: ServerResponse & { hasStreamed: Promise<boolean>; buffers: Buffer[] };
+};
+
 export type Next = {
   require: NodeJS.Require;
   compress(req: IncomingMessage, res: ServerResponse): void;
@@ -42,7 +47,7 @@ export type Next = {
   memoryCache: typeof MemoryCache.createDefaultCacheHandler;
   rememberLifetime(page: string, lifetime: Lifetime): void;
   revalidatedTags: typeof Tags.tagsManifest;
-  mockRequest: typeof MockRequest.createRequestResponseMocks;
+  mockRequest(request: { url: string; headers: Record<string, string | string[]> }): MockedRequest;
   imageOptimizer: typeof ImageOptimizer;
   extensionOf: typeof ServeStatic.getExtension;
   forward(
@@ -96,8 +101,9 @@ export function loadNext(projectDir: string): Next {
     get revalidatedTags() {
       return load<typeof Tags>("next/dist/server/lib/incremental-cache/tags-manifest.external").tagsManifest;
     },
-    get mockRequest() {
-      return load<typeof MockRequest>("next/dist/server/lib/mock-request").createRequestResponseMocks;
+    mockRequest(request) {
+      const { createRequestResponseMocks } = load<typeof MockRequest>("next/dist/server/lib/mock-request");
+      return createRequestResponseMocks(request) as unknown as MockedRequest;
     },
     get imageOptimizer() {
       return load<typeof ImageOptimizer>("next/dist/server/image-optimizer");

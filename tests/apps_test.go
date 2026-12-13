@@ -40,12 +40,7 @@ func TestAppsDeployToAWS(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := filepath.Join(root, app.dir)
-			name := fmt.Sprintf("test-%s-%d", app.name, time.Now().Unix())
-			config, err := json.Marshal(map[string]string{"provider": "aws", "name": name})
-			if err != nil {
-				t.Fatal(err)
-			}
-			write(t, filepath.Join(dir, "ocel.json"), string(config))
+			configure(t, dir, app.name)
 			run(t, root, app.install...)
 			t.Cleanup(func() { run(t, dir, ocel, "destroy", "--yes") })
 
@@ -65,6 +60,15 @@ func TestAppsDeployToAWS(t *testing.T) {
 			run(t, dir, ocel, "destroy", "--yes")
 		})
 	}
+}
+
+func configure(t *testing.T, dir, app string) {
+	t.Helper()
+	config, err := json.Marshal(map[string]string{"provider": "aws", "name": fmt.Sprintf("test-%s-%d", app, time.Now().Unix())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "ocel.json"), string(config))
 }
 
 func servesHTTP(t *testing.T, url string) {

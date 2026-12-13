@@ -69,6 +69,8 @@ var nextjsRequests = map[string]request{
 	"a page that redirects":                {path: "/redirects?to=/time"},
 	"a page that redirects the router":     {path: "/redirects?to=/time", headers: rsc},
 	"a page that breaks":                   {path: "/broken"},
+	"a page the proxy swaps for another":   {path: "/items/one", headers: map[string]string{"x-swap": "other%20one"}, differs: []string{"X-Nextjs-Cache"}},
+	"a page swapped for the router":        {path: "/items/one", headers: map[string]string{"x-swap": "other%20one", "rsc": "1"}},
 	"a page that isn't found":              {path: "/missing"},
 	"a path nothing serves":                {path: "/nothing/here"},
 	"an image nothing serves":              {path: "/nothing.png", headers: map[string]string{"sec-fetch-dest": "image"}},
@@ -87,6 +89,7 @@ var nextjsRequests = map[string]request{
 	"an icon":                              {path: "/icon.svg", differs: metadataDiffers},
 	"data of an app router page":           {path: "/_next/data/BUILD/time.json", headers: data, differs: []string{"Cache-Control", "Content-Type", "Vary", "X-Powered-By", "X-Nextjs-Matched-Path", "body"}},
 	"a pages router page for the router":   {path: "/legacy", headers: rsc, differs: staticPageDiffers},
+	"a generated image":                    {path: "/card.png", differs: []string{"Vary"}},
 	"an image":                             {path: image("/photo.png", "128", "75"), headers: webp, differs: []string{"Accept-Ranges"}},
 	"an image for an old browser":          {path: image("/photo.png", "128", "75")},
 	"an image without its body":            {method: "HEAD", path: image("/photo.png", "128", "75"), headers: webp},
@@ -97,6 +100,7 @@ var nextjsRequests = map[string]request{
 	"an image of a page":                   {path: image("/plain.html", "128", "75")},
 	"an image from elsewhere":              {path: image("https://example.com/a.png", "128", "75")},
 	"an image of a vector":                 {path: image("/icon.svg", "128", "75")},
+	"an image behind a redirect":           {path: image("/old-photo.png", "128", "75")},
 	"a static route without its body":      {method: "HEAD", path: "/feed", differs: []string{"Vary"}},
 	"a file":                               {path: "/robots.txt"},
 	"a file without its body":              {method: "HEAD", path: "/robots.txt"},
@@ -231,6 +235,8 @@ var cacheComponentsRequests = map[string]request{
 	"a page with a new parameter for the router":          {path: "/items/three", headers: rsc},
 	"a page with a new parameter's segments":              {path: "/items/four", headers: segment("/_tree")},
 	"a page with a new parameter that is asked for twice": {path: "/items/two"},
+	"a page the proxy swaps for another":                  {path: "/items/one", headers: map[string]string{"x-swap": "other%20one"}, differs: []string{"X-Nextjs-Cache"}},
+	"a page swapped for the router":                       {path: "/items/one", headers: map[string]string{"x-swap": "other%20one", "rsc": "1"}},
 	"a page that isn't found":                             {path: "/nothing"},
 }
 

@@ -17,12 +17,15 @@ export type Decision = { headers: Headers } & (
       page: string;
       url: string;
       query: ResolveRoutesQuery;
+      params?: Params;
       language?: string;
       status?: number;
       requestHeaders: Headers;
     }
   | { kind: "missing"; status?: number; requestHeaders: Headers }
 );
+
+export type Params = Record<string, string | string[]>;
 
 export type AskProxy = (url: URL, headers: Headers) => Promise<Response>;
 
@@ -142,11 +145,26 @@ async function decide(
     page,
     url: pathname + search(url, query),
     query,
+    params: isUnchanged ? undefined : paramsIn(app, page, query),
     language: languages.of(page),
     status,
     headers,
     requestHeaders,
   };
+}
+
+function paramsIn(app: App, page: string, query: ResolveRoutesQuery): Params | undefined {
+  const route = app.prerendered[page] ?? page;
+  const found = Object.entries(query).filter(([name]) => /^nxt[PI]/.test(name));
+  if (found.length === 0) return undefined;
+  return Object.fromEntries(
+    found.map(([prefixed, value]) => {
+      const name = prefixed.slice("nxtP".length);
+      const parts = [value ?? ""].flat();
+      if (!route.includes(`[...${name}]`)) return [name, decodeURIComponent(parts[0] ?? "")];
+      return [name, parts.flatMap((part) => part.split("/")).map(decodeURIComponent)];
+    }),
+  );
 }
 
 function dynamicParams(app: App, page: string, pathname: string): Record<string, string> {

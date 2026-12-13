@@ -11,6 +11,7 @@ const config: NextConfig = {
   async redirects() {
     return [
       { source: "/old-blog/:slug", destination: "/blog/:slug", permanent: true },
+      { source: "/old-photo.png", destination: "/photo.png", permanent: true },
       { source: "/temporary", destination: "/time?moved=1", permanent: false },
       {
         source: "/only-for-cookie",

@@ -44,4 +44,4 @@ run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
 [tasks."test:apps"]
 description = "Deploy the apps in tests/apps to the AWS account you are signed in to, and remove them"
 depends = ["build"]
-run = "go test -tags aws -count=1 -timeout 20m -v ./tests"
+run = "go test -tags aws -count=1 -timeout 45m -v ./tests"

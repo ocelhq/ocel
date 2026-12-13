@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Store } from "@ocel-internal/platform";
@@ -18,8 +19,11 @@ type Optimized = {
   madeAt: number;
 };
 type Params = Exclude<ReturnType<typeof ImageOptimizer.ImageOptimizerCache.validateParams>, { errorMessage: string }>;
+type Original = Parameters<typeof ImageOptimizer.imageOptimizer>[0];
 type TransformOptions = Parameters<typeof ImageOptimizer.imageOptimizer>[2];
 type Handle = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
+
+const unusable = '"url" parameter is valid but internal response is invalid';
 
 export type SendImage = (req: IncomingMessage, res: ServerResponse, query: URLSearchParams) => Promise<void>;
 
@@ -30,26 +34,41 @@ export function createImages(
   handle: Handle,
   waitUntil: (work: Promise<unknown>) => void,
 ): SendImage {
-  process.env.VIPS_BLOCK_UNTRUSTED ??= "1";
   const optimizer = () => next.imageOptimizer;
   const inProgress = new Map<string, Promise<Optimized>>();
 
-  const optimize = async (
-    params: Params,
-    key: string,
-    req: IncomingMessage,
-    res: ServerResponse,
-    previous?: Optimized,
-  ) => {
-    const { images } = config;
-    const original = params.isAbsolute
-      ? await optimizer().fetchExternalImage(
-          params.href,
-          images.dangerouslyAllowLocalIP,
-          images.maximumResponseBody,
-          images.maximumRedirects,
-        )
-      : await optimizer().fetchInternalImage(params.href, req, res, askOwnApp(handle, req), images);
+  const readParams = (req: IncomingMessage, query: Record<string, string | string[]>) =>
+    optimizer().ImageOptimizerCache.validateParams(req, query, config as unknown as NextConfigRuntime, false);
+
+  const fetchOriginal = async (href: string, from: IncomingMessage, redirects: number): Promise<Original> => {
+    const { ImageError, fetchExternalImage } = optimizer();
+    const { dangerouslyAllowLocalIP, maximumResponseBody } = config.images;
+    if (!href.startsWith("/")) return fetchExternalImage(href, dangerouslyAllowLocalIP, maximumResponseBody, redirects);
+
+    const { req, res } = next.mockRequest({ url: href, headers: forwarded(from) });
+    await handle(req, res);
+    await res.hasStreamed;
+    const location = String(res.getHeader("location") ?? "");
+    if (res.statusCode >= 300 && res.statusCode < 400 && location) {
+      if (redirects === 0) throw new ImageError(508, unusable);
+      const params = readParams(from, { url: location, w: String(config.images.deviceSizes[0]), q: "75" });
+      if ("errorMessage" in params) throw new ImageError(400, params.errorMessage);
+      return fetchOriginal(params.href, from, redirects - 1);
+    }
+    if (res.statusCode !== 200) throw new ImageError(res.statusCode, unusable);
+    const buffer = Buffer.concat(res.buffers);
+    if (buffer.length === 0) throw new ImageError(400, unusable);
+    if (buffer.length > maximumResponseBody) throw new ImageError(413, unusable);
+    return {
+      buffer,
+      contentType: String(res.getHeader("content-type") ?? ""),
+      cacheControl: String(res.getHeader("cache-control") ?? ""),
+      etag: createHash("sha256").update(buffer).digest("base64url"),
+    };
+  };
+
+  const optimize = async (params: Params, key: string, req: IncomingMessage, previous?: Optimized) => {
+    const original = await fetchOriginal(params.href, req, config.images.maximumRedirects);
     const options = optimizer().getImageOptimizerTransformOptions?.(config) ?? config;
     const image = await optimizer().imageOptimizer(original, params, options as TransformOptions, {
       previousCacheEntry: previous && {
@@ -81,18 +100,13 @@ export function createImages(
   };
 
   return async (req, res, query) => {
-    const params = optimizer().ImageOptimizerCache.validateParams(
-      req,
-      Object.fromEntries(listed(query)),
-      config as unknown as NextConfigRuntime,
-      false,
-    );
+    const params = readParams(req, Object.fromEntries(listed(query)));
     if ("errorMessage" in params) return explain(res, 400, params.errorMessage);
 
     const key = optimizer().ImageOptimizerCache.getCacheKey(params);
     const found = await find(key);
     const isStale = found !== undefined && Date.now() > found.madeAt + found.maxAge * 1000;
-    const making = !found || isStale ? optimizeOnce(key, () => optimize(params, key, req, res, found)) : undefined;
+    const making = !found || isStale ? optimizeOnce(key, () => optimize(params, key, req, found)) : undefined;
     if (found && making) waitUntil(making);
     try {
       const image = found ?? (await making);
@@ -119,12 +133,9 @@ export function createImages(
   };
 }
 
-function askOwnApp(handle: Handle, from: IncomingMessage) {
-  return async (req: IncomingMessage, res: ServerResponse) => {
-    if (req.url === from.url) throw new Error(`${req.url} asks for itself`);
-    for (const name of ["host", "x-forwarded-host", "x-forwarded-proto"]) req.headers[name] = from.headers[name];
-    await handle(req, res);
-  };
+function forwarded({ headers }: IncomingMessage): Record<string, string | string[]> {
+  const names = ["host", "x-forwarded-host", "x-forwarded-proto"];
+  return Object.fromEntries(names.flatMap((name) => (headers[name] ? [[name, headers[name]]] : [])));
 }
 
 function explain(res: ServerResponse, status: number, message: string): void {
