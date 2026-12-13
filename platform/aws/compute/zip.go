@@ -55,7 +55,7 @@ func (p Package) Zip(path string, maxMegabytes int64, extra ...File) error {
 	}
 	if size > maxMegabytes*megabyte {
 		return failure.New(failure.ReleaseTooLarge, "%s is %d MB, and Lambda takes at most %d MB", p.Build.App, size/megabyte, maxMegabytes).
-			WithHint("look in .ocel/output for what makes it large")
+			WithHint("look in %s for what makes it large", p.Build.Dir)
 	}
 	return nil
 }

@@ -11,14 +11,12 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
-const (
-	stateDir   = ".ocel"
-	runsToKeep = 10
-)
+const runsToKeep = 10
 
 type Run struct {
 	LogFile string
@@ -29,12 +27,11 @@ type Run struct {
 }
 
 func Start(ctx context.Context, projectDir, command string) (context.Context, *Run, error) {
-	state := filepath.Join(projectDir, stateDir)
-	runs := filepath.Join(state, "runs")
-	if err := os.MkdirAll(runs, 0o755); err != nil {
+	if err := dotocel.Create(projectDir); err != nil {
 		return ctx, nil, err
 	}
-	if err := os.WriteFile(filepath.Join(state, ".gitignore"), []byte("*\n"), 0o644); err != nil {
+	runs := dotocel.Runs(projectDir)
+	if err := os.MkdirAll(runs, 0o755); err != nil {
 		return ctx, nil, err
 	}
 	keepNewest(runs, runsToKeep-1)

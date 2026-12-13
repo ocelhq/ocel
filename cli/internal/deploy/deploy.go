@@ -3,10 +3,10 @@ package deploy
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
@@ -114,7 +114,7 @@ func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Bu
 	defer end(&err)
 	progress.Note(ctx, "compute: %s", app.Compute)
 	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
-	outputDir := filepath.Join(opts.Project.Dir, ".ocel", "output", app.ID.Name)
+	outputDir := dotocel.Output(opts.Project.Dir, app.ID.Name)
 	if err := build.Run(ctx, app.Builder, app.Dir, app.Entrypoint, outputDir); err != nil {
 		return provider.Build{}, err
 	}

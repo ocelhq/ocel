@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
@@ -25,7 +26,7 @@ var installedExpress = files{
 
 func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir string, function buildoutput.Function, log string, err error) {
 	t.Helper()
-	outputDir := filepath.Join(appDir, ".ocel", "output", "api")
+	outputDir := dotocel.Output(appDir, "api")
 	var out strings.Builder
 	ctx := progress.WithObserver(t.Context(), func(e progress.Event) { fmt.Fprintln(&out, e.Text) })
 	if err := build.Run(ctx, builder, appDir, "", outputDir); err != nil {
@@ -136,6 +137,28 @@ func TestFilesOutsideTheProjectAreLeftOut(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(functionDir); len(entries) != 3 || function.Handler != "index.js" {
 		t.Errorf("the function holds %v and runs %s", entries, function.Handler)
+	}
+}
+
+func TestOcelsOwnFilesAreLeftOut(t *testing.T) {
+	app := files{
+		"index.js": `const path = require("path"); const fs = require("fs"); require("express"); console.log(fs.existsSync(path.join(__dirname, ".ocel/runs/1/ocel.log")))`,
+	}
+	maps.Copy(app, installedExpress)
+	appDir := writeFiles(t, app)
+	log := filepath.Join(dotocel.Runs(appDir), "1", "ocel.log")
+	if err := os.MkdirAll(filepath.Dir(log), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(log, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	functionDir, function, _, err := buildIn(t, appDir, Express([]string{"index.js"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runHandler(t, functionDir, function); got != "false" {
+		t.Errorf("the function holds the run log")
 	}
 }
 

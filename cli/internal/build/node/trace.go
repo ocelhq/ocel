@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/cli/internal/process"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
@@ -44,9 +45,10 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 	input, err := json.Marshal(struct {
 		Base     string `json:"base"`
 		AppDir   string `json:"appDir"`
+		Ignored  string `json:"ignored"`
 		File     string `json:"file"`
 		Compiled []byte `json:"compiled,omitempty"`
-	}{root, appDir, p.file, p.compiled})
+	}{root, appDir, dotocel.Path(appDir), p.file, p.compiled})
 	if err != nil {
 		return nil, err
 	}

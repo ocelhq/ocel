@@ -3,16 +3,16 @@ import { json } from "node:stream/consumers";
 
 import { nodeFileTrace } from "@vercel/nft";
 
-const { base, appDir, file, compiled } = await json(process.stdin);
+const { base, appDir, ignored, file, compiled } = await json(process.stdin);
 const under = (dir) => (path) => path === dir || path.startsWith(dir + sep);
 
 const isPublic = under(resolve(appDir, "public"));
-const isOwnOutput = under(resolve(appDir, ".ocel"));
+const isIgnored = under(ignored);
 const isEnvFile = (path) => /[\\/]\.env(\.[^\\/]*)?$/.test(path);
 
 const ignore = (relative) => {
   const path = resolve(base, relative);
-  if (isOwnOutput(path)) return true;
+  if (isIgnored(path)) return true;
   if (path.includes(`${sep}node_modules${sep}`)) return false;
   return isPublic(path) || isEnvFile(path);
 };

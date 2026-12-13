@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/tracing"
@@ -79,7 +80,7 @@ func TestOnlyTheLastRunsAreKept(t *testing.T) {
 		_, last = start(t, dir)
 		last.End(errors.New("boom"))
 	}
-	kept, err := os.ReadDir(filepath.Join(dir, ".ocel", "runs"))
+	kept, err := os.ReadDir(dotocel.Runs(dir))
 	if err != nil || len(kept) != runsToKeep {
 		t.Fatalf("kept %d runs, %v", len(kept), err)
 	}
