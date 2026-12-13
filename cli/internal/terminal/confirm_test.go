@@ -93,3 +93,22 @@ func TestWhatWasListedIsNotRepeatedUnlessTheDestroyStopped(t *testing.T) {
 		}
 	}
 }
+
+func TestResourcesAreMutedUnderAStepButNotWhenAskedAbout(t *testing.T) {
+	someoneIsThere(t)
+	var out strings.Builder
+	screen := Open(&out)
+	screen.colour = true
+	if err := screen.ConfirmDestroy(t.Context(), strings.NewReader("web\n"), "web", web); err != nil {
+		t.Fatal(err)
+	}
+	progress.ReportCreated(progress.WithObserver(t.Context(), screen.Observe), "aws:iam:Role", "ocel-web")
+	for _, want := range []string{
+		"  \x1b[31m-\x1b[0m aws:lambda:Function  ocel-web\n",
+		"  \x1b[32m+\x1b[0m \x1b[2maws:iam:Role  ocel-web\x1b[0m\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("got %q, want it to hold %q", out.String(), want)
+		}
+	}
+}

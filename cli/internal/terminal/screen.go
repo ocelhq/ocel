@@ -34,6 +34,7 @@ type line struct {
 	sign     string
 	text     string
 	resource resource.Resource
+	muted    bool
 }
 
 func Open(out io.Writer) *Screen {
@@ -87,9 +88,9 @@ func (s *Screen) Observe(e progress.Event) {
 	case progress.StepEnded:
 		s.endStep(e)
 	case progress.Created:
-		s.hold(e, line{sign: s.paint(green, "+"), resource: e.Resource})
+		s.hold(e, line{sign: s.paint(green, "+"), resource: e.Resource, muted: true})
 	case progress.Deleted:
-		s.hold(e, line{sign: s.paint(red, "-"), resource: e.Resource})
+		s.hold(e, line{sign: s.paint(red, "-"), resource: e.Resource, muted: true})
 	case progress.Warned:
 		s.hold(e, line{sign: s.paint(yellow, "!"), text: e.Text})
 	case progress.Noted, progress.Printed:
@@ -149,7 +150,11 @@ func (s *Screen) printAll(lines []line) {
 			s.print(l.sign + " " + l.text)
 			continue
 		}
-		s.print(fmt.Sprintf("  %s %-*s  %s", l.sign, width, l.resource.Type, l.resource.ID))
+		text := fmt.Sprintf("%-*s  %s", width, l.resource.Type, l.resource.ID)
+		if l.muted {
+			text = s.paint(grey, text)
+		}
+		s.print("  " + l.sign + " " + text)
 	}
 }
 
