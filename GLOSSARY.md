@@ -21,5 +21,7 @@ One meaning per word, in code, messages and pull requests.
 | **provider** | the code that puts releases on a platform, behind `pkg/provider` |
 | **runtime** | the code that runs beside the app to start and serve it |
 | **edge** | what sits in front of an app's URL, such as CloudFront |
+| **shared** | an answer the edge may keep and give to other visitors; the app's own response decides it, never the edge |
+| **adapter** | what turns one program's shape into another's: `packages/nextjs-adapter` turns a Next.js build into an ocel build, the *web adapter* turns Lambda events into HTTP requests |
 | **run** | one use of an ocel command, with its own log under `.ocel/runs` |
 | **step** | a named piece of a run, such as `Building app "web"`; a step can hold smaller ones |
