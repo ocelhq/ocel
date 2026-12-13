@@ -224,4 +224,8 @@ cli/platform/dist/
 cli/internal/build/node/trace/dist/*
 !cli/internal/build/node/trace/dist/.gitkeep
 
+!platform/aws/compute/eventfunction/webadapter/dist/
+platform/aws/compute/eventfunction/webadapter/dist/*
+!platform/aws/compute/eventfunction/webadapter/dist/.gitkeep
+
 /bin/
