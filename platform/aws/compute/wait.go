@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
 const (
@@ -58,7 +59,7 @@ func head(ctx context.Context, url string) (http.Header, error) {
 		return nil, err
 	}
 	request.Close = true
-	response, err := http.DefaultTransport.RoundTrip(request)
+	response, err := tracing.RoundTrip(request)
 	if err != nil {
 		return nil, err
 	}

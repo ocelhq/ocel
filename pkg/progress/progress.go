@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
 type Kind int
@@ -46,14 +48,17 @@ func WithObserver(ctx context.Context, observe Observer) context.Context {
 
 func Start(ctx context.Context, format string, args ...any) (_ context.Context, end func(*error)) {
 	step := &Step{Name: fmt.Sprintf(format, args...), Parent: current(ctx), Started: time.Now()}
-	ctx = context.WithValue(ctx, stepKey{}, step)
+	ctx, span := tracing.Start(context.WithValue(ctx, stepKey{}, step), step.Name)
 	emit(ctx, StepStarted, step.Name, nil)
 	return ctx, func(result *error) {
 		if reason := recover(); reason != nil {
-			emit(ctx, StepEnded, step.Name, fmt.Errorf("panic: %v", reason))
+			err := fmt.Errorf("panic: %v", reason)
+			emit(ctx, StepEnded, step.Name, err)
+			tracing.End(span, err)
 			panic(reason)
 		}
 		emit(ctx, StepEnded, step.Name, *result)
+		tracing.End(span, *result)
 	}
 }
 

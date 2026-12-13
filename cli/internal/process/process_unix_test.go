@@ -23,9 +23,7 @@ func runTree(t *testing.T, script string) (grandchild int, cancel context.Cancel
 	ctx, cancel := context.WithCancelCause(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		cmd := exec.Command("sh", "-c", script)
-		cmd.Env = append(os.Environ(), "PID_FILE="+pidFile)
-		done <- Run(ctx, cmd)
+		done <- Run(ctx, Command{Args: []string{"sh", "-c", script}, Env: append(os.Environ(), "PID_FILE="+pidFile)})
 	}()
 	for range 200 {
 		raw, _ := os.ReadFile(pidFile)
@@ -74,7 +72,7 @@ func TestKillAllStopsATreeThatIgnoresSignals(t *testing.T) {
 
 func TestRunReturnsTheExitError(t *testing.T) {
 	var exit *exec.ExitError
-	if err := Run(t.Context(), exec.Command("sh", "-c", "exit 3")); !errors.As(err, &exit) || exit.ExitCode() != 3 {
+	if err := Run(t.Context(), Command{Args: []string{"sh", "-c", "exit 3"}}); !errors.As(err, &exit) || exit.ExitCode() != 3 {
 		t.Errorf("err = %v, want exit status 3", err)
 	}
 }

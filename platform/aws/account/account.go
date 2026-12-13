@@ -22,7 +22,7 @@ type Account struct {
 func (a Account) ShortID() string { return a.ID[:4] + "…" + a.ID[len(a.ID)-4:] }
 
 func Open(ctx context.Context) (Account, error) {
-	cfg, err := config.LoadDefaultConfig(ctx)
+	cfg, err := config.LoadDefaultConfig(ctx, config.WithServiceOptions(traceCalls(ctx)))
 	if err != nil {
 		return Account{}, apierror.Wrap(err, "read the AWS configuration")
 	}

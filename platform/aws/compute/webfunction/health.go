@@ -18,6 +18,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/tracing"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/naming"
@@ -162,7 +163,7 @@ func (f *Functions) signedRequest(ctx context.Context, url string) (*http.Respon
 	if err := v4.NewSigner().SignHTTP(ctx, credentials, request, body, "lambda", f.account.Region, time.Now()); err != nil {
 		return nil, err
 	}
-	response, err := http.DefaultTransport.RoundTrip(request)
+	response, err := tracing.RoundTrip(request)
 	if err != nil {
 		return nil, err
 	}

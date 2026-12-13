@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,7 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
 const (
@@ -19,36 +23,44 @@ const (
 type Run struct {
 	LogFile string
 
-	log *log
+	log   *log
+	spans *recorder
+	span  trace.Span
 }
 
-func Start(projectDir, command string) (*Run, error) {
+func Start(ctx context.Context, projectDir, command string) (context.Context, *Run, error) {
 	state := filepath.Join(projectDir, stateDir)
 	runs := filepath.Join(state, "runs")
 	if err := os.MkdirAll(runs, 0o755); err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 	if err := os.WriteFile(filepath.Join(state, ".gitignore"), []byte("*\n"), 0o644); err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 	keepNewest(runs, runsToKeep-1)
 	now := time.Now()
 	dir, err := makeRunDir(runs, now)
 	if err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
 
 	path := filepath.Join(dir, "ocel.log")
 	log, err := openLog(path, command, now)
 	if err != nil {
-		return nil, err
+		return ctx, nil, err
 	}
-	return &Run{LogFile: path, log: log}, nil
+	spans := &recorder{log: log}
+	ctx, span := newTracerProvider(spans).Tracer("ocel").Start(ctx, "ocel "+command)
+	return ctx, &Run{LogFile: path, log: log, spans: spans, span: span}, nil
 }
 
 func (r *Run) Observe(e progress.Event) { r.log.observe(e) }
 
 func (r *Run) End(err error) {
+	tracing.End(r.span, err)
+	if err := r.spans.write(filepath.Join(filepath.Dir(r.LogFile), "trace.json")); err != nil {
+		r.log.write(time.Now(), warning, "can't save the trace: "+err.Error())
+	}
 	r.log.end(err)
 }
 

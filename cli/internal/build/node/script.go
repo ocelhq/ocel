@@ -26,12 +26,8 @@ func runBuildScript(ctx context.Context, dir string) (err error) {
 	if err := requireInstalled("npm"); err != nil {
 		return err
 	}
-	cmd := exec.Command("npm", "run", "build")
-	cmd.Dir = dir
-	cmd.Env = os.Environ()
 	output := progress.NewOutput(ctx)
-	cmd.Stdout, cmd.Stderr = output, output
-	err = process.Run(ctx, cmd)
+	err = process.Run(ctx, process.Command{Args: []string{"npm", "run", "build"}, Dir: dir, Stdout: output, Stderr: output})
 	printed := output.Finish()
 	if err != nil {
 		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithOutput(printed).WithCause(err)

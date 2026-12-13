@@ -2,30 +2,34 @@ package run
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
-func start(t *testing.T, dir string) *Run {
+func start(t *testing.T, dir string) (context.Context, *Run) {
 	t.Helper()
-	r, err := Start(dir, "deploy")
+	ctx, r, err := Start(t.Context(), dir, "deploy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
+	return progress.WithObserver(ctx, r.Observe), r
 }
 
 func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 	inNairobi(t)
-	r := start(t, t.TempDir())
-	ctx := progress.WithObserver(t.Context(), r.Observe)
+	ctx, r := start(t, t.TempDir())
 	err := func(ctx context.Context) (err error) {
 		ctx, end := progress.Start(ctx, "Building web")
 		defer end(&err)
@@ -68,7 +72,7 @@ func TestOnlyTheLastRunsAreKept(t *testing.T) {
 	dir := t.TempDir()
 	var last *Run
 	for range runsToKeep + 3 {
-		last = start(t, dir)
+		_, last = start(t, dir)
 		last.End(errors.New("boom"))
 	}
 	kept, err := os.ReadDir(filepath.Join(dir, ".ocel", "runs"))
@@ -77,5 +81,57 @@ func TestOnlyTheLastRunsAreKept(t *testing.T) {
 	}
 	if _, err := os.Stat(last.LogFile); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestTheTraceNestsCallsUnderTheirStepWithoutWhatTheyCarried(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	ctx, r := start(t, t.TempDir())
+	func() {
+		var err error
+		ctx, end := progress.Start(ctx, "Releasing web")
+		defer end(&err)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/path?token=in-the-query", strings.NewReader("in-the-body"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Authorization", "in-a-header")
+		response, err := tracing.RoundTrip(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+	}()
+	r.End(nil)
+
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(r.LogFile), "trace.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.ReadFile(r.LogFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := regexp.MustCompile(`DEBUG GET http://\S+/path \d+ms 404\n`); !want.Match(log) {
+		t.Errorf("the log has no line for the request:\n%s", log)
+	}
+	if strings.Contains(string(raw)+string(log), "in-") {
+		t.Errorf("the request's contents were kept:\n%s\n%s", raw, log)
+	}
+
+	var trace otlpTrace
+	if err := json.Unmarshal(raw, &trace); err != nil {
+		t.Fatal(err)
+	}
+	parents, names := map[string]string{}, map[string]string{}
+	for _, scope := range trace.ResourceSpans[0].ScopeSpans {
+		for _, span := range scope.Spans {
+			parents[span.Name], names[span.SpanID] = span.ParentSpanID, span.Name
+		}
+	}
+	call := "GET " + server.Listener.Addr().String()
+	if names[parents[call]] != "Releasing web" || names[parents["Releasing web"]] != "ocel deploy" || parents["ocel deploy"] != "" {
+		t.Errorf("the spans don't nest:\n%s", raw)
 	}
 }

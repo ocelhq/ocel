@@ -70,7 +70,7 @@ func newRootCmd(s *session) *cobra.Command {
 }
 
 func (s *session) inRun(ctx context.Context, projectDir, command string, work func(context.Context) (fmt.Stringer, error)) error {
-	r, err := run.Start(projectDir, command)
+	ctx, r, err := run.Start(ctx, projectDir, command)
 	if err != nil {
 		return err
 	}

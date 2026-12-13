@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/ocelhq/ocel/cli/internal/process"
 )
 
 var (
@@ -38,11 +39,9 @@ func normalize(remote string) string {
 }
 
 func git(ctx context.Context, dir string, args ...string) string {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
+	var out strings.Builder
+	if err := process.Run(ctx, process.Command{Args: append([]string{"git"}, args...), Dir: dir, Stdout: &out}); err != nil {
 		return ""
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(out.String())
 }

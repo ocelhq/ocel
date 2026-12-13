@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/ocelhq/ocel/cli/internal/process"
@@ -53,10 +52,13 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 	}
 
 	var output, log bytes.Buffer
-	cmd := exec.Command("node", path)
-	cmd.Dir = appDir
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &output, &log
-	if err := process.Run(ctx, cmd); err != nil {
+	if err := process.Run(ctx, process.Command{
+		Args:   []string{"node", path},
+		Dir:    appDir,
+		Stdin:  bytes.NewReader(input),
+		Stdout: &output,
+		Stderr: &log,
+	}); err != nil {
 		return nil, failure.New(failure.BuildFailed, "can't find the files %s uses", p.file).WithHint(buildHint).WithOutput(log.String()).WithCause(err)
 	}
 

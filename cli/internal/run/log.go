@@ -8,8 +8,12 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	sdk "go.opentelemetry.io/otel/sdk/trace"
+
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
 type level string
@@ -54,6 +58,29 @@ func (l *log) observe(e progress.Event) {
 	case progress.Noted, progress.Printed:
 		l.write(e.At, debug, e.Text)
 	}
+}
+
+func (l *log) call(span sdk.ReadOnlySpan) {
+	given := map[attribute.Key]string{}
+	for _, found := range span.Attributes() {
+		given[found.Key] = found.Value.Emit()
+	}
+	var call, answer string
+	switch {
+	case given[tracing.RPCService] != "":
+		call, answer = given[tracing.RPCService]+"."+given[tracing.RPCMethod], given["exception.message"]
+	case given[tracing.HTTPMethod] != "":
+		call, answer = given[tracing.HTTPMethod]+" "+given[tracing.URL], given[tracing.HTTPStatus]
+	case given[tracing.ProcessCommand] != "":
+		call, answer = given[tracing.ProcessCommand], "exit "+given[tracing.ProcessExit]
+	default:
+		return
+	}
+	if span.Status().Description != "" {
+		answer = span.Status().Description
+	}
+	took := span.EndTime().Sub(span.StartTime()).Milliseconds()
+	l.write(span.EndTime(), debug, strings.TrimSpace(fmt.Sprintf("%s %dms %s", call, took, answer)))
 }
 
 func (l *log) end(err error) {

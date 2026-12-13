@@ -2,9 +2,13 @@ package process
 
 import (
 	"context"
+	"io"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/ocelhq/ocel/pkg/tracing"
 )
 
 const stopGracePeriod = 5 * time.Second
@@ -14,10 +18,32 @@ var (
 	running   = map[*exec.Cmd]struct{}{}
 )
 
-func Run(ctx context.Context, cmd *exec.Cmd) error {
+type Command struct {
+	Args   []string
+	Dir    string
+	Env    []string
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
+}
+
+func Run(ctx context.Context, command Command) (err error) {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
+	cmd := exec.Command(command.Args[0], command.Args[1:]...)
+	cmd.Dir, cmd.Env = command.Dir, command.Env
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = command.Stdin, command.Stdout, command.Stderr
+
+	line := strings.Join(command.Args, " ")
+	_, span := tracing.Start(ctx, line, tracing.ProcessCommand.String(line))
+	defer func() {
+		if cmd.ProcessState != nil {
+			span.SetAttributes(tracing.ProcessExit.Int(cmd.ProcessState.ExitCode()))
+		}
+		tracing.End(span, err)
+	}()
+
 	startInOwnTree(cmd)
 	if err := start(cmd); err != nil {
 		return err
@@ -30,7 +56,7 @@ func Run(ctx context.Context, cmd *exec.Cmd) error {
 		waitForTree(cmd, stopGracePeriod)
 		killTree(cmd)
 	})
-	err := cmd.Wait()
+	err = cmd.Wait()
 	if !stop() {
 		<-stopped
 	}
