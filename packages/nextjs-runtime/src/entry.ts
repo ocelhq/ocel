@@ -21,7 +21,8 @@ export type Entries = {
 
 type PrepareEdge = (context: Record<symbol, unknown>) => void;
 
-export function loadEntries({ root, deploymentId }: App, next: Next, prepareEdge: PrepareEdge): Entries {
+export function loadEntries(app: App, next: Next, prepareEdge: PrepareEdge): Entries {
+  const { root } = app;
   const loaded = new Map<Entry, Promise<unknown>>();
   const once = <T>(entry: Entry, load: () => Promise<T>) => {
     const loading = loaded.get(entry) ?? load();
@@ -35,7 +36,7 @@ export function loadEntries({ root, deploymentId }: App, next: Next, prepareEdge
   };
   const load = (entry: Entry) =>
     once<Handle | HandleRequest>(entry, () =>
-      entry.runtime === "edge" ? loadEdge(root, deploymentId, entry, next, prepareEdge) : loadNode(entry),
+      entry.runtime === "edge" ? loadEdge(app, entry, next, prepareEdge) : loadNode(entry),
     );
 
   return {
@@ -63,13 +64,27 @@ function edgeUrl(req: IncomingMessage, { url, requestMeta }: Context): string {
   return asked.href;
 }
 
-async function loadEdge(
-  root: string,
-  deploymentId: string,
-  entry: EdgeEntry,
-  next: Next,
-  prepareEdge: PrepareEdge,
-): Promise<HandleRequest> {
+type EdgeExports = { [name: string]: unknown; default?: AnswerSandbox };
+type AnswerSandbox = (asked: {
+  request: Record<string, unknown>;
+}) => Promise<{ response: Response; waitUntil: Promise<unknown> }>;
+
+function fromWebpack(
+  { basePath, i18n, trailingSlash }: App,
+  answer: AnswerSandbox | undefined,
+): HandleRequest | undefined {
+  if (!answer) return undefined;
+  return async ({ url, method, headers, body, signal }, { waitUntil }) => {
+    const nextConfig = { basePath, i18n, trailingSlash };
+    const request = { url, method, headers: Object.fromEntries(headers), nextConfig, body, signal, waitUntil };
+    const result = await answer({ request });
+    waitUntil(result.waitUntil);
+    return result.response;
+  };
+}
+
+async function loadEdge(app: App, entry: EdgeEntry, next: Next, prepareEdge: PrepareEdge): Promise<HandleRequest> {
+  const { root, deploymentId } = app;
   const listed = (files: Record<string, string>) =>
     Object.entries(files).map(([name, file]) => ({ name, filePath: join(root, file) }));
   const { context } = await next.edgeContext({
@@ -80,8 +95,8 @@ async function loadEdge(
     clientAssetToken: deploymentId,
   });
   prepareEdge(context);
-  const handlers: Record<string, HandleRequest> | undefined = await context._ENTRIES?.[entry.key];
-  const handler = handlers?.[entry.handler];
+  const exported: EdgeExports | undefined = await context._ENTRIES?.[entry.key];
+  const handler = (exported?.[entry.handler] as HandleRequest | undefined) ?? fromWebpack(app, exported?.default);
   if (!handler) throw new Error(`the build has no edge entry ${entry.key}`);
   return (request, requestContext) => handler(new context.Request(request.url, request), requestContext);
 }

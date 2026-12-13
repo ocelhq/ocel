@@ -253,6 +253,7 @@ var pagesNextjsRequests = map[string]request{
 	"a page rendered on request's data": {path: "/_next/data/BUILD/live.json?a=1", headers: data, differs: []string{"X-Nextjs-Matched-Path"}},
 	"the api front route":               {path: "/api"},
 	"an edge route in a folder":         {path: "/api/edge"},
+	"an edge route sent a body":         {method: "POST", path: "/api/edge", body: "hello"},
 	"a page a rewrite leads to":         {path: "/start", differs: staticPageDiffers},
 	"a page nothing serves":             {path: "/nothing", differs: staticPageDiffers},
 	"the front page without its body":   {method: "HEAD", path: "/", differs: staticPageDiffers},
@@ -273,6 +274,12 @@ func TestNextjsAppWithOnlyThePagesRouterUnderABasePathAnswersAsNextjsDoes(t *tes
 		requests[name] = req
 	}
 	compareAnswers(t, requests, reference, ours, buildID)
+}
+
+func TestNextjsAppBuiltWithWebpackAnswersAsNextjsDoes(t *testing.T) {
+	t.Setenv("IS_WEBPACK_TEST", "1")
+	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
+	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
 }
 
 func TestNextjsAppWithABasePathAndLanguagesAnswersAsNextjsDoes(t *testing.T) {
