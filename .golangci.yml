@@ -36,6 +36,8 @@ linters:
         linters: [forbidigo]
       - path: ^cli/internal/process/
         linters: [forbidigo]
+      - path: ^cli/internal/build/node/buildnextjs/
+        linters: [forbidigo]
       - path: ^pkg/tracing/
         linters: [forbidigo]
       - path: ^platform/aws/compute/eventfunction/webadapter/
