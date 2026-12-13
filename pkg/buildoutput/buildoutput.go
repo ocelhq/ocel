@@ -37,8 +37,15 @@ type Edge struct {
 	Shared         []string          `json:"shared"`
 	Never          []Rule            `json:"never"`
 	VaryBy         []string          `json:"varyBy"`
+	AlsoVary       []RequestParts    `json:"alsoVary"`
 	PrivateCookies []string          `json:"privateCookies"`
 	Release        ReleaseParameters `json:"release"`
+}
+
+type RequestParts struct {
+	Path   string   `json:"path"`
+	Query  []string `json:"query"`
+	Accept []string `json:"accept"`
 }
 
 type ReleaseParameters struct {

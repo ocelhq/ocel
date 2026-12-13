@@ -7,7 +7,11 @@
     {
       "includes": ["platform/aws/cloudfront/function.js"],
       "linter": {
-        "rules": { "complexity": { "useOptionalChain": "off" }, "correctness": { "noUnusedVariables": "off" } }
+        "rules": {
+          "style": { "useNodejsImportProtocol": "off" },
+          "complexity": { "useOptionalChain": "off" },
+          "correctness": { "noUnusedVariables": "off" }
+        }
       }
     }
   ]

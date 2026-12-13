@@ -3,9 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
 
 import type { App, EdgeEntry, Entry, StaticFile } from "@ocel-internal/nextjs-runtime/app";
-import { usedEdgeModules, usedNextModules } from "@ocel-internal/nextjs-runtime/next";
+import { usedEdgeModules, usedImageModules, usedNextModules } from "@ocel-internal/nextjs-runtime/next";
 
-import { type Complete, isPagesRouterFile, type Outputs, withServedPaths } from "./complete.ts";
+import { assetPath, type Complete, imageConfig, isPagesRouterFile, type Outputs, withServedPaths } from "./complete.ts";
 import { type Edge, readEdge } from "./edge.ts";
 
 type Route = Outputs["pages" | "appPages" | "pagesApi" | "appRoutes"][number] | NonNullable<Outputs["middleware"]>;
@@ -64,6 +64,7 @@ export async function readBuild(given: Complete, require: NodeJS.Require): Promi
     staticFiles.push({ file, path, type: typeOf(file) });
   }
 
+  const images = imageConfig(config);
   const functions = [...routes, ...(outputs.middleware ? [outputs.middleware] : [])];
   const durations = functions.flatMap(({ config }) => config.maxDuration ?? []);
   const matchers = outputs.middleware?.config.matchers?.map(withOptionalLanguage) ?? [];
@@ -75,6 +76,7 @@ export async function readBuild(given: Complete, require: NodeJS.Require): Promi
       buildId: complete.buildId,
       deploymentId: config.deploymentId ?? "",
       basePath: config.basePath,
+      assetPath: assetPath(config),
       trailingSlash: config.trailingSlash,
       compress: config.compress,
       i18n: (config.i18n ?? undefined) as App["i18n"],
@@ -90,10 +92,11 @@ export async function readBuild(given: Complete, require: NodeJS.Require): Promi
       prerendered,
       files,
       emptyData,
+      images,
       proxy: outputs.middleware && toEntry(outputs.middleware, edgeAssets, fromRoot),
     },
     edge: readEdge(complete, matchers, files),
-    files: await functionFiles(complete, functions, require),
+    files: await functionFiles(complete, functions, images !== undefined, require),
     staticFiles,
     maxDuration: durations.length > 0 ? Math.max(...durations) : undefined,
   };
@@ -186,26 +189,34 @@ function contentTypes(require: NodeJS.Require): (file: string) => string {
   };
 }
 
-async function functionFiles(complete: Complete, functions: Route[], require: NodeJS.Require): Promise<string[]> {
+async function functionFiles(
+  complete: Complete,
+  functions: Route[],
+  optimizesImages: boolean,
+  require: NodeJS.Require,
+): Promise<string[]> {
   const files = new Set<string>();
   for (const route of functions) {
     files.add(route.filePath);
     for (const file of Object.values(route.assets)) files.add(file);
     for (const file of Object.values(route.wasmAssets ?? {})) files.add(file);
   }
-  for (const file of await traceNextModules(complete, functions, require)) files.add(file);
+  for (const file of await traceNextModules(complete, functions, optimizesImages, require)) files.add(file);
   return [...files].sort();
 }
 
 async function traceNextModules(
   { repoRoot }: Complete,
   functions: Route[],
+  optimizesImages: boolean,
   require: NodeJS.Require,
 ): Promise<string[]> {
   const { nodeFileTrace } = require("next/dist/compiled/@vercel/nft") as typeof import("@vercel/nft");
-  const used = functions.some((route) => route.edgeRuntime)
-    ? [...usedNextModules, ...usedEdgeModules]
-    : usedNextModules;
+  const used = [
+    ...usedNextModules,
+    ...(functions.some((route) => route.edgeRuntime) ? usedEdgeModules : []),
+    ...(optimizesImages ? usedImageModules : []),
+  ];
   const modules = used.map((name) => require.resolve(name));
   const { fileList } = await nodeFileTrace(modules, { base: repoRoot });
   return [...fileList].map((file) => resolve(repoRoot, file));

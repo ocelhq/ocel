@@ -5,18 +5,20 @@ import { parse } from "node:url";
 
 import type { Platform } from "@ocel-internal/platform";
 
-import type { App, Entry } from "./app.ts";
+import { type App, type Entry, imagePath } from "./app.ts";
 import { cacheHandlers, createCache } from "./cache.ts";
 import { type Answer, answerWith, createClear, currentAnswer } from "./cdn.ts";
 import { type Context, loadEntries } from "./entry.ts";
 import { sendFile } from "./files.ts";
 import { hasBody, origin, replaceHeaders, send, setHeaders, webHeaders, webRequest } from "./http.ts";
+import { createImages } from "./images.ts";
 import { loadNext } from "./next.ts";
 import { RevalidatedTags } from "./revalidated-tags.ts";
-import { createRouter, type Decision } from "./router.ts";
+import { createRouter, type Decision, pageUrl } from "./router.ts";
 import { inFolder } from "./storage.ts";
 
 const neverCache = "private, no-cache, no-store, max-age=0, must-revalidate";
+const routerHeaders = "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch";
 const currentDir = ".";
 
 export function createHandler(app: App, platform: Platform): RequestListener {
@@ -34,6 +36,9 @@ export function createHandler(app: App, platform: Platform): RequestListener {
   });
   const files = inFolder(platform.release, "static");
   const route = createRouter(app);
+  const sendImage =
+    app.images &&
+    createImages(app.images, inFolder(platform.release, "images"), next, (req, res) => answer(req, res), waitUntil);
 
   const addresses = new WeakMap<IncomingMessage, string>();
   const context = (req: IncomingMessage, meta: Context["requestMeta"]): Context => {
@@ -78,6 +83,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
     if (!stored || stored === "unchanged") return false;
     const answer = currentAnswer();
     if (answer) answer.page = { key: pathname, tags: [], since: Date.now(), isCurrent: true, neverChanges: true };
+    if (file.page && req.headers.rsc === "1") res.appendHeader("vary", routerHeaders);
     sendFile(req, res, file, stored);
     return true;
   };
@@ -123,11 +129,24 @@ export function createHandler(app: App, platform: Platform): RequestListener {
     res.end(status === 404 ? "Not Found" : "Internal Server Error");
   };
 
-  const sendMissing = async (req: IncomingMessage, res: ServerResponse) => {
-    const path = (req.url ?? "/").slice(app.basePath.length);
+  const pageBehindData = async (res: ServerResponse, url: URL, asked: Headers) => {
+    const rewritten = res.getHeader("x-nextjs-rewrite");
+    const target = rewritten ? new URL(String(rewritten), url) : pageUrl(app, url);
+    const headers = new Headers(asked);
+    headers.delete("x-nextjs-data");
+    const decision = await route(target, headers, () => Promise.resolve(letThrough()));
+    return decision.kind === "page" ? decision.page : undefined;
+  };
+
+  const sendMissing = async (req: IncomingMessage, res: ServerResponse, asked: Headers) => {
+    if (app.proxy && asked.get("x-nextjs-data")) {
+      const page = await pageBehindData(res, new URL(req.url ?? "/", origin(req)), asked);
+      if (page) return sendEmptyData(res, page);
+    }
+    const isBundled = [app.basePath, app.assetPath].some((path) => req.url?.startsWith(`${path}/_next/static/`));
     const destination = req.headers["sec-fetch-dest"];
     const wantsPage = !destination || ["document", "empty", "iframe", "frame"].includes(String(destination));
-    if (path.startsWith("/_next/static/") || (!hasBody(req.method) && !wantsPage)) {
+    if (isBundled || (!hasBody(req.method) && !wantsPage)) {
       res.statusCode = 404;
       res.setHeader("cache-control", neverCache);
       res.setHeader("content-type", "text/plain; charset=utf-8");
@@ -147,24 +166,28 @@ export function createHandler(app: App, platform: Platform): RequestListener {
       return next.forward(req, res, parse(decision.url.href, true), app.externalRewriteTimeout);
     }
     if (decision.status) res.statusCode = decision.status;
-    if (decision.kind === "missing") return sendMissing(req, res);
+    if (decision.kind === "missing") return sendMissing(req, res, decision.requestHeaders);
 
     const emptyDataOf = app.emptyData[decision.page];
     if (emptyDataOf) {
-      res.setHeader("content-type", "application/json");
-      res.setHeader("x-nextjs-matched-path", emptyDataOf);
-      res.end("{}");
-      return;
+      return sendEmptyData(res, emptyDataOf);
     }
     const isRead = !hasBody(req.method);
+    if (sendImage && decision.page === app.basePath + imagePath) {
+      if (isRead) return sendImage(req, res, new URL(decision.url, origin(req)).searchParams);
+      res.statusCode = 405;
+      res.end();
+      return;
+    }
     if (!isRead && decision.page in app.prerendered && !isServerAction(req)) return refuseMethod(res);
     if (app.files[decision.page]) {
       if (!isRead) return refuseMethod(res);
       if (await sendStatic(req, res, decision.page)) return;
-      return sendMissing(req, res);
+      return sendMissing(req, res, decision.requestHeaders);
     }
     const { page, url, query, language } = decision;
-    if (!(await sendPage(req, res, page, { query, locale: language }, url))) await sendMissing(req, res);
+    if (!(await sendPage(req, res, page, { query, locale: language }, url)))
+      await sendMissing(req, res, decision.requestHeaders);
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -175,9 +198,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
 
     const { proxy } = app;
     const decision = await route(new URL(address), webHeaders(req.headers), (url, headers) =>
-      proxy
-        ? askProxy(proxy, url, headers, req, res)
-        : Promise.resolve(new Response(null, { headers: { "x-middleware-next": "1" } })),
+      proxy ? askProxy(proxy, url, headers, req, res) : Promise.resolve(letThrough()),
     );
     await respond(req, res, decision);
   };
@@ -225,6 +246,15 @@ export function createHandler(app: App, platform: Platform): RequestListener {
       res.destroy();
     });
   };
+}
+
+const letThrough = () => new Response(null, { headers: { "x-middleware-next": "1" } });
+
+function sendEmptyData(res: ServerResponse, page: string): void {
+  res.statusCode = 200;
+  res.setHeader("content-type", "application/json");
+  res.setHeader("x-nextjs-matched-path", page);
+  res.end("{}");
 }
 
 function routerMeta({ headers }: IncomingMessage): Context["requestMeta"] {

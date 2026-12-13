@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,6 +85,18 @@ var nextjsRequests = map[string]request{
 	"a static route":                       {path: "/feed", differs: []string{"Vary"}},
 	"a sitemap":                            {path: "/sitemap.xml", differs: metadataDiffers},
 	"an icon":                              {path: "/icon.svg", differs: metadataDiffers},
+	"data of an app router page":           {path: "/_next/data/BUILD/time.json", headers: data, differs: []string{"Cache-Control", "Content-Type", "Vary", "X-Powered-By", "X-Nextjs-Matched-Path", "body"}},
+	"a pages router page for the router":   {path: "/legacy", headers: rsc, differs: staticPageDiffers},
+	"an image":                             {path: image("/photo.png", "128", "75"), headers: webp, differs: []string{"Accept-Ranges"}},
+	"an image for an old browser":          {path: image("/photo.png", "128", "75")},
+	"an image without its body":            {method: "HEAD", path: image("/photo.png", "128", "75"), headers: webp},
+	"an image that is kept":                {path: image("/photo.png", "128", "75"), headers: webp},
+	"an image of a width nobody uses":      {path: image("/photo.png", "129", "75")},
+	"an image of a quality nobody uses":    {path: image("/photo.png", "128", "12")},
+	"an image of nothing":                  {path: image("/none.png", "128", "75")},
+	"an image of a page":                   {path: image("/plain.html", "128", "75")},
+	"an image from elsewhere":              {path: image("https://example.com/a.png", "128", "75")},
+	"an image of a vector":                 {path: image("/icon.svg", "128", "75")},
 	"a static route without its body":      {method: "HEAD", path: "/feed", differs: []string{"Vary"}},
 	"a file":                               {path: "/robots.txt"},
 	"a file without its body":              {method: "HEAD", path: "/robots.txt"},
@@ -124,11 +137,16 @@ var nextjsRequests = map[string]request{
 
 var (
 	rsc  = map[string]string{"rsc": "1"}
+	webp = map[string]string{"accept": "image/webp,*/*"}
 	data = map[string]string{"x-nextjs-data": "1"}
 
 	changesEveryTime = regexp.MustCompile(`0\.\d{6,}|"[\w-]{21}[vm]"|"?digest"?\\?":\\?"\d+|127\.0\.0\.1:\d+|localhost:\d+`)
 	notCompared      = []string{"Date", "Connection", "Keep-Alive", "Transfer-Encoding", "Content-Length", "Etag", "Last-Modified"}
 )
+
+func image(url, width, quality string) string {
+	return "/_next/image?" + neturl.Values{"url": {url}, "w": {width}, "q": {quality}}.Encode()
+}
 
 func segment(name string) map[string]string {
 	return map[string]string{"rsc": "1", "next-router-prefetch": "1", "next-router-segment-prefetch": name}
@@ -263,7 +281,7 @@ func serveNextjsApp(t *testing.T, app, config string) (reference, ours, buildID 
 	if err != nil {
 		t.Fatal(err)
 	}
-	ours = serveFunction(t, functionDir, function, newStorage(t, appDir))
+	ours = serveFunction(t, appDir, functionDir, function, newStorage(t, appDir))
 	return serveWithNextjs(t, appDir), ours, string(id)
 }
 
@@ -450,6 +468,9 @@ func installNextjsApp(t *testing.T, app string) string {
 
 func serveWithNextjs(t *testing.T, appDir string) string {
 	t.Helper()
+	if err := os.RemoveAll(filepath.Join(appDir, ".next", "cache", "images")); err != nil {
+		t.Fatal(err)
+	}
 	address := unusedAddress(t)
 	_, port, _ := net.SplitHostPort(address)
 	cmd := exec.Command("node", "node_modules/next/dist/bin/next", "start", "--port", port, "--hostname", "localhost")
@@ -457,7 +478,7 @@ func serveWithNextjs(t *testing.T, appDir string) string {
 	return serve(t, cmd, address)
 }
 
-func serveFunction(t *testing.T, functionDir string, function buildoutput.Function, storage string) string {
+func serveFunction(t *testing.T, appDir, functionDir string, function buildoutput.Function, storage string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "function")
 	if err := os.CopyFS(root, os.DirFS(functionDir)); err != nil {
@@ -472,7 +493,7 @@ func serveFunction(t *testing.T, functionDir string, function buildoutput.Functi
 		}
 	}
 	cmd := exec.Command("node", filepath.Join(root, "run.mjs"))
-	cmd.Env = append(os.Environ(), "OCEL_STORAGE_DIR="+storage, "NODE_ENV=production")
+	cmd.Env = append(os.Environ(), "OCEL_STORAGE_DIR="+storage, "NODE_ENV=production", "NODE_PATH="+filepath.Join(appDir, "node_modules"))
 	return serve(t, cmd, address)
 }
 

@@ -1,4 +1,8 @@
 import type { ResolveRoutesParams } from "@next/routing";
+import type { NextConfigComplete, NextConfigRuntime } from "next/dist/server/config-shared.js";
+import type { ImageConfigComplete } from "next/dist/shared/lib/image-config.js";
+
+export const imagePath = "/_next/image";
 
 export type App = {
   root: string;
@@ -6,6 +10,7 @@ export type App = {
   buildId: string;
   deploymentId: string;
   basePath: string;
+  assetPath: string;
   trailingSlash: boolean;
   compress: boolean;
   i18n?: ResolveRoutesParams["i18n"];
@@ -18,6 +23,12 @@ export type App = {
   files: Record<string, StaticFile>;
   emptyData: Record<string, string>;
   proxy?: Entry;
+  images?: ImageConfig;
+};
+
+export type ImageConfig = Pick<NextConfigRuntime, "basePath"> & {
+  images: ImageConfigComplete;
+  experimental: NextConfigComplete["experimental"];
 };
 
 export type Entry = NodeEntry | EdgeEntry;

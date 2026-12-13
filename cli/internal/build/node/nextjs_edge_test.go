@@ -21,7 +21,7 @@ func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
 		t.Errorf("immutable is %q, want %q", edge.Immutable, want)
 	}
 	want := []string{
-		"/", "/404", "/500", "/_next/data/*/legacy/*", "/blog/*", "/cached/pages/*", "/closed/*", "/feed", "/files/**", "/icon.svg", "/legacy", "/legacy/*", "/photos", "/plain.html", "/robots.txt", "/sitemap.xml", "/tagged",
+		"/", "/404", "/500", "/_next/data/*/legacy/*", "/_next/image", "/blog/*", "/cached/pages/*", "/closed/*", "/feed", "/files/**", "/icon.svg", "/legacy", "/legacy/*", "/photo.png", "/photos", "/plain.html", "/robots.txt", "/sitemap.xml", "/tagged",
 	}
 	if !reflect.DeepEqual(edge.Shared, want) {
 		t.Errorf("shared is %q, want %q", edge.Shared, want)
@@ -36,7 +36,7 @@ func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
 		t.Errorf("never is %+v, want the proxy's 5 matchers and 2 conditional rules", edge.Never)
 	}
 
-	ours := serveFunction(t, functionDir, function, newStorage(t, appDir))
+	ours := serveFunction(t, appDir, functionDir, function, newStorage(t, appDir))
 	for path, want := range map[string]string{
 		"/blog/hello":     "s-maxage=3",
 		"/tagged":         "s-maxage=31536000",

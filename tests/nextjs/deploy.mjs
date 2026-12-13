@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { appDir, buildLog, serverLog, writeState } from "./app.mjs";
@@ -73,6 +73,8 @@ const listens = (port) =>
     socket.on("connect", () => resolve(socket.destroy() && true)).on("error", () => resolve(false));
   });
 
+const hostPackages = ["node_modules", "node_modules/.pnpm/node_modules"].map((dir) => join(appDir, dir)).join(delimiter);
+
 const serve = async (output) => {
   const root = mkdtempSync(join(tmpdir(), "ocel-nextjs-"));
   cpSync(join(output, "functions", "index.func"), join(root, "function"), { recursive: true, verbatimSymlinks: true });
@@ -83,7 +85,7 @@ const serve = async (output) => {
   const log = openSync(serverLog, "a");
   const server = spawn(process.execPath, [join(root, "function", "run.mjs")], {
     cwd: root,
-    env: { ...env, NODE_ENV: "production", ADDRESS: `127.0.0.1:${port}`, OCEL_STORAGE_DIR: join(root, "storage") },
+    env: { ...env, NODE_PATH: hostPackages, NODE_ENV: "production", ADDRESS: `127.0.0.1:${port}`, OCEL_STORAGE_DIR: join(root, "storage") },
     stdio: ["ignore", log, log],
     detached: true,
   });

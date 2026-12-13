@@ -29,13 +29,14 @@ type routed struct {
 func aRelease() Release {
 	edge := buildoutput.Edge{
 		Immutable: []string{"/_next/static/"},
-		Shared:    []string{"/", "/about", "/blog/*", "/docs/**", "/account", "/beta"},
+		Shared:    []string{"/", "/about", "/blog/*", "/docs/**", "/account", "/beta", "/image"},
 		Never: []buildoutput.Rule{
 			{Path: `^\/admin`},
 			{Path: `^\/account$`, Missing: []buildoutput.Condition{{Type: "cookie", Key: "session"}}},
 			{Path: `^\/beta$`, Has: []buildoutput.Condition{{Type: "query", Key: "on", Value: "y.s"}}},
 		},
 		VaryBy:         []string{"rsc", "next-router-prefetch"},
+		AlsoVary:       []buildoutput.RequestParts{{Path: "/image", Query: []string{"url", "w"}, Accept: []string{"image/webp"}}},
 		PrivateCookies: []string{"draft"},
 	}
 	edge.Release = buildoutput.ReleaseParameters{Header: "x-deployment-id", Query: "dpl"}
@@ -102,6 +103,23 @@ func TestTheEdgeRoutesARequest(t *testing.T) {
 	for i, got := range route(t, routesOf(aRelease()), requests...) {
 		if want := cases[names[i]].want; got != want {
 			t.Errorf("%s: got %+v, want %+v", names[i], got, want)
+		}
+	}
+}
+
+func TestTheEdgeKeepsAnAnswerForEachThingItVariesBy(t *testing.T) {
+	image := func(url, accept string) viewerRequest {
+		return viewerRequest{URI: "/image", Headers: map[string]string{"accept": accept}, Querystring: map[string]string{"url": url, "w": "64", "other": accept}}
+	}
+	first := image("/a.png", "image/webp,*/*")
+	slashed := first
+	slashed.URI = "/image/"
+	encoded := first
+	encoded.URI = "/%69mage"
+	answers := route(t, routesOf(aRelease()), first, image("/a.png", "text/html, image/webp"), image("/b.png", "image/webp"), image("/a.png", "*/*"), slashed, encoded)
+	for i, want := range []bool{true, false, false, false, true, true} {
+		if got := answers[i].Key == answers[0].Key; got != want || !answers[i].Shared {
+			t.Errorf("request %d: shares the first one's answer: %t, want %t; %+v", i, got, want, answers[i])
 		}
 	}
 }

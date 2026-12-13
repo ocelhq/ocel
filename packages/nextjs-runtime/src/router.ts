@@ -6,7 +6,7 @@ import {
   responseToMiddlewareResult,
 } from "@next/routing";
 
-import type { App } from "./app.ts";
+import { type App, imagePath } from "./app.ts";
 
 export type Decision = { headers: Headers } & (
   | { kind: "answered"; response: Response }
@@ -35,6 +35,7 @@ type Paths = { known: string[]; aliases: Map<string, string>; languages: Languag
 export function createRouter(app: App): Router {
   const languages = createLanguages(app);
   const pathnames = [app.pages, app.files, app.emptyData].flatMap((found) => Object.keys(found));
+  if (app.images) pathnames.push(app.basePath + imagePath);
   const aliases = new Map<string, string>();
   for (const pathname of pathnames) {
     for (const alias of languages.aliases(pathname)) aliases.set(alias, pathname);
@@ -95,7 +96,7 @@ async function decide(
     pathnames: known,
     routes: app.routes,
     async invokeMiddleware({ headers }) {
-      answer = await askProxy(new URL(url), headers);
+      answer = await askProxy(pageUrl(app, url), headers);
       const result = responseToMiddlewareResult(answer, headers, url);
       requestHeaders = result.requestHeaders ?? requestHeaders;
       if (result.rewrite?.origin === url.origin) {
@@ -155,6 +156,15 @@ function dynamicParams(app: App, page: string, pathname: string): Record<string,
   const matched = rule && new RegExp(rule.sourceRegex, "i").exec(app.basePath + language + path);
   const params = Object.entries(matched?.groups ?? {}).filter(([name]) => name.startsWith("nxtP"));
   return Object.fromEntries(params.filter(([, value]) => value !== undefined));
+}
+
+export function pageUrl({ basePath, buildId, routes }: App, url: URL): URL {
+  const asked = new URL(url);
+  const data = `${basePath}/_next/data/${buildId}/`;
+  if (!routes.shouldNormalizeNextData || !asked.pathname.startsWith(data)) return asked;
+  const page = asked.pathname.slice(data.length).replace(/\.json$/, "");
+  asked.pathname = `${basePath}/${page === "index" ? "" : page}`;
+  return asked;
 }
 
 const withoutSlash = (pathname: string) => pathname.replace(/(.)\/$/, "$1");

@@ -1,5 +1,6 @@
 import { join, sep } from "node:path";
 
+import type { App } from "@ocel-internal/nextjs-runtime/app";
 import type { NextAdapter } from "next";
 
 export type Complete = Parameters<NonNullable<NextAdapter["onBuildComplete"]>>[0];
@@ -24,6 +25,15 @@ export function withServedPaths(complete: Complete, require: NodeJS.Require): Co
       staticFiles: outputs.staticFiles.map((file) => (isPagesRouterFile(file, distDir) ? serve(file) : file)),
     },
   };
+}
+
+export const assetPath = ({ basePath, assetPrefix }: Complete["config"]): string =>
+  assetPrefix?.startsWith("/") ? assetPrefix : basePath;
+
+export function imageConfig({ basePath, images, experimental }: Complete["config"]): App["images"] {
+  if (images.loader !== "default" || images.unoptimized) return undefined;
+  const options = Object.entries(experimental).filter(([name]) => name.startsWith("imgOpt"));
+  return { basePath, images, experimental: Object.fromEntries(options) } as App["images"];
 }
 
 export const isPagesRouterFile = ({ filePath }: { filePath: string }, distDir: string) =>

@@ -38,6 +38,7 @@ type routes struct {
 	Shared         string                        `json:"shared"`
 	Never          []buildoutput.Rule            `json:"never"`
 	VaryBy         []string                      `json:"varyBy"`
+	AlsoVary       []buildoutput.RequestParts    `json:"alsoVary"`
 	PrivateCookies []string                      `json:"privateCookies"`
 	Release        buildoutput.ReleaseParameters `json:"release"`
 }
@@ -53,6 +54,7 @@ func routesOf(release Release) routes {
 		Shared:         anyOf(release.Edge.Shared),
 		Never:          mergeUnconditional(release.Edge.Never),
 		VaryBy:         release.Edge.VaryBy,
+		AlsoVary:       release.Edge.AlsoVary,
 		PrivateCookies: release.Edge.PrivateCookies,
 		Release:        release.Edge.Release,
 	}

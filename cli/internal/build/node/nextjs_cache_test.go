@@ -66,7 +66,7 @@ func serveTwice(t *testing.T, app string) (first, second string) {
 	t.Helper()
 	appDir, functionDir, function := buildNextjsApp(t, app, "{}")
 	storage := newStorage(t, appDir)
-	return serveFunction(t, functionDir, function, storage), serveFunction(t, functionDir, function, storage)
+	return serveFunction(t, appDir, functionDir, function, storage), serveFunction(t, appDir, functionDir, function, storage)
 }
 
 func TestNextjsRevalidatesAnotherInstancesMemory(t *testing.T) {
@@ -90,7 +90,7 @@ func TestNextjsServesWhatIsStaleWhileItRevalidates(t *testing.T) {
 	}
 	for app, tags := range cases {
 		appDir, functionDir, function := buildNextjsApp(t, app, "{}")
-		ours := serveFunction(t, functionDir, function, newStorage(t, appDir))
+		ours := serveFunction(t, appDir, functionDir, function, newStorage(t, appDir))
 		for path, tag := range tags {
 			t.Run(path, func(t *testing.T) {
 				before := numberOn(t, ours, path)

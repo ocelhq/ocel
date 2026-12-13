@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import { compileFunction } from "node:vm";
 
@@ -6,7 +7,10 @@ const answers = [];
 for (const { method = "GET", uri, headers = {}, cookies = {}, querystring = {} } of requests) {
   let origin = "files";
   const cf = { updateRequestOrigin: ({ domainName }) => (origin = domainName) };
-  const handler = compileFunction(`${code.replace(/^import .*$/m, "")}\nreturn handler;`, ["cf"])(cf);
+  const handler = compileFunction(`${code.replace(/^import .*$/gm, "")}\nreturn handler;`, ["cf", "crypto"])(
+    cf,
+    crypto,
+  );
   const wrap = (values) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]));
   const request = {
     method,

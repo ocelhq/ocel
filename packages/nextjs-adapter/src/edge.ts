@@ -1,6 +1,6 @@
-import type { App } from "@ocel-internal/nextjs-runtime/app";
+import { type App, imagePath } from "@ocel-internal/nextjs-runtime/app";
 
-import type { Complete } from "./complete.ts";
+import { assetPath, type Complete, imageConfig } from "./complete.ts";
 
 type Condition = { type: string; key?: string; value?: string };
 type Conditions = { has?: Condition[]; missing?: Condition[] };
@@ -11,6 +11,7 @@ export type Edge = {
   shared: string[];
   never: Rule[];
   varyBy: string[];
+  alsoVary: { path: string; query: string[]; accept: string[] }[];
   privateCookies: string[];
   release: { header: string; query: string };
 };
@@ -44,6 +45,10 @@ export function readEdge({ outputs, routing, config }: Complete, matchers: Match
     }
   }
 
+  if (assetPath(config) !== basePath) shared.add(`${assetPath(config)}/_next/static/**`);
+  const images = imageConfig(config);
+  if (images) shared.add(basePath + imagePath);
+
   const conditional = [routing.beforeMiddleware, routing.beforeFiles, routing.afterFiles, routing.fallback]
     .flat()
     .filter(({ has, missing }) => has?.length || missing?.length);
@@ -52,6 +57,9 @@ export function readEdge({ outputs, routing, config }: Complete, matchers: Match
     shared: [...shared].sort(),
     never: [...matchers, ...conditional, ...(i18n ? [homeInAnyLanguage(basePath)] : [])].map(toRule),
     varyBy: ["rsc", "next-router-prefetch", "next-router-segment-prefetch"],
+    alsoVary: images
+      ? [{ path: basePath + imagePath, query: ["url", "w", "q"], accept: [...images.images.formats] }]
+      : [],
     privateCookies: ["__prerender_bypass", "__next_preview_data"],
     release: { header: "x-deployment-id", query: "dpl" },
   };

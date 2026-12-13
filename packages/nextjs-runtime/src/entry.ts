@@ -44,7 +44,7 @@ export function loadEntries({ root, deploymentId }: App, next: Next, prepareEdge
       if (entry.runtime === "nodejs") return handler as Handle;
       return async (req, res, context) => {
         const request = webRequest(
-          `${origin(req)}${context.url ?? req.url}`,
+          edgeUrl(req, context),
           { method: req.method, headers: webHeaders(req.headers), body: req },
           res,
         );
@@ -55,6 +55,12 @@ export function loadEntries({ root, deploymentId }: App, next: Next, prepareEdge
       return (await load(entry)) as HandleRequest;
     },
   };
+}
+
+function edgeUrl(req: IncomingMessage, { url, requestMeta }: Context): string {
+  const asked = new URL(String(requestMeta.initURL ?? `${origin(req)}${req.url}`));
+  if (url) asked.search = new URL(url, asked).search;
+  return asked.href;
 }
 
 async function loadEdge(

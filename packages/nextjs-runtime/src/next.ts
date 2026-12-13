@@ -5,12 +5,14 @@ import { Duplex } from "node:stream";
 import type { UrlWithParsedQuery } from "node:url";
 
 import type * as BodyStreams from "next/dist/server/body-streams.js";
+import type * as ImageOptimizer from "next/dist/server/image-optimizer.js";
 import type * as MemoryCache from "next/dist/server/lib/cache-handlers/default.js";
 import type * as Lifetimes from "next/dist/server/lib/incremental-cache/shared-cache-controls.external.js";
 import type * as Tags from "next/dist/server/lib/incremental-cache/tags-manifest.external.js";
 import type * as MockRequest from "next/dist/server/lib/mock-request.js";
 import type * as ProxyRequest from "next/dist/server/lib/router-utils/proxy-request.js";
 import type * as Headers from "next/dist/server/lib/server-ipc/utils.js";
+import type * as ServeStatic from "next/dist/server/serve-static.js";
 import type * as Sandbox from "next/dist/server/web/sandbox/sandbox.js";
 
 export const usedNextModules = [
@@ -25,6 +27,7 @@ export const usedNextModules = [
   "next/dist/server/lib/server-ipc/utils",
 ] as const;
 
+export const usedImageModules = ["next/dist/server/image-optimizer", "next/dist/server/serve-static"] as const;
 export const usedEdgeModules = ["next/dist/server/web/sandbox/sandbox"] as const;
 
 export type Lifetime = Parameters<Lifetimes.SharedCacheControls["set"]>[1];
@@ -40,6 +43,8 @@ export type Next = {
   rememberLifetime(page: string, lifetime: Lifetime): void;
   revalidatedTags: typeof Tags.tagsManifest;
   mockRequest: typeof MockRequest.createRequestResponseMocks;
+  imageOptimizer: typeof ImageOptimizer;
+  extensionOf: typeof ServeStatic.getExtension;
   forward(
     req: IncomingMessage,
     res: ServerResponse,
@@ -58,7 +63,8 @@ function stopCompressing(res: ServerResponse): void {
 export function loadNext(projectDir: string): Next {
   const require = createRequire(join(projectDir, "package.json"));
   require("next/dist/server/node-environment");
-  const load = <T>(module: (typeof usedNextModules | typeof usedEdgeModules)[number]) => require(module) as T;
+  const load = <T>(module: (typeof usedNextModules | typeof usedEdgeModules | typeof usedImageModules)[number]) =>
+    require(module) as T;
   const compression = load<Compression>("next/dist/compiled/compression")();
   return {
     require,
@@ -92,6 +98,12 @@ export function loadNext(projectDir: string): Next {
     },
     get mockRequest() {
       return load<typeof MockRequest>("next/dist/server/lib/mock-request").createRequestResponseMocks;
+    },
+    get imageOptimizer() {
+      return load<typeof ImageOptimizer>("next/dist/server/image-optimizer");
+    },
+    get extensionOf() {
+      return load<typeof ServeStatic>("next/dist/server/serve-static").getExtension;
     },
     forward(req, res, url, timeoutMs) {
       const { proxyRequest } = load<typeof ProxyRequest>("next/dist/server/lib/router-utils/proxy-request");

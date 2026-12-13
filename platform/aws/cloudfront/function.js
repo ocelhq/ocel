@@ -1,4 +1,5 @@
 import cf from "cloudfront";
+import crypto from "crypto";
 
 const app = __APP__;
 
@@ -20,9 +21,9 @@ async function handler(event) {
     return request;
   }
 
-  const isShared = release === app.live && maySharePage(request);
-  const variant = app.varyBy.map((name) => textOf(headers[name]) || "").join("|");
-  headers["x-ocel-key"] = { value: isShared ? `${release}|${variant}` : event.context.requestId };
+  const path = request.uri.includes("%") ? decode(request.uri) : request.uri;
+  const isShared = release === app.live && maySharePage(request, path);
+  headers["x-ocel-key"] = { value: isShared ? `${release}|${variantOf(request, path)}` : event.context.requestId };
   if (isShared) headers["x-ocel-shared"] = { value: "1" };
   headers["x-forwarded-host"] = { value: textOf(headers.host) };
   headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
@@ -41,10 +42,24 @@ async function handler(event) {
   return request;
 }
 
-function maySharePage(request) {
+function variantOf(request, path) {
+  const headers = request.headers;
+  const variant = app.varyBy.map((name) => textOf(headers[name]) || "").join("|");
+  const parts = (app.alsoVary || []).find((one) => one.path === path || `${one.path}/` === path);
+  if (!parts) return variant;
+  const query = parts.query.map((name) => request.querystring[name] || "");
+  const accepted = (textOf(headers.accept) || "")
+    .split(",")
+    .filter((type) => parts.accept.some((one) => type.includes(one)));
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify([variant, query, accepted]))
+    .digest("hex");
+}
+
+function maySharePage(request, path) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (app.privateCookies.some((name) => request.cookies[name])) return false;
-  const path = request.uri.includes("%") ? decode(request.uri) : request.uri;
   if (!matches(app.shared, path, "", false)) return false;
   return !app.never.some((rule) => applies(rule, request, path));
 }
