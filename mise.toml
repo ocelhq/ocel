@@ -2,6 +2,7 @@
 go = "1.27.5"
 golangci-lint = "2.16.0"
 node = "24"
+pnpm = "11.10.0"
 
 [tasks.setup]
 description = "Check commit messages in this clone"
@@ -39,3 +40,8 @@ run = ["GOOS=darwin go build ./...", "GOOS=windows go build ./..."]
 description = "Run the provider suite in the AWS account you are signed in to, and remove what it creates"
 depends = ["generate"]
 run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
+
+[tasks."test:apps"]
+description = "Deploy the apps in tests/apps to the AWS account you are signed in to, and remove them"
+depends = ["build"]
+run = "go test -tags aws -count=1 -timeout 20m -v ./tests"

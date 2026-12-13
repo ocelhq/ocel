@@ -1,0 +1,9 @@
+{
+  "name": "greeting",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "dependencies": {
+    "ms": "2.1.3"
+  }
+}

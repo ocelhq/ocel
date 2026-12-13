@@ -10,17 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-
 	"github.com/ocelhq/ocel/pkg/buildoutput/buildoutputtest"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/conformance"
-	"github.com/ocelhq/ocel/platform/aws/account"
+	"github.com/ocelhq/ocel/platform/aws/awstest"
 )
 
 func TestConformance(t *testing.T) {
-	deleteBucketIfCreatedHere(t)
+	awstest.DeleteBucketIfCreatedHere(t)
 	for _, preference := range []preference{preferWeb, preferEvent} {
 		t.Run(string(preference), func(t *testing.T) {
 			t.Setenv(preferenceVariable, string(preference))
@@ -70,21 +68,4 @@ func get(t *testing.T, url string) string {
 		return response.Status
 	}
 	return string(body)
-}
-
-func deleteBucketIfCreatedHere(t *testing.T) {
-	t.Helper()
-	a, err := account.Open(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	client, bucket := s3.NewFromConfig(a.Config), a.Bucket().Name
-	if _, err := client.HeadBucket(t.Context(), &s3.HeadBucketInput{Bucket: &bucket}); err == nil {
-		return
-	}
-	t.Cleanup(func() {
-		if _, err := client.DeleteBucket(context.Background(), &s3.DeleteBucketInput{Bucket: &bucket}); err != nil {
-			t.Error(err)
-		}
-	})
 }
