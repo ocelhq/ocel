@@ -1,4 +1,4 @@
-package build
+package node
 
 import (
 	"os"
@@ -10,7 +10,10 @@ type files map[string]string
 
 func writeFiles(t *testing.T, all files) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range all {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

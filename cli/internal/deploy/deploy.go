@@ -31,10 +31,5 @@ func Run(ctx context.Context, opts Options) error {
 }
 
 func buildApp(ctx context.Context, p project.Project, app project.App, log io.Writer) error {
-	return build.Run(ctx, app.Framework.Builder, build.Input{
-		AppDir:     app.Dir,
-		OutputDir:  filepath.Join(p.Dir, ".ocel", "output", app.Name),
-		Entrypoint: app.Entrypoint,
-		Log:        log,
-	})
+	return build.Run(ctx, app.Framework.Builder, app.Dir, app.Entrypoint, filepath.Join(p.Dir, ".ocel", "output", app.Name), log)
 }

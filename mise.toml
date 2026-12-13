@@ -1,2 +1,17 @@
 [tools]
 go = "1.27.5"
+node = "24"
+
+[tasks.generate]
+description = "Build what the ocel binary embeds"
+run = "go generate ./..."
+
+[tasks.build]
+description = "Build ./bin/ocel"
+depends = ["generate"]
+run = "go build -o bin/ocel ./cli/cmd/ocel"
+
+[tasks.test]
+description = "Run every test that needs no cloud account"
+depends = ["generate"]
+run = "go test ./..."

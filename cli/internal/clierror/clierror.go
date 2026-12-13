@@ -11,16 +11,19 @@ import (
 type Code string
 
 const (
-	InvalidUsage         Code = "invalid_usage"
-	InvalidConfig        Code = "invalid_config"
-	InvalidDirectory     Code = "invalid_directory"
-	NoProvider           Code = "no_provider"
-	UnknownProvider      Code = "unknown_provider"
-	FrameworkNotFound    Code = "framework_not_found"
-	FrameworkAmbiguous   Code = "framework_ambiguous"
-	FrameworkUnsupported Code = "framework_unsupported"
-	EntrypointNotFound   Code = "entrypoint_not_found"
-	BuildFailed          Code = "build_failed"
+	InvalidUsage             Code = "invalid_usage"
+	InvalidConfig            Code = "invalid_config"
+	InvalidDirectory         Code = "invalid_directory"
+	NoProvider               Code = "no_provider"
+	UnknownProvider          Code = "unknown_provider"
+	FrameworkNotFound        Code = "framework_not_found"
+	FrameworkAmbiguous       Code = "framework_ambiguous"
+	FrameworkUnsupported     Code = "framework_unsupported"
+	EntrypointNotFound       Code = "entrypoint_not_found"
+	BuildFailed              Code = "build_failed"
+	NodeMissing              Code = "node_missing"
+	DependenciesMissing      Code = "dependencies_missing"
+	NativeModuleIncompatible Code = "native_module_incompatible"
 )
 
 const (

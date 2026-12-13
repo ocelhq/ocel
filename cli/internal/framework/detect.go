@@ -25,7 +25,7 @@ func Detect(dir source.Dir, configured ID) (Detection, error) {
 		return Detection{}, clierror.New(clierror.FrameworkNotFound, "no framework detected in %s", dir.Path).
 			WithHint("ocel deploys %s; if this is one of them, set \"framework\" in ocel.json", supported())
 	case 1:
-		return matches[0], requireBuilder(matches[0].Framework)
+		return matches[0], requireBuilder(matches[0])
 	default:
 		return Detection{}, clierror.New(clierror.FrameworkAmbiguous, "%s matches several frameworks: %s", dir.Path, describe(matches)).
 			WithHint("set \"framework\" in ocel.json")
@@ -37,7 +37,8 @@ func useConfigured(id ID) (Detection, error) {
 	if !ok {
 		return Detection{}, clierror.New(clierror.InvalidConfig, "unknown framework %q in ocel.json", id).WithHint("ocel deploys %s", supported())
 	}
-	return Detection{Framework: f, Evidence: "set in ocel.json"}, requireBuilder(f)
+	detection := Detection{Framework: f, Evidence: "set in ocel.json"}
+	return detection, requireBuilder(detection)
 }
 
 func matching(dir source.Dir) []Detection {
@@ -58,9 +59,9 @@ func withoutSuperseded(matches []Detection) []Detection {
 	return slices.DeleteFunc(matches, func(m Detection) bool { return slices.Contains(superseded, m.Framework.ID) })
 }
 
-func requireBuilder(f Framework) error {
-	if f.Builder == nil {
-		return clierror.New(clierror.FrameworkUnsupported, "this is a %s app, which ocel can't deploy yet", f.Name).WithHint("ocel deploys %s", supported())
+func requireBuilder(d Detection) error {
+	if d.Framework.Builder == nil {
+		return clierror.New(clierror.FrameworkUnsupported, "this is a %s app (%s), which ocel can't deploy yet", d.Framework.Name, d.Evidence).WithHint("ocel deploys %s", supported())
 	}
 	return nil
 }

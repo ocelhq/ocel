@@ -1,0 +1,208 @@
+package node
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ocelhq/ocel/cli/internal/build"
+	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/buildoutput"
+)
+
+var installedExpress = files{
+	"node_modules/express/package.json": `{"main": "index.js"}`,
+	"node_modules/express/index.js":     `module.exports = () => "express"`,
+	"node_modules/express/unused.md":    "",
+}
+
+func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir string, function buildoutput.Function, log string, err error) {
+	t.Helper()
+	outputDir := filepath.Join(appDir, ".ocel", "output", "api")
+	var out bytes.Buffer
+	if err := build.Run(t.Context(), builder, appDir, "", outputDir, &out); err != nil {
+		return "", buildoutput.Function{}, out.String(), err
+	}
+	function, err = buildoutput.Read(outputDir)
+	return buildoutput.FunctionDir(outputDir), function, out.String(), err
+}
+
+func runHandler(t *testing.T, functionDir string, function buildoutput.Function) string {
+	t.Helper()
+	isolated := filepath.Join(t.TempDir(), "function")
+	if err := os.CopyFS(isolated, os.DirFS(functionDir)); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("node", filepath.Join(isolated, function.Handler))
+	cmd.Dir = filepath.Join(isolated, function.WorkingDirectory)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func TestExpressBuildHoldsOnlyWhatTheAppUses(t *testing.T) {
+	for name, app := range map[string]files{
+		"javascript": {
+			"package.json": `{"type": "module"}`,
+			"index.js":     `import express from "express"; import { greet } from "./lib/greet.js"; console.log(greet(express()))`,
+			"lib/greet.js": `export const greet = (name) => "hello " + name`,
+		},
+		"typescript as a module": {
+			"package.json": `{"type": "module"}`,
+			"index.ts":     `import express from "express"; import { greet } from "./lib/greet"; await 0; console.log(greet(express()))`,
+			"lib/greet.ts": `export const greet = (name: string): string => "hello " + name`,
+		},
+		"typescript as commonjs with a path alias": {
+			"package.json":  `{}`,
+			"tsconfig.json": `{"compilerOptions": {"paths": {"@lib/*": ["./lib/*"]}}}`,
+			"index.ts":      `import express = require("express"); import { greet } from "@lib/greet"; console.log(greet((express as any)()), typeof require === "function" ? "" : "no require")`,
+			"lib/greet.ts":  `export const greet = (name: string): string => "hello " + name`,
+		},
+		"written by the build script": {
+			"package.json": `{"type": "module", "main": "dist/index.js", "scripts": {"build": "node build.js"}}`,
+			"build.js":     `import fs from "node:fs"; fs.mkdirSync("dist"); fs.writeFileSync("dist/index.js", 'import express from "express"; console.log("hello " + express())')`,
+			"index.ts":     `import "express"; console.log("the source ran, not the build")`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			maps.Copy(app, installedExpress)
+			app["unused.js"] = ""
+			dir := writeFiles(t, app)
+
+			functionDir, function, log, err := buildIn(t, dir, Express([]string{"index.js", "index.ts"}))
+			if err != nil {
+				t.Fatalf("%v\n%s", err, log)
+			}
+			if got := runHandler(t, functionDir, function); got != "hello express" {
+				t.Errorf("got %q, want hello express", got)
+			}
+			for _, unused := range []string{"unused.js", "node_modules/express/unused.md"} {
+				if _, err := os.Stat(filepath.Join(functionDir, unused)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("%s is in the function", unused)
+				}
+			}
+		})
+	}
+}
+
+func TestAMonorepoAppKeepsItsWorkspacePackages(t *testing.T) {
+	root := writeFiles(t, files{
+		"node_modules/express/package.json":                            `{"main": "index.js"}`,
+		"node_modules/express/index.js":                                `module.exports = () => "express"`,
+		"packages/greet/package.json":                                  `{"name": "greet", "main": "index.ts"}`,
+		"packages/greet/index.ts":                                      `import { name } from "only-greet-has-this"; export const greet = (): string => "hello " + name`,
+		"apps/api/package.json":                                        `{"type": "module"}`,
+		"apps/api/index.ts":                                            `import fs from "node:fs"; import path from "node:path"; import "express"; import { greet } from "greet"; console.log(greet(), fs.readFileSync(path.join(process.cwd(), "data.txt"), "utf8"))`,
+		"apps/api/data.txt":                                            "data",
+		"packages/greet/node_modules/x/keep":                           "",
+		"packages/greet/node_modules/only-greet-has-this/package.json": `{"main": "index.js"}`,
+		"packages/greet/node_modules/only-greet-has-this/index.js":     `exports.name = "greet"`,
+	})
+	if err := os.MkdirAll(filepath.Join(root, "apps/api/node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../../packages/greet", filepath.Join(root, "apps/api/node_modules/greet")); err != nil {
+		t.Fatal(err)
+	}
+
+	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), Express([]string{"index.ts"}))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	if function.Handler != "apps/api/index.js" || function.WorkingDirectory != "apps/api" {
+		t.Errorf("got %+v", function)
+	}
+	if got := runHandler(t, functionDir, function); got != "hello greet data" {
+		t.Errorf("got %q, want hello greet data", got)
+	}
+}
+
+func TestFilesOutsideTheProjectAreLeftOut(t *testing.T) {
+	app := files{"index.js": `const fs = require("fs"); require("express"); fs.existsSync("/usr/bin/env"); console.log("ok")`}
+	maps.Copy(app, installedExpress)
+	functionDir, function, _, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(functionDir); len(entries) != 3 || function.Handler != "index.js" {
+		t.Errorf("the function holds %v and runs %s", entries, function.Handler)
+	}
+}
+
+func TestStaticAndEnvFilesAreLeftOutWithAWarning(t *testing.T) {
+	app := files{
+		"index.js":          `const path = require("path"); const fs = require("fs"); require("express"); fs.existsSync(path.join(__dirname, "public")); fs.existsSync(path.join(__dirname, ".env")); console.log("ok")`,
+		"public/index.html": "",
+		".env":              "SECRET=1",
+	}
+	maps.Copy(app, installedExpress)
+	functionDir, _, log, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"public", ".env"} {
+		if _, err := os.Stat(filepath.Join(functionDir, name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is in the function", name)
+		}
+	}
+	for _, want := range []string{"public/ was left out", ".env was left out"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("the log does not say %q:\n%s", want, log)
+		}
+	}
+}
+
+func TestBuildRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files   files
+		builder build.Builder
+		code    clierror.Code
+		hint    string
+	}{
+		"an app without its dependencies": {
+			files{"index.js": "", "pnpm-lock.yaml": ""}, Express(nil), clierror.DependenciesMissing, "run pnpm install",
+		},
+		"a failing build script": {
+			files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, Express(nil), clierror.BuildFailed, "",
+		},
+		"typescript that does not parse": {
+			files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, Express([]string{"index.ts"}), clierror.BuildFailed, "",
+		},
+		"nest typescript nobody compiled": {
+			files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), clierror.EntrypointNotFound, "add a \"build\" script",
+		},
+		"prebuilt native code for another machine": {
+			files{
+				"index.js":                                        `require("express"); require("sharp")`,
+				"node_modules/express/package.json":               "{}",
+				"node_modules/sharp/package.json":                 `{"main": "index.js", "optionalDependencies": {"@img/sharp-darwin-x64": "1.2.3", "@img/sharp-linux-arm64": "1.2.3", "@img/sharp-linuxmusl-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}}`,
+				"node_modules/sharp/index.js":                     `require("@img/sharp-darwin-x64")`,
+				"node_modules/@img/sharp-darwin-x64/package.json": `{"main": "sharp.node"}`,
+				"node_modules/@img/sharp-darwin-x64/sharp.node":   "not elf",
+			}, Express([]string{"index.js"}), clierror.NativeModuleIncompatible,
+			"run npm install --no-save --force @img/sharp-libvips-linux-arm64@4.5.6 @img/sharp-linux-arm64@1.2.3",
+		},
+		"native code compiled on this machine": {
+			files{
+				"index.js": `require("express"); require("bcrypt")`, "node_modules/express/package.json": "{}",
+				"node_modules/bcrypt/package.json": `{"main": "build/Release/bcrypt.node"}`, "node_modules/bcrypt/build/Release/bcrypt.node": "not elf",
+			}, Express([]string{"index.js"}), clierror.NativeModuleIncompatible, "bcrypt was compiled on this machine",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, log, err := buildIn(t, writeFiles(t, tc.files), tc.builder)
+			var coded *clierror.Error
+			if !errors.As(err, &coded) || coded.Code != tc.code || !strings.HasPrefix(coded.Hint, tc.hint) {
+				t.Errorf("got %#v, want code %s and hint %q; log:\n%s", err, tc.code, tc.hint, log)
+			}
+		})
+	}
+}

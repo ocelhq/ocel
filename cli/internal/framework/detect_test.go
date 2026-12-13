@@ -42,21 +42,13 @@ func TestDetect(t *testing.T) {
 		id       ID
 		evidence string
 	}{
-		"next": {
-			files{"package.json": `{"dependencies": {"next": "16"}}`},
-			"next", "package.json depends on next",
-		},
-		"next from its config": {
-			files{"next.config.ts": ""},
-			"next", "has next.config.ts",
-		},
-		"next with a custom express server": {
-			files{"package.json": `{"dependencies": {"next": "16", "express": "5"}}`, "server.js": `require("express")`},
-			"next", "package.json depends on next",
-		},
 		"express": {
 			files{"package.json": `{"dependencies": {"express": "5"}}`, "src/app.ts": `import express, { type Request } from "express"`},
 			"express", "src/app.ts imports express",
+		},
+		"nest, though it uses express": {
+			files{"package.json": `{"dependencies": {"@nestjs/core": "11", "express": "5"}}`, "src/main.ts": `import { NestFactory } from "@nestjs/core"`, "src/app.ts": `import "express"`},
+			"nestjs", "src/main.ts imports @nestjs/core",
 		},
 		"express supersedes node": {
 			files{"package.json": `{"dependencies": {"express": "5"}}`, "server.js": `const express = require('express')`},
@@ -65,10 +57,6 @@ func TestDetect(t *testing.T) {
 		"express beside hono it never imports": {
 			files{"package.json": `{"dependencies": {"express": "5", "hono": "4"}}`, "index.js": `import express from "express"`},
 			"express", "index.js imports express",
-		},
-		"next beside a stray pyproject.toml": {
-			files{"package.json": `{"dependencies": {"next": "16"}}`, "pyproject.toml": ""},
-			"next", "package.json depends on next",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -89,17 +77,20 @@ func TestDetectRefuses(t *testing.T) {
 		files files
 		err   string
 	}{
-		"an empty directory":             {files{}, "no framework detected"},
-		"a package.json without an app":  {files{"package.json": `{}`, "index.js": ""}, "no framework detected"},
-		"express no entrypoint imports":  {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
-		"a broken package.json":          {files{"package.json": `{`}, "package.json: "},
-		"two server libraries":           {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
-		"two languages":                  {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: next (package.json depends on next), go (has go.mod and has main.go)"},
-		"nest, though it uses express":   {files{"package.json": `{"dependencies": {"@nestjs/core": "11", "express": "5"}}`, "src/main.ts": `import { NestFactory } from "@nestjs/core"`, "src/app.ts": `import "express"`}, "this is a NestJS app"},
-		"sveltekit from devDependencies": {files{"package.json": `{"devDependencies": {"@sveltejs/kit": "2"}}`}, "this is a SvelteKit app"},
-		"plain node":                     {files{"server.js": ""}, "this is a Node.js app"},
-		"python":                         {files{"requirements.txt": "", "src/main.py": ""}, "this is a Python app"},
-		"rust":                           {files{"Cargo.toml": "", "src/main.rs": ""}, "this is a Rust app"},
+		"an empty directory":                 {files{}, "no framework detected"},
+		"a package.json without an app":      {files{"package.json": `{}`, "index.js": ""}, "no framework detected"},
+		"express no entrypoint imports":      {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
+		"a broken package.json":              {files{"package.json": `{`}, "package.json: "},
+		"two server libraries":               {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
+		"two languages":                      {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: next (package.json depends on next), go (has go.mod and has main.go)"},
+		"next":                               {files{"package.json": `{"dependencies": {"next": "16"}}`}, "this is a Next.js app (package.json depends on next)"},
+		"next from its config":               {files{"next.config.ts": ""}, "this is a Next.js app (has next.config.ts)"},
+		"next with a custom express server":  {files{"package.json": `{"dependencies": {"next": "16", "express": "5"}}`, "server.js": `require("express")`}, "this is a Next.js app"},
+		"next beside a stray pyproject.toml": {files{"package.json": `{"dependencies": {"next": "16"}}`, "pyproject.toml": ""}, "this is a Next.js app"},
+		"sveltekit from devDependencies":     {files{"package.json": `{"devDependencies": {"@sveltejs/kit": "2"}}`}, "this is a SvelteKit app"},
+		"plain node":                         {files{"server.js": ""}, "this is a Node.js app"},
+		"python":                             {files{"requirements.txt": "", "src/main.py": ""}, "this is a Python app"},
+		"rust":                               {files{"Cargo.toml": "", "src/main.rs": ""}, "this is a Rust app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := detectIn(t, tc.files, ""); err == nil || !strings.Contains(err.Error(), tc.err) {
@@ -112,8 +103,8 @@ func TestDetectRefuses(t *testing.T) {
 func TestConfiguredFrameworkSkipsDetection(t *testing.T) {
 	ambiguous := files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}
 
-	got, err := detectIn(t, ambiguous, "next")
-	if err != nil || got.Framework.ID != "next" || got.Evidence != "set in ocel.json" {
+	got, err := detectIn(t, ambiguous, "express")
+	if err != nil || got.Framework.ID != "express" || got.Evidence != "set in ocel.json" {
 		t.Errorf("got %s (%s), %v", got.Framework.ID, got.Evidence, err)
 	}
 	if _, err := detectIn(t, ambiguous, "go"); err == nil || !strings.Contains(err.Error(), "this is a Go app") {

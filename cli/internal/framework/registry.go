@@ -3,7 +3,7 @@ package framework
 import (
 	"slices"
 
-	"github.com/ocelhq/ocel/cli/internal/build"
+	"github.com/ocelhq/ocel/cli/internal/build/node"
 )
 
 var (
@@ -18,7 +18,6 @@ var registry = []Framework{
 	{
 		ID:         "next",
 		Name:       "Next.js",
-		Builder:    build.Next,
 		supersedes: nodeServers,
 		detect: anyOf(
 			dependsOn("next"),
@@ -30,12 +29,12 @@ var registry = []Framework{
 	{ID: "astro", Name: "Astro", supersedes: nodeServers, detect: dependsOn("astro")},
 	{ID: "react-router", Name: "React Router", supersedes: nodeServers, detect: dependsOn("@react-router/dev")},
 	{ID: "tanstack-start", Name: "TanStack Start", supersedes: nodeServers, detect: dependsOn("@tanstack/react-start", "@tanstack/solid-start")},
-	{ID: "nestjs", Name: "NestJS", supersedes: nodeServers, detect: importedByEntrypoint("@nestjs/core", nestEntrypoints)},
+	{ID: "nestjs", Name: "NestJS", Builder: node.Nest(), supersedes: nodeServers, detect: importedByEntrypoint("@nestjs/core", nestEntrypoints)},
 
 	{
 		ID:         "express",
 		Name:       "Express",
-		Builder:    build.NodeServer("express", serverEntrypoints),
+		Builder:    node.Express(serverEntrypoints),
 		supersedes: []ID{"node"},
 		detect:     importedByEntrypoint("express", serverEntrypoints),
 	},
