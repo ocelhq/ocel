@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/framework"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 const configFile = "ocel.json"
@@ -54,7 +54,7 @@ func readConfig(dir string) (config, error) {
 	decoder.DisallowUnknownFields()
 	var cfg config
 	if err := decoder.Decode(&cfg); err != nil {
-		return config{}, clierror.New(clierror.InvalidConfig, "can't read %s", configFile).WithCause(err)
+		return config{}, failure.New(failure.InvalidConfig, "can't read %s", configFile).WithHint("it takes provider, name, framework and entrypoint").WithCause(err)
 	}
 	return cfg, nil
 }

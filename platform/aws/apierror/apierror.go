@@ -11,7 +11,7 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/smithy-go"
 
-	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 const signInHint = "sign in to AWS again, or set AWS_PROFILE to a profile that is signed in"
@@ -24,7 +24,7 @@ var (
 )
 
 func Wrap(err error, format string, args ...any) error {
-	var already *provider.Error
+	var already *failure.Error
 	if err == nil || errors.As(err, &already) {
 		return err
 	}
@@ -34,32 +34,32 @@ func Wrap(err error, format string, args ...any) error {
 	}
 
 	if strings.Contains(err.Error(), "get identity: get credentials") {
-		return &provider.Error{Kind: provider.Denied, Message: "no AWS credentials found", Hint: "run aws configure, or set AWS_PROFILE"}
+		return failure.New(failure.NotSignedIn, "no AWS credentials found").WithHint("run aws configure, or set AWS_PROFILE")
 	}
 
-	kind, hint := classify(err)
-	if kind == "" {
+	code, hint := classify(err)
+	if code == "" {
 		return fmt.Errorf("%s: %w", doing, err)
 	}
-	return &provider.Error{Kind: kind, Message: doing, Hint: hint, Cause: readable(err)}
+	return failure.New(code, "%s", doing).WithHint("%s", hint).WithCause(readable(err))
 }
 
-func classify(err error) (kind provider.ErrorKind, hint string) {
-	switch code := Code(err); {
-	case slices.Contains(badCredentials, code):
-		return provider.Denied, signInHint
-	case slices.Contains(denied, code):
-		return provider.Denied, "ask for the permission AWS names above"
-	case slices.Contains(busy, code):
-		return provider.Busy, "try again in a minute"
-	case slices.Contains(overLimit, code):
-		return provider.Unsupported, "raise the limit in the AWS Service Quotas console"
+func classify(err error) (code failure.Code, hint string) {
+	switch given := Code(err); {
+	case slices.Contains(badCredentials, given):
+		return failure.NotSignedIn, signInHint
+	case slices.Contains(denied, given):
+		return failure.PermissionMissing, "ask for the permission AWS names above"
+	case slices.Contains(busy, given):
+		return failure.PlatformBusy, "try again in a minute"
+	case slices.Contains(overLimit, given):
+		return failure.LimitReached, "raise the limit in the AWS Service Quotas console"
 	}
 
 	var response *awshttp.ResponseError
 	var network net.Error
 	if errors.As(err, &response) && response.HTTPStatusCode() >= 500 || errors.As(err, &network) {
-		return provider.Unavailable, "check https://health.aws.amazon.com and your connection, then try again"
+		return failure.PlatformUnavailable, "check https://health.aws.amazon.com and your connection, then try again"
 	}
 	return "", ""
 }

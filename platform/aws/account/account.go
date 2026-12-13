@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 
-	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 )
 
@@ -25,7 +25,7 @@ func Open(ctx context.Context) (Account, error) {
 		return Account{}, apierror.Wrap(err, "read the AWS configuration")
 	}
 	if cfg.Region == "" {
-		return Account{}, &provider.Error{Kind: provider.Unsupported, Message: "no AWS region is set", Hint: "set AWS_REGION, or run aws configure"}
+		return Account{}, failure.New(failure.RegionMissing, "no AWS region is set").WithHint("set AWS_REGION, or run aws configure")
 	}
 
 	identity, err := sts.NewFromConfig(cfg).GetCallerIdentity(ctx, nil)

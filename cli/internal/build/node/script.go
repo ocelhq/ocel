@@ -7,17 +7,29 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/process"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
+const buildHint = "fix the error above, then deploy again"
+
+func requireInstalled(program string) error {
+	if _, err := exec.LookPath(program); err != nil {
+		return failure.New(failure.NodeMissing, "%s is not installed", program).WithHint("install Node.js 24 from https://nodejs.org")
+	}
+	return nil
+}
+
 func runBuildScript(ctx context.Context, dir string, log io.Writer) error {
+	if err := requireInstalled("npm"); err != nil {
+		return err
+	}
 	cmd := exec.Command("npm", "run", "build")
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := process.Run(ctx, cmd); err != nil {
-		return clierror.New(clierror.BuildFailed, "npm run build failed").WithCause(err)
+		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithCause(err)
 	}
 	return nil
 }
@@ -31,7 +43,7 @@ func findWorkspace(appDir, library string) (workspace, error) {
 	lockDir, manager := findLockfile(appDir)
 	installed, ok := findUp(appDir, filepath.Join("node_modules", library, "package.json"))
 	if !ok {
-		return workspace{}, clierror.New(clierror.DependenciesMissing, "%s is not installed in %s", library, appDir).
+		return workspace{}, failure.New(failure.DependenciesMissing, "%s is not installed in %s", library, appDir).
 			WithHint("run %s install", manager)
 	}
 

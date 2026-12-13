@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 type Dir struct {
@@ -35,7 +35,7 @@ func Read(path string) (Dir, error) {
 		return Dir{}, err
 	}
 	if err := json.Unmarshal(raw, &dir.Package); err != nil {
-		return Dir{}, clierror.New(clierror.InvalidConfig, "can't read %s", manifest).WithCause(err)
+		return Dir{}, failure.New(failure.InvalidConfig, "can't read %s", manifest).WithHint("fix the JSON in it").WithCause(err)
 	}
 	return dir, nil
 }

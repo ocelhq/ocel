@@ -5,9 +5,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/framework"
 	"github.com/ocelhq/ocel/cli/internal/source"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 var notNameChars = regexp.MustCompile(`[^a-z0-9]+`)
@@ -47,7 +47,7 @@ func appName(configured string, files source.Dir) (string, error) {
 func normalizeName(raw string) (string, error) {
 	name := strings.Trim(notNameChars.ReplaceAllString(strings.ToLower(raw), "-"), "-")
 	if name == "" {
-		return "", clierror.New(clierror.InvalidConfig, "name %q has no letters or digits", raw).WithHint("set \"name\" in %s", configFile)
+		return "", failure.New(failure.InvalidConfig, "name %q has no letters or digits", raw).WithHint("set \"name\" in %s", configFile)
 	}
 	return name, nil
 }

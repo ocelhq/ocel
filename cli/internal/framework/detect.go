@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/source"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 type Detection struct {
@@ -22,12 +22,12 @@ func Detect(dir source.Dir, configured ID) (Detection, error) {
 	matches := withoutSuperseded(matching(dir))
 	switch len(matches) {
 	case 0:
-		return Detection{}, clierror.New(clierror.FrameworkNotFound, "no framework detected in %s", dir.Path).
+		return Detection{}, failure.New(failure.FrameworkNotFound, "no framework detected in %s", dir.Path).
 			WithHint("ocel deploys %s; if this is one of them, set \"framework\" in ocel.json", supported())
 	case 1:
 		return matches[0], requireBuilder(matches[0])
 	default:
-		return Detection{}, clierror.New(clierror.FrameworkAmbiguous, "%s matches several frameworks: %s", dir.Path, describe(matches)).
+		return Detection{}, failure.New(failure.FrameworkAmbiguous, "%s matches several frameworks: %s", dir.Path, describe(matches)).
 			WithHint("set \"framework\" in ocel.json")
 	}
 }
@@ -35,7 +35,7 @@ func Detect(dir source.Dir, configured ID) (Detection, error) {
 func useConfigured(id ID) (Detection, error) {
 	f, ok := find(id)
 	if !ok {
-		return Detection{}, clierror.New(clierror.InvalidConfig, "unknown framework %q in ocel.json", id).WithHint("ocel deploys %s", supported())
+		return Detection{}, failure.New(failure.InvalidConfig, "unknown framework %q in ocel.json", id).WithHint("ocel deploys %s", supported())
 	}
 	detection := Detection{Framework: f, Evidence: "set in ocel.json"}
 	return detection, requireBuilder(detection)
@@ -61,7 +61,7 @@ func withoutSuperseded(matches []Detection) []Detection {
 
 func requireBuilder(d Detection) error {
 	if d.Framework.Builder == nil {
-		return clierror.New(clierror.FrameworkUnsupported, "this is a %s app (%s), which ocel can't deploy yet", d.Framework.Name, d.Evidence).WithHint("ocel deploys %s", supported())
+		return failure.New(failure.FrameworkUnsupported, "this is a %s app (%s), which ocel can't deploy yet", d.Framework.Name, d.Evidence).WithHint("ocel deploys %s", supported())
 	}
 	return nil
 }

@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 func Execute(ctx context.Context) error {
@@ -48,5 +48,5 @@ func noArgs(cmd *cobra.Command, args []string) error {
 }
 
 func invalidUsage(cmd *cobra.Command, format string, args ...any) error {
-	return clierror.New(clierror.InvalidUsage, format, args...).WithHint("run %s --help", cmd.CommandPath())
+	return failure.New(failure.InvalidUsage, format, args...).WithHint("run %s --help", cmd.CommandPath())
 }

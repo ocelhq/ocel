@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/compute/webfunction"
 )
@@ -24,7 +25,7 @@ func readPreference(value string) (preference, error) {
 	case noPreference, preferWeb, preferSupported, preferEvent:
 		return p, nil
 	}
-	return "", &provider.Error{Kind: provider.Unsupported, Message: fmt.Sprintf("%s can't be %q", preferenceVariable, value), Hint: "set it to on, supported or off"}
+	return "", failure.New(failure.InvalidConfig, "%s can't be %q", preferenceVariable, value).WithHint("set it to on, supported or off")
 }
 
 func (p *Provider) chooseKind(ctx context.Context, app provider.AppID) (string, error) {

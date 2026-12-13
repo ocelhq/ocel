@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 var installedExpress = files{
@@ -164,20 +164,20 @@ func TestBuildRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
 		files   files
 		builder build.Builder
-		code    clierror.Code
+		code    failure.Code
 		hint    string
 	}{
 		"an app without its dependencies": {
-			files{"index.js": "", "pnpm-lock.yaml": ""}, Express(nil), clierror.DependenciesMissing, "run pnpm install",
+			files{"index.js": "", "pnpm-lock.yaml": ""}, Express(nil), failure.DependenciesMissing, "run pnpm install",
 		},
 		"a failing build script": {
-			files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, Express(nil), clierror.BuildFailed, "",
+			files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, Express(nil), failure.BuildFailed, buildHint,
 		},
 		"typescript that does not parse": {
-			files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, Express([]string{"index.ts"}), clierror.BuildFailed, "",
+			files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, Express([]string{"index.ts"}), failure.BuildFailed, buildHint,
 		},
 		"nest typescript nobody compiled": {
-			files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), clierror.EntrypointNotFound, "add a \"build\" script",
+			files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), failure.EntrypointNotFound, "add a \"build\" script",
 		},
 		"prebuilt native code for another machine": {
 			files{
@@ -187,19 +187,19 @@ func TestBuildRefuses(t *testing.T) {
 				"node_modules/sharp/index.js":                     `require("@img/sharp-darwin-x64")`,
 				"node_modules/@img/sharp-darwin-x64/package.json": `{"main": "sharp.node"}`,
 				"node_modules/@img/sharp-darwin-x64/sharp.node":   "not elf",
-			}, Express([]string{"index.js"}), clierror.NativeModuleIncompatible,
+			}, Express([]string{"index.js"}), failure.NativeModuleIncompatible,
 			"run npm install --no-save --force @img/sharp-libvips-linux-arm64@4.5.6 @img/sharp-linux-arm64@1.2.3",
 		},
 		"native code compiled on this machine": {
 			files{
 				"index.js": `require("express"); require("bcrypt")`, "node_modules/express/package.json": "{}",
 				"node_modules/bcrypt/package.json": `{"main": "build/Release/bcrypt.node"}`, "node_modules/bcrypt/build/Release/bcrypt.node": "not elf",
-			}, Express([]string{"index.js"}), clierror.NativeModuleIncompatible, "bcrypt was compiled on this machine",
+			}, Express([]string{"index.js"}), failure.NativeModuleIncompatible, "bcrypt was compiled on this machine",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, log, err := buildIn(t, writeFiles(t, tc.files), tc.builder)
-			var coded *clierror.Error
+			var coded *failure.Error
 			if !errors.As(err, &coded) || coded.Code != tc.code || !strings.HasPrefix(coded.Hint, tc.hint) {
 				t.Errorf("got %#v, want code %s and hint %q; log:\n%s", err, tc.code, tc.hint, log)
 			}

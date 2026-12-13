@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
@@ -71,18 +71,18 @@ func TestRefusalsCarryACodeAndAHint(t *testing.T) {
 	useOnlyTheFakeProvider(t)
 	for name, tc := range map[string]struct {
 		args []string
-		code clierror.Code
+		code failure.Code
 		hint string
 	}{
-		"no provider":         {[]string{"deploy"}, clierror.NoProvider, "use --provider (available: fake)"},
-		"unknown provider":    {[]string{"deploy", "-p", "gcp"}, clierror.UnknownProvider, "available: fake"},
-		"unknown command":     {[]string{"deplo"}, clierror.InvalidUsage, "run ocel --help"},
-		"unknown flag":        {[]string{"deploy", "--prod"}, clierror.InvalidUsage, "run ocel deploy --help"},
-		"unexpected argument": {[]string{"deploy", "web"}, clierror.InvalidUsage, "run ocel deploy --help"},
+		"no provider":         {[]string{"deploy"}, failure.NoProvider, "use --provider (available: fake)"},
+		"unknown provider":    {[]string{"deploy", "-p", "gcp"}, failure.UnknownProvider, "available: fake"},
+		"unknown command":     {[]string{"deplo"}, failure.InvalidUsage, "run ocel --help"},
+		"unknown flag":        {[]string{"deploy", "--prod"}, failure.InvalidUsage, "run ocel deploy --help"},
+		"unexpected argument": {[]string{"deploy", "web"}, failure.InvalidUsage, "run ocel deploy --help"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			enterExpressApp(t)
-			var coded *clierror.Error
+			var coded *failure.Error
 			if _, err := runOcel(t, tc.args...); !errors.As(err, &coded) || coded.Code != tc.code || coded.Hint != tc.hint {
 				t.Fatalf("got %#v, want code %s and hint %q", err, tc.code, tc.hint)
 			}

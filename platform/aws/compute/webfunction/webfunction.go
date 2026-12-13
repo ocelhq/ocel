@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb"
 	"github.com/aws/aws-sdk-go-v2/service/lambdaweb/types"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
@@ -180,7 +181,7 @@ func (f *Functions) awaitRevision(ctx context.Context, name, revision string) er
 	}
 	found, getErr := f.client.GetWebFunctionRevision(ctx, &lambdaweb.GetWebFunctionRevisionInput{FunctionName: &name, RevisionId: &revision})
 	if getErr == nil && found.State == types.RevisionStateFailed {
-		return provider.Errorf(provider.Unsupported, "Lambda can't build the release: %s", aws.ToString(found.StateReason))
+		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("the release that was live still is")
 	}
 	return apierror.Wrap(err, "wait for the release")
 }

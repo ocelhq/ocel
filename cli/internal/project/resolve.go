@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 type ResolveOptions struct {
@@ -16,7 +16,7 @@ type ResolveOptions struct {
 func Resolve(opts ResolveOptions) (Project, error) {
 	dir, err := resolveDir(opts.Dir)
 	if err != nil {
-		return Project{}, clierror.New(clierror.InvalidDirectory, "can't use the project directory").WithCause(err)
+		return Project{}, failure.New(failure.InvalidDirectory, "can't use the project directory").WithHint("run ocel in the directory of an app").WithCause(err)
 	}
 
 	cfg, err := readConfig(dir)

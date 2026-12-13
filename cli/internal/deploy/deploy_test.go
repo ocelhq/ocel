@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/framework"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider/fake"
 )
 
@@ -83,9 +83,9 @@ func TestAGuessedNameNeverReplacesAnotherRepositorysApp(t *testing.T) {
 
 	d.repository = "github.com/other/web"
 	ours := appThat("web", "ours")
-	var coded *clierror.Error
-	if err := d.run(t, ours); !errors.As(err, &coded) || coded.Code != clierror.NameTaken {
-		t.Fatalf("err = %v, want code %s", err, clierror.NameTaken)
+	var coded *failure.Error
+	if err := d.run(t, ours); !errors.As(err, &coded) || coded.Code != failure.NameTaken {
+		t.Fatalf("err = %v, want code %s", err, failure.NameTaken)
 	}
 	d.wantLive(t, "web", "theirs")
 

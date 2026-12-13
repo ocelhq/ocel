@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 var (
@@ -64,8 +64,8 @@ func requireLinuxArm64(packageManager string, files []string) error {
 	return incompatible(names).WithHint("%s", installHint(packageManager, slices.Sorted(maps.Keys(prebuilt))))
 }
 
-func incompatible(names []string) *clierror.Error {
-	return clierror.New(clierror.NativeModuleIncompatible, "%s can't run on linux arm64, where the app runs", strings.Join(names, ", "))
+func incompatible(names []string) failure.WithoutHint {
+	return failure.New(failure.NativeModuleIncompatible, "%s can't run on linux arm64, where the app runs", strings.Join(names, ", "))
 }
 
 func linuxArm64Variants(p *nativePackage, files []string) []string {

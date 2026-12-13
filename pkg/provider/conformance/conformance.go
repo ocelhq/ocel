@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
@@ -73,11 +74,11 @@ func Run(t *testing.T, s Subject) {
 		}},
 		{"a build that does not start is refused and changes nothing", func(t *testing.T) {
 			_, err := s.Provider.CreateRelease(t.Context(), provider.Build{App: s.App, Repository: repository, Dir: s.BrokenBuild(t)})
-			var failure *provider.Error
-			if !errors.As(err, &failure) || failure.Kind != provider.Unhealthy {
-				t.Errorf("err = %v, want one of kind %s", err, provider.Unhealthy)
+			var refusal *failure.Error
+			if !errors.As(err, &refusal) || refusal.Code != failure.AppUnhealthy {
+				t.Fatalf("err = %v, want code %s", err, failure.AppUnhealthy)
 			}
-			t.Log(err)
+			t.Logf("%v\n%s", refusal, refusal.Output)
 			wantResponse(t, url, "two")
 		}},
 		{"an older release can be promoted again", func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
@@ -52,7 +53,7 @@ func (p *Provider) CreateRelease(_ context.Context, build provider.Build) (provi
 		return provider.Release{}, err
 	}
 	if string(response) == BrokenHandler {
-		return provider.Release{}, provider.Errorf(provider.Unhealthy, "%s doesn't start", build.App.Name)
+		return provider.Release{}, failure.New(failure.AppUnhealthy, "%s doesn't start", build.App.Name).WithHint("the release that was live still is")
 	}
 
 	a := p.apps[build.App]
@@ -70,7 +71,7 @@ func (p *Provider) CreateRelease(_ context.Context, build provider.Build) (provi
 func (p *Provider) Promote(_ context.Context, release provider.Release) (string, error) {
 	a := p.apps[release.App]
 	if a == nil || !a.has(release.ID) {
-		return "", provider.Errorf(provider.Unavailable, "%s has no release %s", release.App.Name, release.ID)
+		return "", failure.New(failure.ReleaseNotFound, "%s has no release %s", release.App.Name, release.ID).WithHint("deploy again")
 	}
 	a.live = release.ID
 	return url(release.App), nil

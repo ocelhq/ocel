@@ -15,6 +15,7 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -57,16 +58,16 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, revisio
 			return ctx.Err()
 		}
 		if err == nil {
-			switch failure := response.Header.Get(errorTypeHeader); {
-			case failure == "" && response.StatusCode != http.StatusForbidden:
+			switch errorType := response.Header.Get(errorTypeHeader); {
+			case errorType == "" && response.StatusCode != http.StatusForbidden:
 				return nil
-			case appFailed(failure):
-				return f.unhealthy(ctx, app, revision, failure, started)
+			case appFailed(errorType):
+				return f.unhealthy(ctx, app, revision, errorType, started)
 			}
 			err = fmt.Errorf("AWS answered %s %s", response.Status, response.Header.Get(errorTypeHeader))
 		}
 		if time.Since(started) > healthTimeout {
-			return &provider.Error{Kind: provider.Unavailable, Message: "can't reach the new release of " + app.Name, Hint: "try again in a minute", Cause: err}
+			return failure.New(failure.PlatformUnavailable, "can't reach the new release of %s", app.Name).WithHint("try again in a minute").WithCause(err)
 		}
 		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
 			return err
@@ -95,25 +96,23 @@ func (f *Functions) deleteAbandonedChecks(ctx context.Context, name string) erro
 }
 
 func (f *Functions) unhealthy(ctx context.Context, app provider.AppID, revision, errorType string, since time.Time) error {
-	failure := provider.Errorf(provider.Unhealthy, "%s doesn't start", app.Name)
-	failure.Hint = "the release that was live still is"
+	reason := "doesn't start"
 	if errorType == startTimeout {
-		failure.Message = app.Name + " didn't listen for requests within 10 seconds"
+		reason = "didn't listen for requests within 10 seconds"
 	}
+	unhealthy := failure.New(failure.AppUnhealthy, "%s %s", app.Name, reason)
 
 	f.report("It didn't start; waiting for its logs")
 	group := f.LogGroups(app)[0]
 	for deadline := time.Now().Add(logsTimeout); time.Now().Before(deadline); {
 		if lines := f.readLogs(ctx, group, revision, since); len(lines) > 0 {
-			failure.Message += ":\n" + strings.Join(lines, "\n")
-			return failure
+			return unhealthy.WithHint("the release that was live still is").WithOutput(strings.Join(lines, "\n"))
 		}
 		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
 			return err
 		}
 	}
-	failure.Message += "; its logs are in " + group
-	return failure
+	return unhealthy.WithHint("its logs are in %s; the release that was live still is", group)
 }
 
 func (f *Functions) readLogs(ctx context.Context, group, revision string, since time.Time) []string {

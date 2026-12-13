@@ -10,8 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/process"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 //go:generate npm --prefix trace ci --no-audit --no-fund
@@ -25,8 +25,8 @@ func trace(ctx context.Context, root, appDir string, p program) ([]string, error
 	if err != nil {
 		return nil, errors.New("this ocel was built without its tracer; run go generate ./... and build it again")
 	}
-	if _, err := exec.LookPath("node"); err != nil {
-		return nil, clierror.New(clierror.NodeMissing, "node is not installed").WithHint("install Node.js 24 from https://nodejs.org")
+	if err := requireInstalled("node"); err != nil {
+		return nil, err
 	}
 
 	dir, err := os.MkdirTemp("", "ocel-trace-")
@@ -54,7 +54,7 @@ func trace(ctx context.Context, root, appDir string, p program) ([]string, error
 	cmd.Dir = appDir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &output, &log
 	if err := process.Run(ctx, cmd); err != nil {
-		return nil, clierror.New(clierror.BuildFailed, "can't find the files %s uses\n%s", p.file, log.String()).WithCause(err)
+		return nil, failure.New(failure.BuildFailed, "can't find the files %s uses", p.file).WithHint(buildHint).WithOutput(log.String()).WithCause(err)
 	}
 
 	var files []string

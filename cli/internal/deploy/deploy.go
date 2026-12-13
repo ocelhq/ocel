@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/project"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
@@ -78,7 +78,7 @@ func refuseTakenNames(ctx context.Context, opts Options) error {
 			return fmt.Errorf("look up %s: %w", app.Name, err)
 		}
 		if exists && repository != opts.Repository {
-			return clierror.New(clierror.NameTaken, "an app named %s is already deployed from another repository (%s)", app.Name, repository).
+			return failure.New(failure.NameTaken, "an app named %s is already deployed from another repository (%s)", app.Name, repository).
 				WithHint("set \"name\" in ocel.json: a new name to deploy separately, or %q to replace it", app.Name)
 		}
 	}

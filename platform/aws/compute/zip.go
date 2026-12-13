@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
-	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/runtime/node"
 )
 
@@ -34,7 +34,7 @@ type File struct {
 
 func (p Package) Zip(path string, maxMegabytes int64, extra ...File) error {
 	if !strings.HasPrefix(p.Function.Runtime, "nodejs") {
-		return provider.Errorf(provider.Unsupported, "the aws provider can't run %s yet", p.Function.Runtime)
+		return failure.New(failure.RuntimeRefused, "the aws provider can't run %s yet", p.Function.Runtime).WithHint("it runs Node.js")
 	}
 	index, err := startNodeApp(p.Function)
 	if err != nil {
@@ -54,7 +54,8 @@ func (p Package) Zip(path string, maxMegabytes int64, extra ...File) error {
 		return fmt.Errorf("zip %s: %w", p.Build.App.Name, err)
 	}
 	if size > maxMegabytes*megabyte {
-		return provider.Errorf(provider.Unsupported, "%s is %d MB, and Lambda takes at most %d MB", p.Build.App.Name, size/megabyte, maxMegabytes)
+		return failure.New(failure.ReleaseTooLarge, "%s is %d MB, and Lambda takes at most %d MB", p.Build.App.Name, size/megabyte, maxMegabytes).
+			WithHint("look in .ocel/output for what makes it large")
 	}
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -72,7 +73,7 @@ func refuseOptions(options json.RawMessage) error {
 	decoder := json.NewDecoder(bytes.NewReader(options))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&struct{}{}); err != nil {
-		return &provider.Error{Kind: provider.Unsupported, Message: "the aws provider takes no options in ocel.json", Cause: err}
+		return failure.New(failure.InvalidConfig, "the aws provider takes no options").WithHint("write \"provider\": \"aws\" in ocel.json").WithCause(err)
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/aws/aws-sdk-go-v2/service/lambda/types"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
@@ -28,12 +29,9 @@ func (f *Functions) checkHealth(ctx context.Context, app provider.AppID, version
 		return nil
 	}
 
-	failure := provider.Errorf(provider.Unhealthy, "%s doesn't start", app.Name)
-	failure.Hint = "the release that was live still is"
-	if lines := lastRunOfTheApp(aws.ToString(answer.LogResult)); lines != "" {
-		failure.Message += ":\n" + lines
-	}
-	return failure
+	return failure.New(failure.AppUnhealthy, "%s doesn't start", app.Name).
+		WithHint("the release that was live still is").
+		WithOutput(lastRunOfTheApp(aws.ToString(answer.LogResult)))
 }
 
 var platformLine = regexp.MustCompile(`^(START|END|REPORT|INIT_START|INIT_REPORT)\b`)

@@ -4,10 +4,10 @@ import (
 	"context"
 	"os"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/command"
 	"github.com/ocelhq/ocel/cli/internal/interrupt"
 	"github.com/ocelhq/ocel/cli/internal/process"
+	"github.com/ocelhq/ocel/cli/internal/terminal"
 )
 
 func main() {
@@ -19,7 +19,7 @@ func main() {
 
 	err := command.Execute(ctx)
 	if err != nil {
-		clierror.Print(os.Stderr, err)
+		terminal.PrintFailure(os.Stderr, err)
 	}
-	os.Exit(clierror.ExitCode(err))
+	os.Exit(command.ExitCode(err))
 }

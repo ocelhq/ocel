@@ -8,26 +8,26 @@ import (
 
 	"github.com/aws/smithy-go"
 
-	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 func TestWrapNamesWhatKindOfFailureItWas(t *testing.T) {
 	api := func(code string) error { return &smithy.GenericAPIError{Code: code, Message: "details"} }
 	for name, tc := range map[string]struct {
 		err  error
-		kind provider.ErrorKind
+		code failure.Code
 	}{
-		"missing permission":  {api("AccessDeniedException"), provider.Denied},
-		"expired credentials": {api("ExpiredToken"), provider.Denied},
-		"no credentials":      {errors.New("get identity: get credentials: failed to refresh cached credentials"), provider.Denied},
-		"throttled":           {api("ThrottlingException"), provider.Busy},
-		"over a limit":        {api("ServiceQuotaExceededException"), provider.Unsupported},
-		"no network":          {&net.DNSError{Err: "no such host"}, provider.Unavailable},
+		"missing permission":  {api("AccessDeniedException"), failure.PermissionMissing},
+		"expired credentials": {api("ExpiredToken"), failure.NotSignedIn},
+		"no credentials":      {errors.New("get identity: get credentials: failed to refresh cached credentials"), failure.NotSignedIn},
+		"throttled":           {api("ThrottlingException"), failure.PlatformBusy},
+		"over a limit":        {api("ServiceQuotaExceededException"), failure.LimitReached},
+		"no network":          {&net.DNSError{Err: "no such host"}, failure.PlatformUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var failure *provider.Error
-			if err := Wrap(tc.err, "create the role"); !errors.As(err, &failure) || failure.Kind != tc.kind || failure.Hint == "" {
-				t.Errorf("got %#v, want kind %s with a hint", err, tc.kind)
+			var known *failure.Error
+			if err := Wrap(tc.err, "create the role"); !errors.As(err, &known) || known.Code != tc.code || known.Hint == "" {
+				t.Errorf("got %#v, want code %s with a hint", err, tc.code)
 			}
 		})
 	}
@@ -35,8 +35,8 @@ func TestWrapNamesWhatKindOfFailureItWas(t *testing.T) {
 
 func TestWrapKeepsWhatItDoesNotUnderstand(t *testing.T) {
 	for _, cause := range []error{errors.New("disk full"), context.Canceled} {
-		var failure *provider.Error
-		if err := Wrap(cause, "create the role"); errors.As(err, &failure) || !errors.Is(err, cause) {
+		var known *failure.Error
+		if err := Wrap(cause, "create the role"); errors.As(err, &known) || !errors.Is(err, cause) {
 			t.Errorf("got %#v", err)
 		}
 	}

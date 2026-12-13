@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/source"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 const entrypointHint = "set \"entrypoint\" in ocel.json"
@@ -29,9 +29,9 @@ func findExpressEntrypoint(dir source.Dir, candidates []string) (entrypoint, err
 		return entrypoint{file: importing[0], alternatives: importing[1:]}, nil
 	}
 	if len(others) > 0 {
-		return entrypoint{}, clierror.New(clierror.EntrypointNotFound, "no entrypoint imports express (found %s)", strings.Join(others, ", ")).WithHint(entrypointHint)
+		return entrypoint{}, failure.New(failure.EntrypointNotFound, "no entrypoint imports express (found %s)", strings.Join(others, ", ")).WithHint(entrypointHint)
 	}
-	return entrypoint{}, clierror.New(clierror.EntrypointNotFound, "no entrypoint found in %s", dir.Path).WithHint(entrypointHint)
+	return entrypoint{}, failure.New(failure.EntrypointNotFound, "no entrypoint found in %s", dir.Path).WithHint(entrypointHint)
 }
 
 func findNestEntrypoint(dir source.Dir) (entrypoint, error) {
@@ -41,7 +41,7 @@ func findNestEntrypoint(dir source.Dir) (entrypoint, error) {
 	if built := dir.Existing([]string{"dist/main.js", "dist/src/main.js"}); len(built) > 0 {
 		return entrypoint{file: built[0], alternatives: built[1:]}, nil
 	}
-	return entrypoint{}, clierror.New(clierror.EntrypointNotFound, "the build left no dist/main.js in %s", dir.Path).
+	return entrypoint{}, failure.New(failure.EntrypointNotFound, "the build left no dist/main.js in %s", dir.Path).
 		WithHint("add a \"build\" script that runs nest build, or set \"entrypoint\" in ocel.json")
 }
 

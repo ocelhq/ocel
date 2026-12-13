@@ -7,7 +7,7 @@ import (
 
 	"github.com/evanw/esbuild/pkg/api"
 
-	"github.com/ocelhq/ocel/cli/internal/clierror"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 type program struct {
@@ -34,7 +34,7 @@ func compile(appDir, entrypoint string) (program, error) {
 	})
 	if len(result.Errors) > 0 {
 		messages := api.FormatMessages(result.Errors, api.FormatMessagesOptions{})
-		return program{}, clierror.New(clierror.BuildFailed, "can't compile %s\n%s", entrypoint, strings.TrimSpace(strings.Join(messages, "")))
+		return program{}, failure.New(failure.BuildFailed, "can't compile %s", entrypoint).WithHint(buildHint).WithOutput(strings.Join(messages, ""))
 	}
 	return program{file: result.OutputFiles[0].Path, compiled: result.OutputFiles[0].Contents}, nil
 }

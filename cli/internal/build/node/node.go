@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
-	"github.com/ocelhq/ocel/cli/internal/clierror"
 	"github.com/ocelhq/ocel/cli/internal/source"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 type library struct {
@@ -76,7 +76,8 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Functio
 func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, error) {
 	if configured != "" {
 		if !dir.Has(configured) {
-			return entrypoint{}, clierror.New(clierror.EntrypointNotFound, "entrypoint %q in ocel.json is not a file in %s", configured, dir.Path)
+			return entrypoint{}, failure.New(failure.EntrypointNotFound, "entrypoint %q in ocel.json is not a file in %s", configured, dir.Path).
+				WithHint("set it to the file that starts the server, relative to ocel.json")
 		}
 	} else {
 		found, err := l.findEntrypoint(dir)
@@ -86,7 +87,7 @@ func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, erro
 		configured = found.file
 	}
 	if l.needsOwnBuild && isTypeScript(configured) {
-		return entrypoint{}, clierror.New(clierror.EntrypointNotFound, "%s is TypeScript, which %s apps compile themselves", configured, l.name).
+		return entrypoint{}, failure.New(failure.EntrypointNotFound, "%s is TypeScript, which %s apps compile themselves", configured, l.name).
 			WithHint("add a \"build\" script to package.json, or set \"entrypoint\" in ocel.json to the compiled file")
 	}
 	return entrypoint{file: configured}, nil
