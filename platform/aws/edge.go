@@ -2,7 +2,9 @@ package aws
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,6 +76,9 @@ func releaseFiles(build provider.Build, output buildoutput.Output) ([]account.Fi
 		files = append(files, file)
 	}
 	cache := buildoutput.CacheDir(build.Dir)
+	if _, err := os.Stat(cache); errors.Is(err, fs.ErrNotExist) {
+		return files, nil
+	}
 	err := filepath.WalkDir(cache, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err

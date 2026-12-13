@@ -21,7 +21,7 @@ func TestNextjsSaysWhatAnEdgeMayKeep(t *testing.T) {
 		t.Errorf("immutable is %q, want %q", edge.Immutable, want)
 	}
 	want := []string{
-		"/", "/404", "/500", "/_next/data/*/legacy/*", "/blog/*", "/cached/pages/*", "/closed/*", "/feed", "/files/**", "/legacy", "/legacy/*", "/photos", "/plain.html", "/robots.txt", "/tagged",
+		"/", "/404", "/500", "/_next/data/*/legacy/*", "/blog/*", "/cached/pages/*", "/closed/*", "/feed", "/files/**", "/icon.svg", "/legacy", "/legacy/*", "/photos", "/plain.html", "/robots.txt", "/sitemap.xml", "/tagged",
 	}
 	if !reflect.DeepEqual(edge.Shared, want) {
 		t.Errorf("shared is %q, want %q", edge.Shared, want)

@@ -8,9 +8,7 @@ type Range = { start: number; end: number };
 
 export function sendFile(req: IncomingMessage, res: ServerResponse, file: StaticFile, { body, version }: Stored): void {
   const etag = `"${version}"`;
-  if (!res.hasHeader("cache-control")) {
-    res.setHeader("cache-control", file.page ? "public, max-age=0, must-revalidate" : "public, max-age=0");
-  }
+  if (!res.hasHeader("cache-control")) res.setHeader("cache-control", file.cacheControl);
   res.setHeader("content-type", file.type);
   res.setHeader("etag", etag);
   res.setHeader("accept-ranges", "bytes");

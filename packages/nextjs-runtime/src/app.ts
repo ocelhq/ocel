@@ -34,4 +34,4 @@ export type EdgeEntry = {
   env: Record<string, string>;
 };
 
-export type StaticFile = { path: string; type: string; page?: true };
+export type StaticFile = { path: string; type: string; cacheControl: string; page?: true };

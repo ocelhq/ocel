@@ -5,7 +5,7 @@ import { extname, join, relative, resolve, sep } from "node:path";
 import type { App, EdgeEntry, Entry, StaticFile } from "@ocel-internal/nextjs-runtime/app";
 import { usedEdgeModules, usedNextModules } from "@ocel-internal/nextjs-runtime/next";
 
-import type { Complete, Outputs } from "./complete.ts";
+import { type Complete, isPagesRouterFile, type Outputs, withServedPaths } from "./complete.ts";
 import { type Edge, readEdge } from "./edge.ts";
 
 type Route = Outputs["pages" | "appPages" | "pagesApi" | "appRoutes"][number] | NonNullable<Outputs["middleware"]>;
@@ -18,7 +18,8 @@ export type Build = {
   maxDuration?: number;
 };
 
-export async function readBuild(complete: Complete, require: NodeJS.Require): Promise<Build> {
+export async function readBuild(given: Complete, require: NodeJS.Require): Promise<Build> {
+  const complete = withServedPaths(given, require);
   const { outputs, routing, config, repoRoot, projectDir, distDir } = complete;
   const fromRoot = (file: string) => relative(repoRoot, file).split(sep).join("/");
   const routes = [...outputs.pages, ...outputs.pagesApi, ...outputs.appPages, ...outputs.appRoutes];
@@ -48,10 +49,10 @@ export async function readBuild(complete: Complete, require: NodeJS.Require): Pr
   const files: App["files"] = {};
   const emptyData: App["emptyData"] = {};
   for (const output of outputs.staticFiles) {
-    const file = toStaticFile(output, distDir, typeOf);
+    const file = await toStaticFile(output, distDir, typeOf);
     files[output.pathname] = file;
     if (file.page && routing.shouldNormalizeNextData) {
-      const page = output.pathname.slice(config.basePath.length).replace(/^\/$/, "/index");
+      const page = output.pathname.slice(config.basePath.length).replace(/^\/?$/, "/index");
       emptyData[`${config.basePath}/_next/data/${complete.buildId}${page}.json`] = page;
     }
     staticFiles.push({ file: output.filePath, path: file.path, type: file.type });
@@ -59,7 +60,7 @@ export async function readBuild(complete: Complete, require: NodeJS.Require): Pr
   for (const file of await filesUnder(join(projectDir, "public"))) {
     const name = relative(join(projectDir, "public"), file).split(sep).join("/");
     const path = `${config.basePath}/${name}`.slice(1);
-    files[`/${encodeURI(path)}`] = { path, type: typeOf(file) };
+    files[`/${encodeURI(path)}`] = { path, type: typeOf(file), cacheControl: "public, max-age=0" };
     staticFiles.push({ file, path, type: typeOf(file) });
   }
 
@@ -147,15 +148,26 @@ async function edgeAssetNames(distDir: string): Promise<Set<string>> {
   return new Set(functions.flatMap(({ assets = [] }) => assets.map(({ name }) => name)));
 }
 
-function toStaticFile(
+async function toStaticFile(
   output: Outputs["staticFiles"][number],
   distDir: string,
   typeOf: (file: string) => string,
-): StaticFile {
-  const isPage = output.filePath.startsWith(join(distDir, "server", "pages") + sep);
-  if (!isPage) return { path: decodeURI(output.pathname).slice(1), type: typeOf(output.filePath) };
-  const path = relative(join(distDir, "server"), output.filePath).split(sep).join("/");
-  return { path: `_next/${path}`, type: "text/html; charset=utf-8", page: true };
+): Promise<StaticFile> {
+  const cacheControl = "public, max-age=0, must-revalidate";
+  if (isPagesRouterFile(output, distDir)) {
+    const path = relative(join(distDir, "server"), output.filePath).split(sep).join("/");
+    return { path: `_next/${path}`, type: "text/html; charset=utf-8", cacheControl, page: true };
+  }
+  const path = decodeURI(output.pathname).slice(1);
+  if (extname(output.filePath) !== ".body") return { path, type: typeOf(output.filePath), cacheControl };
+  const { headers }: { headers: Record<string, string> } = JSON.parse(
+    await readFile(output.filePath.replace(/\.body$/, ".meta"), "utf8"),
+  );
+  return {
+    path,
+    type: headers["content-type"] ?? typeOf(output.pathname),
+    cacheControl: headers["cache-control"] ?? cacheControl,
+  };
 }
 
 async function filesUnder(dir: string): Promise<string[]> {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"io/fs"
 	"maps"
 	"mime/multipart"
 	"net"
@@ -81,6 +82,8 @@ var nextjsRequests = map[string]request{
 	"a route with two cookies":             {path: "/api/cookies", differs: []string{"Vary"}},
 	"a route on the edge runtime":          {method: "POST", path: "/api/edge", body: "12345"},
 	"a static route":                       {path: "/feed", differs: []string{"Vary"}},
+	"a sitemap":                            {path: "/sitemap.xml", differs: metadataDiffers},
+	"an icon":                              {path: "/icon.svg", differs: metadataDiffers},
 	"a static route without its body":      {method: "HEAD", path: "/feed", differs: []string{"Vary"}},
 	"a file":                               {path: "/robots.txt"},
 	"a file without its body":              {method: "HEAD", path: "/robots.txt"},
@@ -155,6 +158,8 @@ func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
 	})
 }
 
+var metadataDiffers = []string{"Accept-Ranges", "Vary", "X-Nextjs-Cache"}
+
 var movedNextjsRequests = map[string]request{
 	"a path outside the base path":        {path: "/time"},
 	"the base path":                       {path: "/shop"},
@@ -216,6 +221,36 @@ func TestNextjsAppWithCacheComponentsAnswersAsNextjsDoes(t *testing.T) {
 	compareAnswers(t, cacheComponentsRequests, reference, ours, buildID)
 }
 
+var pagesNextjsRequests = map[string]request{
+	"the front page":                    {path: "/?a=1", differs: staticPageDiffers},
+	"a page in a folder":                {path: "/guides", differs: staticPageDiffers},
+	"a page named like the front page":  {path: "/index", differs: staticPageDiffers},
+	"a page rendered on request":        {path: "/live?a=1"},
+	"a page rendered on request's data": {path: "/_next/data/BUILD/live.json?a=1", headers: data, differs: []string{"X-Nextjs-Matched-Path"}},
+	"the api front route":               {path: "/api"},
+	"an edge route in a folder":         {path: "/api/edge"},
+	"a page a rewrite leads to":         {path: "/start", differs: staticPageDiffers},
+	"a page nothing serves":             {path: "/nothing", differs: staticPageDiffers},
+	"the front page without its body":   {method: "HEAD", path: "/", differs: staticPageDiffers},
+}
+
+var staticPageDiffers = []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}
+
+func TestNextjsAppWithOnlyThePagesRouterAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
+	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
+}
+
+func TestNextjsAppWithOnlyThePagesRouterUnderABasePathAnswersAsNextjsDoes(t *testing.T) {
+	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"basePath": "/shop"}`)
+	requests := map[string]request{}
+	for name, req := range pagesNextjsRequests {
+		req.path = strings.Replace("/shop"+req.path, "/shop/?", "/shop?", 1)
+		requests[name] = req
+	}
+	compareAnswers(t, requests, reference, ours, buildID)
+}
+
 func TestNextjsAppWithABasePathAndLanguagesAnswersAsNextjsDoes(t *testing.T) {
 	reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
 	compareAnswers(t, movedNextjsRequests, reference, ours, buildID)
@@ -237,6 +272,9 @@ func newStorage(t *testing.T, appDir string) string {
 	storage := t.TempDir()
 	for _, dir := range []string{"static", "cache"} {
 		from := filepath.Join(dotocel.Output(appDir, "api"), dir)
+		if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err := os.CopyFS(filepath.Join(storage, "release", dir), os.DirFS(from)); err != nil {
 			t.Fatal(err)
 		}
