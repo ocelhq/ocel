@@ -49,7 +49,7 @@ Someone who opened your app before a deploy keeps getting the release they start
 
 ## Request time
 
-A request can take 30 seconds. To allow more, set `maxDuration` in a page or route, up to 900 seconds. The whole app gets the longest one you set.
+A request can take 30 seconds. To allow more, set `maxDuration` in a page or route, up to 900 seconds. The whole app gets the longest one you set. CloudFront ends a request that sends nothing for 120 seconds, so anything slower than that has to stream.
 
 ## Environment variables
 
