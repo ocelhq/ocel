@@ -15,8 +15,7 @@
   },
   "files": [
     "bin",
-    "LICENSE",
-    "NOTICE"
+    "LICENSE"
   ],
   "scripts": {
     "test": "node --test",

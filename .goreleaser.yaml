@@ -31,8 +31,6 @@ archives:
     files:
       - src: LICENSE
         info: { mtime: "{{ .CommitDate }}" }
-      - src: NOTICE
-        info: { mtime: "{{ .CommitDate }}" }
 
 checksum:
   name_template: checksums.txt

@@ -5,7 +5,6 @@ import { basename, dirname, join } from "node:path";
 
 const here = import.meta.dirname;
 const repository = join(here, "../..");
-const licences = ["LICENSE", "NOTICE"];
 
 const platforms = [
   { os: "darwin", cpu: "arm64", archive: "darwin_arm64.tar.gz" },
@@ -23,7 +22,7 @@ export function stage(release: string, version: string, out: string): Package[] 
   const write = (name: string, manifest: object): Package => {
     const dir = join(out, name);
     mkdirSync(join(dir, "bin"), { recursive: true });
-    for (const file of licences) cpSync(join(repository, file), join(dir, file));
+    cpSync(join(repository, "LICENSE"), join(dir, "LICENSE"));
     writeFileSync(join(dir, "package.json"), `${JSON.stringify({ ...manifest, name, version }, null, 2)}\n`);
     return { name, version, dir };
   };
