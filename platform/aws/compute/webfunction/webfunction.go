@@ -100,7 +100,7 @@ func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (strin
 		err = f.checkHealth(ctx, p, revision, endpoint)
 	}
 	if err == nil && p.Edge != "" {
-		err = f.letIn(ctx, app, p.Edge)
+		err = f.allowCloudFront(ctx, app, p.Edge)
 	}
 	if err != nil || p.Edge == "" {
 		_ = f.deleteEndpoint(context.WithoutCancel(ctx), naming.Function(app), endpoint)

@@ -8,7 +8,7 @@ import type { Complete } from "./complete.ts";
 
 type NextCache = { get(key: string, context: { kind: string; isFallback: boolean }): Promise<object | null> };
 
-const atOnce = 32;
+const maxConcurrentSaves = 32;
 
 export async function savePrerenders(
   { distDir, outputs }: Complete,
@@ -37,7 +37,7 @@ export async function savePrerenders(
       await writeFile(file, packEntry(entry));
     }
   };
-  await Promise.all(Array.from({ length: atOnce }, save));
+  await Promise.all(Array.from({ length: maxConcurrentSaves }, save));
 }
 
 type Page = { key: string; kind: string; isFallback: boolean; html?: string };

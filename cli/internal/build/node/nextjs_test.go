@@ -403,11 +403,11 @@ func compareAnswers(t *testing.T, requests map[string]request, reference, ours, 
 			req := requests[name]
 			req.path = strings.Replace(req.path, "BUILD", buildID, 1)
 			want := send(t, reference, req)
-			keepInBrowserNoLonger(want)
+			dropBrowserLifetime(want)
 			if checked := want.headers["Location"]; len(checked) == 1 && strings.Contains(checked[0], "_rsc") {
 				req.path = checked[0]
 				want = send(t, reference, req)
-				keepInBrowserNoLonger(want)
+				dropBrowserLifetime(want)
 			}
 			wantSameResponse(t, send(t, ours, req), want, req.differs)
 		})
@@ -657,7 +657,7 @@ func readResponse(t *testing.T, conn io.Reader, method string) response {
 
 var nextjsLifetime = regexp.MustCompile(`^s-maxage=\d+(, stale-while-revalidate(=\d+)?)?$`)
 
-func keepInBrowserNoLonger(r response) {
+func dropBrowserLifetime(r response) {
 	if kept := r.headers["Cache-Control"]; len(kept) == 1 && nextjsLifetime.MatchString(kept[0]) {
 		r.headers["Cache-Control"] = []string{"public, max-age=0, must-revalidate"}
 	}
@@ -690,10 +690,10 @@ func wantSameResponse(t *testing.T, got, want response, differs []string) {
 		for at < min(len(got.body), len(want.body)) && got.body[at] == want.body[at] {
 			at++
 		}
-		t.Errorf("body differs at byte %d\n%s\nwant\n%s", at, around(got.body, at), around(want.body, at))
+		t.Errorf("body differs at byte %d\n%s\nwant\n%s", at, excerpt(got.body, at), excerpt(want.body, at))
 	}
 }
 
-func around(body string, at int) string {
+func excerpt(body string, at int) string {
 	return body[max(at-100, 0):min(at+300, len(body))]
 }

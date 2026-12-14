@@ -23,7 +23,7 @@ type Original = Parameters<typeof ImageOptimizer.imageOptimizer>[0];
 type TransformOptions = Parameters<typeof ImageOptimizer.imageOptimizer>[2];
 type Handle = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
 
-const unusable = '"url" parameter is valid but internal response is invalid';
+const invalidImageMessage = '"url" parameter is valid but internal response is invalid';
 
 export type SendImage = (req: IncomingMessage, res: ServerResponse, query: URLSearchParams) => Promise<void>;
 
@@ -50,15 +50,15 @@ export function createImages(
     await res.hasStreamed;
     const location = String(res.getHeader("location") ?? "");
     if (res.statusCode >= 300 && res.statusCode < 400 && location) {
-      if (redirects === 0) throw new ImageError(508, unusable);
+      if (redirects === 0) throw new ImageError(508, invalidImageMessage);
       const params = readParams(from, { url: location, w: String(config.images.deviceSizes[0]), q: "75" });
       if ("errorMessage" in params) throw new ImageError(400, params.errorMessage);
       return fetchOriginal(params.href, from, redirects - 1);
     }
-    if (res.statusCode !== 200) throw new ImageError(res.statusCode, unusable);
+    if (res.statusCode !== 200) throw new ImageError(res.statusCode, invalidImageMessage);
     const buffer = Buffer.concat(res.buffers);
-    if (buffer.length === 0) throw new ImageError(400, unusable);
-    if (buffer.length > maximumResponseBody) throw new ImageError(413, unusable);
+    if (buffer.length === 0) throw new ImageError(400, invalidImageMessage);
+    if (buffer.length > maximumResponseBody) throw new ImageError(413, invalidImageMessage);
     return {
       buffer,
       contentType: String(res.getHeader("content-type") ?? ""),

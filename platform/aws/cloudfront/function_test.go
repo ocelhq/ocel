@@ -29,7 +29,7 @@ type routed struct {
 	Secret string `json:"secret"`
 }
 
-func aRelease() Release {
+func exampleRelease() Release {
 	edge := buildoutput.Edge{
 		Immutable: []string{"/_next/static/"},
 		Shared:    []string{"/", "/about", "/blog/*", "/docs/**", "/account", "/beta", "/image"},
@@ -105,7 +105,7 @@ func TestTheEdgeRoutesARequest(t *testing.T) {
 	for name, c := range cases {
 		names, requests = append(names, name), append(requests, c.request)
 	}
-	for i, got := range route(t, routesOf(aRelease()), requests...) {
+	for i, got := range route(t, routesOf(exampleRelease()), requests...) {
 		if want := cases[names[i]].want; got != want {
 			t.Errorf("%s: got %+v, want %+v", names[i], got, want)
 		}
@@ -121,7 +121,7 @@ func TestTheEdgeKeepsAnAnswerForEachThingItVariesBy(t *testing.T) {
 	slashed.URI = "/image/"
 	encoded := first
 	encoded.URI = "/%69mage"
-	answers := route(t, routesOf(aRelease()), first, image("/a.png", "text/html, image/webp"), image("/b.png", "image/webp"), image("/a.png", "*/*"), slashed, encoded)
+	answers := route(t, routesOf(exampleRelease()), first, image("/a.png", "text/html, image/webp"), image("/b.png", "image/webp"), image("/a.png", "*/*"), slashed, encoded)
 	for i, want := range []bool{true, false, false, false, true, true} {
 		if got := answers[i].Key == answers[0].Key; got != want || !answers[i].Shared {
 			t.Errorf("request %d: shares the first one's answer: %t, want %t; %+v", i, got, want, answers[i])
@@ -130,11 +130,11 @@ func TestTheEdgeKeepsAnAnswerForEachThingItVariesBy(t *testing.T) {
 }
 
 func TestTheEdgeSharesNothingWhenItCannotTell(t *testing.T) {
-	unreadable := aRelease()
+	unreadable := exampleRelease()
 	unreadable.Edge.Never = []buildoutput.Rule{{Path: "(?<=lookbehind"}}
 	for name, r := range map[string]routes{
 		"a rule it can't read": routesOf(unreadable),
-		"more rules than fit":  routesOf(aRelease()).sharingNothing(),
+		"more rules than fit":  routesOf(exampleRelease()).withoutShared(),
 	} {
 		answers := route(t, r, viewerRequest{URI: "/about"}, viewerRequest{URI: "/_next/static/a.js"})
 		if answers[0].Shared || answers[0].Key != "unique" || answers[1].Origin != "files" {
@@ -144,7 +144,7 @@ func TestTheEdgeSharesNothingWhenItCannotTell(t *testing.T) {
 }
 
 func TestTheEdgeTellsAReleaseItsSecretInsteadOfSigning(t *testing.T) {
-	release := aRelease()
+	release := exampleRelease()
 	release.Releases["new"] = compute.EdgeRelease{Host: "new.host", Secret: "hush"}
 	answers := route(t, routesOf(release), viewerRequest{URI: "/about"}, viewerRequest{URI: "/about", Querystring: map[string]string{"dpl": "old"}}, viewerRequest{URI: "/_next/static/a.js"})
 	if answers[0].Secret != "hush" || answers[0].Signed {

@@ -88,7 +88,7 @@ func (f *Functions) CreateRelease(ctx context.Context, p compute.Package) (strin
 	}
 	err = f.checkHealth(ctx, app, version, secret)
 	if err == nil && p.Edge != "" {
-		err = f.openToEdge(ctx, p, version)
+		err = f.createReleaseURL(ctx, p, version)
 	}
 	if err != nil {
 		_ = f.deleteVersion(context.WithoutCancel(ctx), app, version)

@@ -82,7 +82,7 @@ func (b *Bucket) ListUploads(ctx context.Context, prefix string) ([]resource.Res
 	if len(found.Versions)+len(found.DeleteMarkers) == 0 {
 		return nil, nil
 	}
-	return []resource.Resource{resource.New(objectType, b.everythingUnder(prefix))}, nil
+	return []resource.Resource{resource.New(objectType, b.objectsUnder(prefix))}, nil
 }
 
 func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
@@ -117,12 +117,12 @@ func (b *Bucket) DeleteAll(ctx context.Context, prefix string) error {
 		deleted = true
 	}
 	if deleted {
-		progress.ReportDeleted(ctx, objectType, b.everythingUnder(prefix))
+		progress.ReportDeleted(ctx, objectType, b.objectsUnder(prefix))
 	}
 	return nil
 }
 
-func (b *Bucket) everythingUnder(prefix string) string { return b.Name + "/" + prefix + "*" }
+func (b *Bucket) objectsUnder(prefix string) string { return b.Name + "/" + prefix + "*" }
 
 func (b *Bucket) Ensure(ctx context.Context) error {
 	found, err := b.client.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: &b.Name, ExpectedBucketOwner: &b.account.ID})

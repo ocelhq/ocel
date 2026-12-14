@@ -8,10 +8,10 @@ import { type NodeFileTraceOptions, nodeFileTrace } from "@vercel/nft";
 type Request = { base: string; appDir: string; ignored: string; file: string; compiled?: string };
 
 const { base, appDir, ignored, file, compiled } = (await json(process.stdin)) as Request;
-const under = (dir: string) => (path: string) => path === dir || path.startsWith(dir + sep);
+const isInside = (dir: string) => (path: string) => path === dir || path.startsWith(dir + sep);
 
-const isPublic = under(resolve(appDir, "public"));
-const isIgnored = under(ignored);
+const isPublic = isInside(resolve(appDir, "public"));
+const isIgnored = isInside(ignored);
 const isEnvFile = (path: string) => /[\\/]\.env(\.[^\\/]*)?$/.test(path);
 
 const ignore = (relative: string) => {

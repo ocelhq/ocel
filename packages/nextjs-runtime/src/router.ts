@@ -38,7 +38,7 @@ export function createRouter(app: App): Router {
   if (app.images) pathnames.push(app.basePath + imagePath);
   const aliases = new Map<string, string>();
   for (const pathname of pathnames) {
-    for (const spelling of [pathname, ...spellings(pathname)]) {
+    for (const spelling of [pathname, ...encodedVariants(pathname)]) {
       aliases.set(spelling, pathname);
       for (const alias of languages.aliases(spelling)) aliases.set(alias, pathname);
     }
@@ -180,7 +180,7 @@ async function decide(
     ...result.invocationTarget.query,
   };
   if (requestHeaders.get("rsc") === "1")
-    tellRouterAboutRewrite(headers, url, isUnchanged ? pathname : result.invocationTarget.pathname, query);
+    setRewriteHeaders(headers, url, isUnchanged ? pathname : result.invocationTarget.pathname, query);
   return {
     kind: "page",
     page,
@@ -216,7 +216,7 @@ export function pageUrl({ basePath, buildId, routes, trailingSlash }: App, url: 
 
 const isTemplate = (pathname: string) => /\[[^/]+\]/.test(pathname);
 
-function spellings(pathname: string): string[] {
+function encodedVariants(pathname: string): string[] {
   if (isTemplate(pathname)) return [];
   const asLink = pathname
     .split("/")
@@ -287,7 +287,7 @@ function createLanguages({ i18n, basePath, buildId }: App): Languages {
   };
 }
 
-function tellRouterAboutRewrite(headers: Headers, url: URL, pathname: string, query: ResolveRoutesQuery): void {
+function setRewriteHeaders(headers: Headers, url: URL, pathname: string, query: ResolveRoutesQuery): void {
   if (pathname !== url.pathname) headers.set("x-nextjs-rewritten-path", pathname);
   const visible = Object.entries(query).filter(([name]) => name !== "_rsc" && !/^nxt[IP]/.test(name));
   const rewritten = search(url, Object.fromEntries(visible)).slice(1);

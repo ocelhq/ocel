@@ -139,7 +139,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
   const pageAt = async (target: URL, asked: Headers) => {
     const headers = new Headers(asked);
     headers.delete("x-nextjs-data");
-    const decision = await route(target, headers, () => Promise.resolve(letThrough()));
+    const decision = await route(target, headers, () => Promise.resolve(continueRequest()));
     return decision.kind === "page" ? decision.page : undefined;
   };
 
@@ -218,7 +218,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
 
     const { proxy } = app;
     const decision = await route(new URL(address), webHeaders(req.headers), (url, headers) =>
-      proxy ? askProxy(proxy, url, headers, req, res) : Promise.resolve(letThrough()),
+      proxy ? askProxy(proxy, url, headers, req, res) : Promise.resolve(continueRequest()),
     );
     await respond(req, res, decision);
   };
@@ -268,7 +268,7 @@ export function createHandler(app: App, platform: Platform): RequestListener {
   };
 }
 
-const letThrough = () => new Response(null, { headers: { "x-middleware-next": "1" } });
+const continueRequest = () => new Response(null, { headers: { "x-middleware-next": "1" } });
 
 function routeBehindData(app: App, page: string, language = ""): string {
   const { pathname } = pageUrl(app, new URL(page, "http://app"));

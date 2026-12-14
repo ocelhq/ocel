@@ -84,7 +84,7 @@ func (s *server) encode(response *http.Response) io.Reader {
 
 	body := bufio.NewReader(response.Body)
 	var content io.Reader = body
-	if _, err := body.Peek(1); err == io.EOF && neverEndsWhenEmpty(response.StatusCode) {
+	if _, err := body.Peek(1); err == io.EOF && needsBody(response.StatusCode) {
 		response.Header.Del("Content-Length")
 		content = strings.NewReader(emptyBodyFiller)
 	}
@@ -106,6 +106,6 @@ func (s *server) encode(response *http.Response) io.Reader {
 	return io.MultiReader(bytes.NewReader(prelude), strings.NewReader(preludeSeparator), content)
 }
 
-func neverEndsWhenEmpty(status int) bool {
+func needsBody(status int) bool {
 	return status != http.StatusNoContent && status != http.StatusNotModified
 }

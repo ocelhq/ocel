@@ -30,7 +30,7 @@ func (f *Functions) EdgeReleases(ctx context.Context, app provider.AppID) (map[s
 	return releases, nil
 }
 
-func (f *Functions) letIn(ctx context.Context, app provider.AppID, distribution string) error {
+func (f *Functions) allowCloudFront(ctx context.Context, app provider.AppID, distribution string) error {
 	policy, err := iampolicy.Write(iampolicy.Statement{
 		Principal: iampolicy.Service("cloudfront.amazonaws.com"),
 		Action:    []string{"lambda:InvokeWebFunctionEndpoint"},

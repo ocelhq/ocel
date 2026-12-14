@@ -8,8 +8,8 @@ export type Revalidated = { stale?: number; expired?: number };
 export type Durations = { expire?: number };
 
 const file = "revalidated-tags.json";
-const checkAfter = 2_000;
-const longestCheck = 3_000;
+const checkInterval = 2_000;
+const checkTimeout = 3_000;
 const attempts = 8;
 const mostTags = 10_000;
 
@@ -33,7 +33,7 @@ export class RevalidatedTags {
   }
 
   check(): Promise<void> {
-    if (now() - this.#checkedAt < checkAfter) return this.#checking ?? Promise.resolve();
+    if (now() - this.#checkedAt < checkInterval) return this.#checking ?? Promise.resolve();
     this.#checkedAt = now();
     const checking = this.checkNow().then(() => {
       this.#checking = undefined;
@@ -51,7 +51,7 @@ export class RevalidatedTags {
       },
     );
     const giveUp = new AbortController();
-    const tooLong = wait(longestCheck, false, { signal: giveUp.signal }).catch(() => false);
+    const tooLong = wait(checkTimeout, false, { signal: giveUp.signal }).catch(() => false);
     const isCurrent = await Promise.race([load, tooLong]);
     giveUp.abort();
     return isCurrent;

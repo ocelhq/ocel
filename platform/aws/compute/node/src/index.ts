@@ -1,4 +1,4 @@
-import { givePlatform } from "@ocel-internal/platform";
+import { setPlatform } from "@ocel-internal/platform";
 
 import { trackWork } from "./background.ts";
 import { bucketStore } from "./bucket.ts";
@@ -14,7 +14,7 @@ const {
 } = process.env;
 
 if (OCEL_BUCKET && OCEL_APP_FOLDER && OCEL_RELEASE) {
-  givePlatform({
+  setPlatform({
     release: bucketStore(OCEL_BUCKET, AWS_REGION, `${OCEL_APP_FOLDER}releases/${OCEL_RELEASE}/`),
     app: bucketStore(OCEL_BUCKET, AWS_REGION, `${OCEL_APP_FOLDER}shared/`),
     cdn: OCEL_DISTRIBUTION ? cloudfront(OCEL_DISTRIBUTION) : undefined,

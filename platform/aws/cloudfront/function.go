@@ -52,7 +52,7 @@ func routesOf(release Release) routes {
 		Releases:       release.Releases,
 		Timeout:        min(release.Timeout, longestSilence),
 		Immutable:      release.Edge.Immutable,
-		Shared:         anyOf(release.Edge.Shared),
+		Shared:         pathPattern(release.Edge.Shared),
 		Never:          mergeUnconditional(release.Edge.Never),
 		VaryBy:         release.Edge.VaryBy,
 		AlsoVary:       release.Edge.AlsoVary,
@@ -61,12 +61,12 @@ func routesOf(release Release) routes {
 	}
 }
 
-func (r routes) sharingNothing() routes {
+func (r routes) withoutShared() routes {
 	r.Shared, r.Never = matchesNothing, []buildoutput.Rule{}
 	return r
 }
 
-func anyOf(paths []string) string {
+func pathPattern(paths []string) string {
 	if len(paths) == 0 {
 		return matchesNothing
 	}
@@ -148,7 +148,7 @@ func (e *Edges) publish(ctx context.Context, name string, release Release) error
 		return err
 	}
 	version, config := found.ETag, found.FunctionSummary.FunctionConfig
-	for _, candidate := range []routes{r, r.sharingNothing()} {
+	for _, candidate := range []routes{r, r.withoutShared()} {
 		code, err := candidate.function()
 		if err != nil {
 			return err

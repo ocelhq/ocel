@@ -19,7 +19,7 @@ func (s *Screen) Fail(err error, logFile string) {
 	s.live.clear()
 	code, hint, output := describe(err)
 	if output == "" {
-		s.leaveGap()
+		s.printBlankLine()
 	}
 	if code == failure.Interrupted {
 		s.print(strings.TrimSpace("Interrupted. " + hint))

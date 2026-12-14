@@ -22,12 +22,12 @@ const notice = `ocel sends anonymous usage data: which command ran, and whether 
 What it sends: https://ocel.dev/docs/telemetry
 To turn it off: OCEL_TELEMETRY=0`
 
-type Command struct {
-	Name      string
+type Usage struct {
+	Command   string
 	Provider  string
 	Framework string
 
-	tell      func(text string)
+	announce  func(text string)
 	mode      mode
 	installID string
 	started   time.Time
@@ -36,58 +36,58 @@ type Command struct {
 	failed *progress.Step
 }
 
-func Begin(name string, tell func(text string)) *Command {
-	c := &Command{Name: name, tell: tell, mode: currentMode(), started: time.Now()}
-	if c.mode != on {
-		return c
+func Start(command string, announce func(text string)) *Usage {
+	u := &Usage{Command: command, announce: announce, mode: currentMode(), started: time.Now()}
+	if u.mode != on {
+		return u
 	}
 	id, isNew, err := installID()
 	if err != nil {
-		c.mode = off
-		return c
+		u.mode = off
+		return u
 	}
-	c.installID = id
+	u.installID = id
 	if isNew {
-		tell(notice)
+		announce(notice)
 	}
-	return c
+	return u
 }
 
-func (c *Command) Observe(e progress.Event) {
+func (u *Usage) Observe(e progress.Event) {
 	if e.Kind != progress.StepEnded || e.Err == nil {
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.failed.IsIn(e.Step) {
-		c.failed = e.Step
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.failed.IsIn(e.Step) {
+		u.failed = e.Step
 	}
 }
 
-func (c *Command) End(ctx context.Context, err error, code failure.Code) {
-	if c.mode == off {
+func (u *Usage) Send(ctx context.Context, err error, code failure.Code) {
+	if u.mode == off {
 		return
 	}
-	event := newEvent(c.installID, c.properties(err, code))
-	if c.mode == debug {
-		c.tell(event.String())
+	event := newEvent(u.installID, u.properties(err, code))
+	if u.mode == debug {
+		u.announce(event.String())
 		return
 	}
 	_ = event.send(ctx)
 }
 
-func (c *Command) properties(err error, code failure.Code) map[string]any {
+func (u *Usage) properties(err error, code failure.Code) map[string]any {
 	if err != nil && code == "" {
 		code = "unexpected"
 	}
 	return map[string]any{
-		"command":        c.Name,
+		"command":        u.Command,
 		"succeeded":      err == nil,
 		"error_code":     code,
-		"failed_step":    c.failedStep(err),
-		"duration_ms":    time.Since(c.started).Milliseconds(),
-		"provider":       c.Provider,
-		"framework":      c.Framework,
+		"failed_step":    u.failedStep(err),
+		"duration_ms":    time.Since(u.started).Milliseconds(),
+		"provider":       u.Provider,
+		"framework":      u.Framework,
 		"version":        version.String(),
 		"os":             runtime.GOOS,
 		"arch":           runtime.GOARCH,
@@ -96,13 +96,13 @@ func (c *Command) properties(err error, code failure.Code) map[string]any {
 	}
 }
 
-func (c *Command) failedStep(err error) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err == nil || c.failed == nil {
+func (u *Usage) failedStep(err error) string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err == nil || u.failed == nil {
 		return ""
 	}
-	withoutNames, _, _ := strings.Cut(c.failed.Format, "%")
+	withoutNames, _, _ := strings.Cut(u.failed.Format, "%")
 	return strings.TrimSpace(withoutNames)
 }
 

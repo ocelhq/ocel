@@ -20,7 +20,7 @@ var (
 	shop = provider.ProjectID{Name: "shop", Environment: "production"}
 )
 
-func shopWith(t *testing.T, apps ...string) *fake.Provider {
+func deployShop(t *testing.T, apps ...string) *fake.Provider {
 	t.Helper()
 	p := fake.New()
 	for _, name := range apps {
@@ -36,7 +36,7 @@ func options(p provider.Provider, confirm func(context.Context, provider.Project
 	return Options{Project: project.Project{ID: shop, Apps: []project.App{{ID: provider.AppID{Project: shop, Name: "web"}}}}, Provider: p, Repository: here, Confirm: confirm}
 }
 
-func agree(context.Context, provider.ProjectID, []resource.Resource) error { return nil }
+func confirmAlways(context.Context, provider.ProjectID, []resource.Resource) error { return nil }
 
 func wantApps(t *testing.T, p provider.Provider, want int) {
 	t.Helper()
@@ -46,7 +46,7 @@ func wantApps(t *testing.T, p provider.Provider, want int) {
 }
 
 func TestDestroyShowsAndTakesEveryAppOfTheProjectEvenOnesNoLongerInIt(t *testing.T) {
-	p := shopWith(t, "api", "web")
+	p := deployShop(t, "api", "web")
 	err := Run(t.Context(), options(p, func(_ context.Context, id provider.ProjectID, resources []resource.Resource) error {
 		wantApps(t, p, 2)
 		if id != shop || len(resources) != 2 || resources[0].ID != "https://shop-production-api.example" {
@@ -61,7 +61,7 @@ func TestDestroyShowsAndTakesEveryAppOfTheProjectEvenOnesNoLongerInIt(t *testing
 }
 
 func TestNothingGoesWithoutConfirmation(t *testing.T) {
-	p, refusal := shopWith(t, "web"), errors.New("no")
+	p, refusal := deployShop(t, "web"), errors.New("no")
 	if err := Run(t.Context(), options(p, func(context.Context, provider.ProjectID, []resource.Resource) error { return refusal })); !errors.Is(err, refusal) {
 		t.Errorf("err = %v", err)
 	}
@@ -70,8 +70,8 @@ func TestNothingGoesWithoutConfirmation(t *testing.T) {
 
 func TestAProjectFromElsewhereIsRefusedHoweverItWasNamed(t *testing.T) {
 	for _, guessed := range []bool{true, false} {
-		p := shopWith(t, "web")
-		opts := options(p, agree)
+		p := deployShop(t, "web")
+		opts := options(p, confirmAlways)
 		opts.Repository = provider.Repository{Name: "github.com/acme/shop", Directory: "apps/api"}
 		opts.Project.NameIsGuessed = guessed
 		var known *failure.Error
@@ -111,7 +111,7 @@ func TestAnInterruptedDestroySaysWhatIsLeft(t *testing.T) {
 				}
 			})
 			var known *failure.Error
-			err := Run(ctx, options(shopWith(t, "web"), func(ctx context.Context, _ provider.ProjectID, _ []resource.Resource) error { return ctx.Err() }))
+			err := Run(ctx, options(deployShop(t, "web"), func(ctx context.Context, _ provider.ProjectID, _ []resource.Resource) error { return ctx.Err() }))
 			if !errors.As(err, &known) || known.Hint != want || !errors.Is(err, interrupt.Err) {
 				t.Errorf("got %#v, want %q", err, want)
 			}

@@ -11,7 +11,7 @@ import { appDir, buildLog, serverLog, writeState } from "./app.mjs";
 
 const typescript = "^5";
 const harnessTest = /\.(test|spec)\.[cm]?[jt]sx?$/;
-const notSource = new Set(["node_modules", ".next", ".ocel", ".git"]);
+const skippedDirs = new Set(["node_modules", ".next", ".ocel", ".git"]);
 const deploymentId = `dpl_${randomBytes(8).toString("hex")}`;
 const hasTypeScriptConfig = ["next.config.ts", "next.config.mts"].some((name) => existsSync(join(appDir, name)));
 const env = {
@@ -32,7 +32,7 @@ const run = (command, args) => {
 const dropHarnessTests = (dir) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
-    if (entry.isDirectory() && !notSource.has(entry.name)) dropHarnessTests(path);
+    if (entry.isDirectory() && !skippedDirs.has(entry.name)) dropHarnessTests(path);
     else if (entry.isFile() && harnessTest.test(entry.name)) rmSync(path);
   }
 };

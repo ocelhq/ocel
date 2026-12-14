@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { credentials } from "./credentials.ts";
 
 const attempts = 4;
-const firstPause = 100;
+const firstRetryDelay = 100;
 
 export type Request = {
   service: string;
@@ -26,7 +26,7 @@ export async function send(request: Request): Promise<Response> {
     });
     if (answer && (attempt >= attempts || !isBusy(answer.status))) return answer;
     await answer?.body?.cancel();
-    await wait(firstPause * 2 ** (attempt - 1) * (1 + Math.random()));
+    await wait(firstRetryDelay * 2 ** (attempt - 1) * (1 + Math.random()));
   }
 }
 

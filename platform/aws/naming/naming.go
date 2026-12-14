@@ -35,23 +35,23 @@ var (
 
 func Function(app provider.AppID) string {
 	name := fmt.Sprintf("ocel-%s-%s-%s", app.Project.Name, app.Project.Environment, app.Name)
-	if readsTwoWays(app) {
-		return shorten(name, strings.Join(identity(app), "/"))
+	if isAmbiguous(app) {
+		return shorten(name, strings.Join(nameParts(app), "/"))
 	}
-	return fit(name)
+	return shortenIfTooLong(name)
 }
 
-func readsTwoWays(app provider.AppID) bool {
+func isAmbiguous(app provider.AppID) bool {
 	words := strings.Split(app.Project.Name+"-"+app.Name, "-")
 	return slices.Contains(words, app.Project.Environment)
 }
 
-func Role(app provider.AppID, region string) string { return acrossRegions(app, region) }
+func Role(app provider.AppID, region string) string { return withRegion(app, region) }
 
-func Edge(app provider.AppID, region string) string { return acrossRegions(app, region) }
+func Edge(app provider.AppID, region string) string { return withRegion(app, region) }
 
-func acrossRegions(app provider.AppID, region string) string {
-	return fit(Function(app) + "-" + region)
+func withRegion(app provider.AppID, region string) string {
+	return shortenIfTooLong(Function(app) + "-" + region)
 }
 
 func RolesPath(project provider.ProjectID, region string) string {
@@ -67,14 +67,14 @@ func AppOfRole(project provider.ProjectID, path string) provider.AppID {
 }
 
 func UploadPrefix(app provider.AppID) string {
-	return strings.Join(identity(app), "/") + "/"
+	return strings.Join(nameParts(app), "/") + "/"
 }
 
 func ReleasesPrefix(app provider.AppID) string { return UploadPrefix(app) + "releases/" }
 
 func SharedFilesPrefix(app provider.AppID) string { return UploadPrefix(app) + "shared/" }
 
-func identity(app provider.AppID) []string {
+func nameParts(app provider.AppID) []string {
 	return []string{app.Project.Name, app.Project.Environment, app.Name}
 }
 
@@ -123,7 +123,7 @@ func unescape(value string) string {
 	})
 }
 
-func fit(name string) string {
+func shortenIfTooLong(name string) string {
 	if len(name) <= maxLength {
 		return name
 	}

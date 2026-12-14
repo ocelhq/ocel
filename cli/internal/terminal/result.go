@@ -12,7 +12,7 @@ func (s *Screen) Result(out io.Writer, result string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.live.clear()
-	s.leaveGap()
+	s.printBlankLine()
 	if file, ok := out.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
 		result = s.paint(bold, result)
 	}

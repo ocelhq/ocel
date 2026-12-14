@@ -7,7 +7,7 @@ import { now } from "./outside-render.ts";
 import type { Durations, RevalidatedTags } from "./revalidated-tags.ts";
 import { inFolder } from "./storage.ts";
 
-const keepFor = 2_000;
+const memoryLifetime = 2_000;
 const tagsHeader = "x-next-cache-tags";
 const memorySize = 50 * 1024 * 1024;
 
@@ -44,7 +44,7 @@ function recentEntries(store: Store): Entries {
   const keep = (path: string, entry: Promise<Entry | undefined>) => {
     const time = now();
     for (const [old, { at }] of recent) {
-      if (time - at < keepFor) break;
+      if (time - at < memoryLifetime) break;
       recent.delete(old);
     }
     recent.delete(path);
@@ -54,7 +54,7 @@ function recentEntries(store: Store): Entries {
   return {
     async read(path, isCurrent) {
       const kept = recent.get(path);
-      if (kept && now() - kept.at < keepFor) {
+      if (kept && now() - kept.at < memoryLifetime) {
         const entry = await kept.entry;
         if (!entry || isCurrent(entry)) return entry;
       }

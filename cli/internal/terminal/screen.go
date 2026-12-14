@@ -88,11 +88,11 @@ func (s *Screen) Observe(e progress.Event) {
 	case progress.StepEnded:
 		s.endStep(e)
 	case progress.Created:
-		s.hold(e, line{sign: s.paint(green, "+"), resource: e.Resource, muted: true})
+		s.printWhenStepEnds(e, line{sign: s.paint(green, "+"), resource: e.Resource, muted: true})
 	case progress.Deleted:
-		s.hold(e, line{sign: s.paint(red, "-"), resource: e.Resource, muted: true})
+		s.printWhenStepEnds(e, line{sign: s.paint(red, "-"), resource: e.Resource, muted: true})
 	case progress.Warned:
-		s.hold(e, line{sign: s.paint(yellow, "!"), text: e.Text})
+		s.printWhenStepEnds(e, line{sign: s.paint(yellow, "!"), text: e.Text})
 	case progress.Noted, progress.Printed:
 		if s.Verbose {
 			s.print(s.paint(grey, "  "+e.Text))
@@ -132,7 +132,7 @@ func (s *Screen) endStep(e progress.Event) {
 	s.held = nil
 }
 
-func (s *Screen) hold(e progress.Event, l line) {
+func (s *Screen) printWhenStepEnds(e progress.Event, l line) {
 	if e.Step == nil {
 		s.printAll([]line{l})
 		return
@@ -164,7 +164,7 @@ func (s *Screen) print(line string) {
 	fmt.Fprintln(s.out, line)
 }
 
-func (s *Screen) leaveGap() {
+func (s *Screen) printBlankLine() {
 	if s.lastLine != "" {
 		s.print("")
 	}

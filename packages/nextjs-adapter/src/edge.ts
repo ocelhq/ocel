@@ -30,7 +30,7 @@ export function readEdge({ outputs, routing, config }: Complete, matchers: Match
   const shared = new Set<string>();
   for (const [path, { page }] of Object.entries(files)) {
     if (path.startsWith(bundled)) changesBundled && shared.add(`${bundled}**`);
-    else if (!path.endsWith(".rsc")) shared.add(page ? path : topOf(decodeURI(path), basePath));
+    else if (!path.endsWith(".rsc")) shared.add(page ? path : topLevelPattern(decodeURI(path), basePath));
   }
 
   const routes = [...outputs.pages, ...outputs.appPages, ...outputs.appRoutes];
@@ -55,7 +55,7 @@ export function readEdge({ outputs, routing, config }: Complete, matchers: Match
   return {
     immutable: changesBundled ? [] : [bundled],
     shared: [...shared].sort(),
-    never: [...matchers, ...conditional, ...(i18n ? [homeInAnyLanguage(basePath)] : [])].map(toRule),
+    never: [...matchers, ...conditional, ...(i18n ? [homePageMatcher(basePath)] : [])].map(toRule),
     varyBy: ["rsc", "next-router-prefetch", "next-router-segment-prefetch"],
     alsoVary: images
       ? [{ path: basePath + imagePath, query: ["url", "w", "q"], accept: [...images.images.formats] }]
@@ -65,14 +65,14 @@ export function readEdge({ outputs, routing, config }: Complete, matchers: Match
   };
 }
 
-const homeInAnyLanguage = (basePath: string): Matcher => ({ sourceRegex: `^${basePath}/?$` });
+const homePageMatcher = (basePath: string): Matcher => ({ sourceRegex: `^${basePath}/?$` });
 
 function toRule({ sourceRegex, has, missing }: Matcher): Rule {
   const others = missing?.filter(({ key }) => key !== revalidateHeader);
   return { path: sourceRegex, ...(has?.length ? { has } : {}), ...(others?.length ? { missing: others } : {}) };
 }
 
-function topOf(file: string, basePath: string): string {
+function topLevelPattern(file: string, basePath: string): string {
   const [first = "", ...rest] = file.slice(basePath.length + 1).split("/");
   return `${basePath}/${first}${rest.length > 0 ? "/**" : ""}`;
 }

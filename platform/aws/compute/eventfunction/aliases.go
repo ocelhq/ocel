@@ -18,7 +18,7 @@ import (
 
 const secretVariable = "OCEL_EDGE_SECRET"
 
-func (f *Functions) openToEdge(ctx context.Context, p compute.Package, version string) error {
+func (f *Functions) createReleaseURL(ctx context.Context, p compute.Package, version string) error {
 	name := naming.Function(p.Build.App)
 	_, err := f.client.CreateAlias(ctx, &lambda.CreateAliasInput{FunctionName: &name, Name: &p.Build.Release, FunctionVersion: &version})
 	if err != nil {

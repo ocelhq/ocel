@@ -17,10 +17,10 @@ type Detection struct {
 
 func Detect(dir source.Dir, configured ID) (Detection, error) {
 	if configured != "" {
-		return useConfigured(configured)
+		return findConfigured(configured)
 	}
 
-	matches := withoutSuperseded(matching(dir))
+	matches := withoutSuperseded(findMatches(dir))
 	switch len(matches) {
 	case 0:
 		return Detection{}, failure.New(failure.FrameworkNotFound, "no framework detected in %s", dir.Path).
@@ -33,7 +33,7 @@ func Detect(dir source.Dir, configured ID) (Detection, error) {
 	}
 }
 
-func useConfigured(id ID) (Detection, error) {
+func findConfigured(id ID) (Detection, error) {
 	f, ok := find(id)
 	if !ok {
 		return Detection{}, failure.New(failure.InvalidConfig, "unknown framework %q in ocel.json", id).WithHint("ocel deploys %s", supported())
@@ -41,7 +41,7 @@ func useConfigured(id ID) (Detection, error) {
 	return Detection{Framework: f, Evidence: "set in ocel.json"}, nil
 }
 
-func matching(dir source.Dir) []Detection {
+func findMatches(dir source.Dir) []Detection {
 	var matches []Detection
 	for _, f := range registry {
 		if evidence := f.detect(dir); evidence != "" {

@@ -36,10 +36,13 @@ export function sendFile(req: IncomingMessage, res: ServerResponse, file: Static
   res.end(req.method === "HEAD" ? undefined : sent);
 }
 
-const weak = (etag: string) => etag.trim().replace(/^W\//, "");
+const withoutWeakPrefix = (etag: string) => etag.trim().replace(/^W\//, "");
 
 function isFresh(ifNoneMatch: string | undefined, etag: string): boolean {
-  return ifNoneMatch?.split(",").some((one) => one.trim() === "*" || weak(one) === weak(etag)) ?? false;
+  return (
+    ifNoneMatch?.split(",").some((one) => one.trim() === "*" || withoutWeakPrefix(one) === withoutWeakPrefix(etag)) ??
+    false
+  );
 }
 
 function requestedRange(req: IncomingMessage, size: number, etag: string): Range | "unsatisfiable" | undefined {

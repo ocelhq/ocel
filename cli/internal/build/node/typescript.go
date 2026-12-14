@@ -29,7 +29,7 @@ func compile(appDir, entrypoint string) (program, error) {
 		Platform:      api.PlatformNode,
 		Format:        moduleFormat(appDir, entrypoint),
 		Engines:       []api.Engine{{Name: api.EngineNode, Version: "24"}},
-		Plugins:       []api.Plugin{leaveInstalledPackagesOut(appDir)},
+		Plugins:       []api.Plugin{externalizePackages(appDir)},
 		LogLevel:      api.LogLevelSilent,
 	})
 	if len(result.Errors) > 0 {
@@ -52,10 +52,10 @@ func moduleFormat(appDir, entrypoint string) api.Format {
 	}
 }
 
-func leaveInstalledPackagesOut(appDir string) api.Plugin {
+func externalizePackages(appDir string) api.Plugin {
 	type resolving struct{}
 
-	return api.Plugin{Name: "leave-installed-packages-out", Setup: func(b api.PluginBuild) {
+	return api.Plugin{Name: "externalize-packages", Setup: func(b api.PluginBuild) {
 		b.OnResolve(api.OnResolveOptions{Filter: `^[^./]`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 			if _, ok := args.PluginData.(resolving); ok || args.Kind == api.ResolveEntryPoint {
 				return api.OnResolveResult{}, nil

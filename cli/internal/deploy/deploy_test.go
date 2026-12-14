@@ -55,7 +55,7 @@ func (d *deployment) wantLive(t *testing.T, app, want string) {
 	}
 }
 
-func appThat(name, responds string) project.App {
+func newApp(name, responds string) project.App {
 	builder := build.Builder(func(_ context.Context, in build.Input) (buildoutput.Output, error) {
 		return buildoutput.Output{Function: buildoutput.Function{Handler: "index.js"}}, os.WriteFile(filepath.Join(in.FunctionDir, "index.js"), []byte(responds), 0o644)
 	})
@@ -64,10 +64,10 @@ func appThat(name, responds string) project.App {
 
 func TestADeployMakesEveryAppLive(t *testing.T) {
 	d := newDeployment()
-	if err := d.run(t, appThat("web", "web 1"), appThat("api", "api 1")); err != nil {
+	if err := d.run(t, newApp("web", "web 1"), newApp("api", "api 1")); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.run(t, appThat("web", "web 2"), appThat("api", "api 2")); err != nil {
+	if err := d.run(t, newApp("web", "web 2"), newApp("api", "api 2")); err != nil {
 		t.Fatal(err)
 	}
 	d.wantLive(t, "web", "web 2")
@@ -76,10 +76,10 @@ func TestADeployMakesEveryAppLive(t *testing.T) {
 
 func TestAFailedReleaseLeavesEveryAppOnItsLiveRelease(t *testing.T) {
 	d := newDeployment()
-	if err := d.run(t, appThat("web", "web 1"), appThat("api", "api 1")); err != nil {
+	if err := d.run(t, newApp("web", "web 1"), newApp("api", "api 1")); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.run(t, appThat("web", "web 2"), appThat("api", fake.BrokenHandler)); err == nil {
+	if err := d.run(t, newApp("web", "web 2"), newApp("api", fake.BrokenHandler)); err == nil {
 		t.Fatal("got nil, want an error")
 	}
 	d.wantLive(t, "web", "web 1")
@@ -93,19 +93,19 @@ func TestAGuessedNameNeverReplacesAProjectFromElsewhere(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDeployment()
-			if err := d.run(t, appThat("web", "theirs")); err != nil {
+			if err := d.run(t, newApp("web", "theirs")); err != nil {
 				t.Fatal(err)
 			}
 
 			d.repository = elsewhere
 			var coded *failure.Error
-			if err := d.run(t, appThat("web", "ours")); !errors.As(err, &coded) || coded.Code != failure.NameTaken {
+			if err := d.run(t, newApp("web", "ours")); !errors.As(err, &coded) || coded.Code != failure.NameTaken {
 				t.Fatalf("err = %v, want code %s", err, failure.NameTaken)
 			}
 			d.wantLive(t, "web", "theirs")
 
 			d.guessed = false
-			if err := d.run(t, appThat("web", "ours")); err != nil {
+			if err := d.run(t, newApp("web", "ours")); err != nil {
 				t.Fatal(err)
 			}
 			d.wantLive(t, "web", "ours")
@@ -127,7 +127,7 @@ func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
 				if e.Text == during {
 					cancel(interrupt.Err)
 				}
-			}), t, appThat("web", "web 1"))
+			}), t, newApp("web", "web 1"))
 			var known *failure.Error
 			if !errors.As(err, &known) || known.Hint != want || !errors.Is(err, interrupt.Err) {
 				t.Errorf("got %#v, want %q", err, want)

@@ -13,13 +13,13 @@ import (
 	"github.com/ocelhq/ocel/cli/internal/telemetry"
 )
 
-type sent struct {
+type sentEvent struct {
 	Event      string         `json:"event"`
 	DistinctID string         `json:"distinct_id"`
 	Properties map[string]any `json:"properties"`
 }
 
-func collectTelemetry(t *testing.T) *[]sent {
+func collectTelemetry(t *testing.T) *[]sentEvent {
 	t.Helper()
 	home := t.TempDir()
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
@@ -28,10 +28,10 @@ func collectTelemetry(t *testing.T) *[]sent {
 	for _, name := range []string{"OCEL_TELEMETRY", "DO_NOT_TRACK", "CI"} {
 		t.Setenv(name, "")
 	}
-	var events []sent
+	var events []sentEvent
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Batch []sent `json:"batch"`
+			Batch []sentEvent `json:"batch"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || r.Header.Get("Authorization") != "Bearer phc_test" {
 			t.Errorf("%s %s: %v", r.Method, r.URL, err)
@@ -46,7 +46,7 @@ func collectTelemetry(t *testing.T) *[]sent {
 	return &events
 }
 
-func TestADeployIsCountedOnceAndTheFirstOneSaysSo(t *testing.T) {
+func TestEachDeploySendsOneEventAndOnlyTheFirstPrintsTheNotice(t *testing.T) {
 	events := collectTelemetry(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
@@ -74,7 +74,7 @@ func TestADeployIsCountedOnceAndTheFirstOneSaysSo(t *testing.T) {
 	}
 }
 
-func TestAFailureIsCountedByItsCodeAndStepAndNothingOfTheApp(t *testing.T) {
+func TestAFailureSendsItsCodeAndStepAndNothingAboutTheApp(t *testing.T) {
 	events := collectTelemetry(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
@@ -114,7 +114,7 @@ func TestAFailureIsCountedByItsCodeAndStepAndNothingOfTheApp(t *testing.T) {
 	}
 }
 
-func TestAnUnsupportedFrameworkIsCounted(t *testing.T) {
+func TestAnUnsupportedFrameworkIsSent(t *testing.T) {
 	events := collectTelemetry(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
@@ -166,7 +166,7 @@ func TestDebugPrintsWhatWouldBeSent(t *testing.T) {
 	}
 }
 
-func TestHelpIsNotCounted(t *testing.T) {
+func TestHelpSendsNothing(t *testing.T) {
 	events := collectTelemetry(t)
 	for _, args := range [][]string{{}, {"--version"}, {"deploy", "--help"}, {"deplo"}} {
 		runOcel(t, args...)
@@ -176,7 +176,7 @@ func TestHelpIsNotCounted(t *testing.T) {
 	}
 }
 
-func TestADeadTelemetryServerChangesNothing(t *testing.T) {
+func TestAnUnreachableTelemetryServerChangesNothing(t *testing.T) {
 	collectTelemetry(t)
 	telemetry.Host = "http://127.0.0.1:1"
 	useOnlyTheFakeProvider(t)

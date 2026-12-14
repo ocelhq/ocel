@@ -9,7 +9,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 )
 
-func named(name string) provider.ProjectID {
+func productionProject(name string) provider.ProjectID {
 	return provider.ProjectID{Name: name, Environment: "production"}
 }
 
@@ -19,11 +19,11 @@ func TestIdentifyNamesTheProjectAndItsApp(t *testing.T) {
 		want   Project
 	}{
 		"name from package.json": {
-			`{"provider": "aws"}`, Project{ID: named("acme-web"), NameIsGuessed: true, Apps: []App{{}}},
+			`{"provider": "aws"}`, Project{ID: productionProject("acme-web"), NameIsGuessed: true, Apps: []App{{}}},
 		},
 		"name, framework and entrypoint from ocel.json": {
 			`{"provider": "aws", "name": "Backend", "framework": "express", "entrypoint": "start.ts"}`,
-			Project{ID: named("backend"), Apps: []App{{Entrypoint: "start.ts"}}},
+			Project{ID: productionProject("backend"), Apps: []App{{Entrypoint: "start.ts"}}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

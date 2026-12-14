@@ -17,8 +17,8 @@ export type Platform = {
 const platform = Symbol.for("ocel.platform");
 const shared = globalThis as { [platform]?: Platform };
 
-export const givenPlatform = (): Platform | undefined => shared[platform];
+export const getPlatform = (): Platform | undefined => shared[platform];
 
-export function givePlatform(given: Platform): void {
+export function setPlatform(given: Platform): void {
   shared[platform] = given;
 }

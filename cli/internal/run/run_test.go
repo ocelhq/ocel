@@ -29,7 +29,7 @@ func start(t *testing.T, dir string) (context.Context, *Run) {
 }
 
 func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
-	inNairobi(t)
+	useFixedTimeZone(t)
 	ctx, r := start(t, t.TempDir())
 	err := func(ctx context.Context) (err error) {
 		ctx, end := progress.Start(ctx, "Building web")
@@ -66,7 +66,7 @@ $`)
 	}
 }
 
-func inNairobi(t *testing.T) {
+func useFixedTimeZone(t *testing.T) {
 	t.Helper()
 	before := time.Local
 	time.Local = time.FixedZone("EAT", 3*60*60)

@@ -17,7 +17,7 @@ var tooFineToTrace = []string{
 }
 
 func traceCalls(ctx context.Context) func(service string, options any) {
-	var provider smithy.TracerProvider = coarse{smithyoteltracing.Adapt(tracing.ProviderOf(ctx))}
+	var provider smithy.TracerProvider = filteringProvider{smithyoteltracing.Adapt(tracing.ProviderOf(ctx))}
 	return func(_ string, options any) {
 		field := reflect.ValueOf(options).Elem().FieldByName("TracerProvider")
 		if field.IsValid() {
@@ -26,15 +26,15 @@ func traceCalls(ctx context.Context) func(service string, options any) {
 	}
 }
 
-type coarse struct{ smithy.TracerProvider }
+type filteringProvider struct{ smithy.TracerProvider }
 
-func (c coarse) Tracer(scope string, options ...smithy.TracerOption) smithy.Tracer {
-	return coarseTracer{c.TracerProvider.Tracer(scope, options...)}
+func (c filteringProvider) Tracer(scope string, options ...smithy.TracerOption) smithy.Tracer {
+	return filteringTracer{c.TracerProvider.Tracer(scope, options...)}
 }
 
-type coarseTracer struct{ smithy.Tracer }
+type filteringTracer struct{ smithy.Tracer }
 
-func (c coarseTracer) StartSpan(ctx context.Context, name string, options ...smithy.SpanOption) (context.Context, smithy.Span) {
+func (c filteringTracer) StartSpan(ctx context.Context, name string, options ...smithy.SpanOption) (context.Context, smithy.Span) {
 	if slices.Contains(tooFineToTrace, name) {
 		return smithy.NopTracerProvider{}.Tracer("").StartSpan(ctx, name)
 	}

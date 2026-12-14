@@ -13,9 +13,9 @@ const tagHeader = "cache-tag";
 const everyPage = "pages";
 const mostTagsOnAPage = 50;
 const mostTagsAtOnce = 20;
-const mergeFor = 50;
+const mergeWindow = 50;
 const oneYear = 31_536_000;
-const recheck = "public, max-age=0, must-revalidate";
+const alwaysRevalidate = "public, max-age=0, must-revalidate";
 
 export type Page = { key: string; tags: string[]; since: number; isCurrent: boolean; neverChanges?: boolean };
 
@@ -46,8 +46,9 @@ export async function answerWith(
   if (req.socket) {
     const writeHead = res.writeHead;
     res.writeHead = ((...args: Parameters<typeof writeHead>) => {
-      if (answer.isLoadingShell || (!answer.isShared && isNextjsLifetime(res))) res.setHeader("cache-control", recheck);
-      else if (answer.isShared) describeToCdn(res, answer, tags);
+      if (answer.isLoadingShell || (!answer.isShared && isNextjsLifetime(res)))
+        res.setHeader("cache-control", alwaysRevalidate);
+      else if (answer.isShared) setCdnHeaders(res, answer, tags);
       return writeHead.apply(res, args);
     }) as typeof writeHead;
   }
@@ -55,13 +56,13 @@ export async function answerWith(
   return answer;
 }
 
-function describeToCdn(res: ServerResponse, { page, proxyRan }: Answer, tags: RevalidatedTags): void {
+function setCdnHeaders(res: ServerResponse, { page, proxyRan }: Answer, tags: RevalidatedTags): void {
   const header = cacheControl(res);
   if (/no-store|private/.test(header)) return;
   const named = page && [everyPage, page.key, ...page.tags];
   const isStale = res.getHeader("x-nextjs-cache") === "STALE";
   if (!named || proxyRan || named.length > mostTagsOnAPage || (isOutdated(page, tags) && !isStale)) {
-    if (isNextjsLifetime(res)) res.setHeader("cache-control", recheck);
+    if (isNextjsLifetime(res)) res.setHeader("cache-control", alwaysRevalidate);
     else if (/max-?age|public/.test(header)) res.setHeader("cache-control", withLifetime(header, 0));
     return;
   }
@@ -99,7 +100,7 @@ export function createClear(cdn: Cdn | undefined, waitUntil: (work: Promise<unkn
   let clearing: Promise<void> | undefined;
 
   const clearWaiting = async (cdn: Cdn) => {
-    await wait(mergeFor);
+    await wait(mergeWindow);
     while (waiting.size > 0) {
       const tags = waiting.size > mostTagsAtOnce ? [everyPage] : [...waiting];
       waiting.clear();

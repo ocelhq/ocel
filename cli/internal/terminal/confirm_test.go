@@ -19,7 +19,7 @@ var shop = provider.ProjectID{Name: "shop", Environment: "production"}
 var web = []resource.Resource{resource.New("aws:lambda:Function", "ocel-web")}
 
 func TestOnlyTypingTheNameConfirms(t *testing.T) {
-	someoneIsThere(t)
+	fakeTerminal(t)
 	for typed, want := range map[string]failure.Code{
 		"shop\n":   "",
 		" shop \n": "",
@@ -50,7 +50,7 @@ func TestWithoutATerminalNothingIsConfirmedButItIsListed(t *testing.T) {
 }
 
 func TestAnInterruptEndsTheQuestion(t *testing.T) {
-	someoneIsThere(t)
+	fakeTerminal(t)
 	silent, _ := io.Pipe()
 	var out strings.Builder
 	screen := Open(&out)
@@ -66,7 +66,7 @@ func TestAnInterruptEndsTheQuestion(t *testing.T) {
 	}
 }
 
-func someoneIsThere(t *testing.T) {
+func fakeTerminal(t *testing.T) {
 	t.Helper()
 	real := canAnswer
 	canAnswer = func(io.Reader) bool { return true }
@@ -74,7 +74,7 @@ func someoneIsThere(t *testing.T) {
 }
 
 func TestWhatWasListedIsNotRepeatedUnlessTheDestroyStopped(t *testing.T) {
-	someoneIsThere(t)
+	fakeTerminal(t)
 	for _, tc := range []struct {
 		fail   error
 		repeat bool
@@ -98,7 +98,7 @@ func TestWhatWasListedIsNotRepeatedUnlessTheDestroyStopped(t *testing.T) {
 }
 
 func TestResourcesAreMutedUnderAStepButNotWhenAskedAbout(t *testing.T) {
-	someoneIsThere(t)
+	fakeTerminal(t)
 	var out strings.Builder
 	screen := Open(&out)
 	screen.colour = true

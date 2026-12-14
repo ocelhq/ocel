@@ -52,7 +52,7 @@ func Run(ctx context.Context, command Command) (err error) {
 	stopped := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		defer close(stopped)
-		askTreeToStop(cmd)
+		terminateTree(cmd)
 		waitForTree(cmd, stopGracePeriod)
 		killTree(cmd)
 	})

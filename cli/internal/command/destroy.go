@@ -13,7 +13,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/resource"
 )
 
-func newDestroyCmd(s *session) *cobra.Command {
+func newDestroyCmd(inv *invocation) *cobra.Command {
 	var providerID string
 	var yes bool
 
@@ -21,7 +21,7 @@ func newDestroyCmd(s *session) *cobra.Command {
 		Use:   "destroy",
 		Short: "Permanently destroy the project in the current directory",
 		Args:  noArgs,
-		RunE: s.count(func(cmd *cobra.Command) error {
+		RunE: inv.withTelemetry(func(cmd *cobra.Command) error {
 			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
 			if err != nil {
 				return err
@@ -30,14 +30,14 @@ func newDestroyCmd(s *session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			s.counted.Provider = p.Provider.ID
+			inv.usage.Provider = p.Provider.ID
 			confirm := func(ctx context.Context, id provider.ProjectID, resources []resource.Resource) error {
 				if yes {
 					return nil
 				}
-				return s.screen.ConfirmDestroy(ctx, cmd.InOrStdin(), id, resources)
+				return inv.screen.ConfirmDestroy(ctx, cmd.InOrStdin(), id, resources)
 			}
-			return s.inRun(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
+			return inv.runWithProvider(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
 				return nil, destroy.Run(ctx, destroy.Options{
 					Project:    p,
 					Provider:   provider,
