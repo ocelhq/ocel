@@ -8,72 +8,39 @@
 <h1 align="center">ocel</h1>
 
 <p align="center">
-  Deploy your app to your own AWS.
+  Deploy any app to your own AWS. One command, no config.
   <br>
-  <a href="https://ocel.dev/docs">Docs</a> ·
-  <a href="https://github.com/ocelhq/ocel/issues">Issues</a>
+  <a href="https://ocel.dev/docs">Docs</a>
 </p>
-
-> [!WARNING]
-> Ocel is in alpha, so expect bugs. If you hit one, [open an issue](https://github.com/ocelhq/ocel/issues).
-
-Run one command in your project. Ocel builds the app, puts it on AWS Lambda and gives you its URL. There's no config to write.
-
-## What this version does
-
-- Deploys Next.js 16.2 and later, Express and NestJS, alone or in a monorepo.
-- Runs Next.js with its caching, streaming, image optimization, `proxy.ts` and edge runtime, behind CloudFront.
-- Gives your app the variables in `.env` and `.env.production`.
-- Checks that a release answers before it goes live. If it doesn't, the old one stays live.
-- Deletes the app with its URL, releases and logs in one command.
-
-It doesn't do custom domains, preview environments, rollbacks or databases yet, and AWS is the only place it deploys to.
-
-## Install
 
 ```sh
 npm install -g @ocel/cli
-```
-
-Or, without npm, on macOS and Linux:
-
-```sh
-curl -fsSL https://ocel.dev/install.sh | sh
-brew install --cask ocelhq/tap/ocel
-```
-
-## Deploy
-
-You need Node.js 24 and an AWS account you're signed in to on this machine.
-
-```sh
 cd my-app
 ocel deploy -p aws
 ```
 
-To delete it, run `ocel destroy -p aws`.
+Ocel works out what your app is, builds it, runs it in your AWS account and prints its URL. It's all yours: the app, the account and the bill.
 
-The [docs](https://ocel.dev/docs) say what each framework supports and what Ocel creates in your account.
+It's early, so expect bugs. [Tell us](https://github.com/ocelhq/ocel/issues) when you hit one.
+
+## Docs
+
+[ocel.dev/docs](https://ocel.dev/docs) has the other ways to install it, what it deploys today, and what it creates in your account.
 
 ## Telemetry
 
-Ocel sends anonymous usage data: which command ran, and whether it worked. [This page](https://ocel.dev/telemetry) lists every field. `OCEL_TELEMETRY=0` turns it off.
+Ocel collects anonymous usage data. [See what, and how to turn it off](https://ocel.dev/telemetry).
 
-## Work on Ocel
-
-[mise](https://mise.jdx.dev) installs the tools this repository uses.
+## Contributing
 
 ```sh
-mise install
-mise run build     # builds ./bin/ocel
-mise run check     # runs every lint and test that needs no AWS account
-mise run package   # builds the archives a release would publish, in ./dist
+mise install       # installs the tools, see https://mise.jdx.dev
+mise run oc        # builds ocel to ./dist/bin/oc
+mise run check     # runs the lints and tests
 ```
 
-When a change is one users will notice, run `changie new` and commit the file it writes.
+When users will notice a change, add it to the changelog with `changie new`.
 
-To release, run the [Prepare release](https://github.com/ocelhq/ocel/actions/workflows/prepare-release.yml) workflow and merge the pull request it opens. That publishes to GitHub, npm and Homebrew. A release candidate goes to GitHub and to `@ocel/cli@next`, and leaves Homebrew alone.
-
-## Licence
+## License
 
 [Apache 2.0](LICENSE)

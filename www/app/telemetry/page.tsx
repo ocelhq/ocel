@@ -116,10 +116,6 @@ const everyEventFields = [
     name: "install_method",
     meaning: "Whether you installed Ocel with npm",
   },
-  {
-    name: "$geoip_disable",
-    meaning: "Always true. It tells PostHog not to look up your location",
-  },
 ];
 
 const example = `{
@@ -129,7 +125,6 @@ const example = `{
   "timestamp": "2026-12-14T03:16:21.911Z",
   "options": { "process_person_profile": false },
   "properties": {
-    "$geoip_disable": true,
     "agent": "",
     "arch": "arm64",
     "ci": "",
@@ -217,13 +212,14 @@ export default function Telemetry() {
             and apps.
           </p>
           <p>
-            Ocel keeps events on your machine until it can send them, up to 1 MB, in your user cache directory. We store
-            them in <a href="https://posthog.com">PostHog</a>. It sees your IP address when an event arrives, as any
-            server does, and each event tells it not to look up your location.
+            We store events in <a href="https://posthog.com">PostHog</a>, without your location.
           </p>
 
           <h2 id="turn-off">How to turn it off</h2>
           <CodeBlock>export OCEL_TELEMETRY=0</CodeBlock>
+          <p>
+            <code>DO_NOT_TRACK=1</code> turns it off too.
+          </p>
         </div>
       </main>
       <SiteFooter />

@@ -208,9 +208,10 @@ func TestTheTelemetryPageListsEveryPropertyThatIsSent(t *testing.T) {
 	runOcel(t, "deploy", "-p", "fake")
 
 	sent := map[string]bool{}
+	const tellsPostHogToIgnoreTheLocation = "$geoip_disable"
 	for _, event := range server.waitFor(t, 2) {
 		for property := range event.Properties {
-			sent[property] = true
+			sent[property] = property != tellsPostHogToIgnoreTheLocation
 		}
 	}
 	listed := map[string]bool{}
@@ -220,8 +221,8 @@ func TestTheTelemetryPageListsEveryPropertyThatIsSent(t *testing.T) {
 			t.Errorf("the page lists %s, which isn't sent", row[1])
 		}
 	}
-	for property := range sent {
-		if !listed[property] {
+	for property, mustBeListed := range sent {
+		if mustBeListed && !listed[property] {
 			t.Errorf("%s is sent, and the page doesn't list it", property)
 		}
 	}

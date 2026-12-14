@@ -1,6 +1,6 @@
 # @ocel/cli
 
-Deploy a Next.js, Express or NestJS app to your own AWS account.
+Deploy any app to your own AWS. One command, no config.
 
 ```sh
 npm install -g @ocel/cli
