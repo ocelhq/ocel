@@ -26,7 +26,11 @@ const (
 	eventKind = "event"
 )
 
-var kinds = []string{webKind, eventKind}
+var (
+	kinds = []string{webKind, eventKind}
+
+	maxVariableKilobytes = map[string]int{webKind: webfunction.MaxVariableKilobytes, eventKind: eventfunction.MaxVariableKilobytes}
+)
 
 var Definition = provider.Definition{Computes: []provider.Compute{provider.Serverless}, Open: Open}
 
@@ -98,6 +102,9 @@ func (p *Provider) FindProject(ctx context.Context, project provider.ProjectID) 
 func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (provider.Release, error) {
 	kind, err := p.chooseKind(ctx, build)
 	if err != nil {
+		return provider.Release{}, err
+	}
+	if err := compute.CheckVariables(build, maxVariableKilobytes[kind]); err != nil {
 		return provider.Release{}, err
 	}
 	output, err := buildoutput.Read(build.Dir)

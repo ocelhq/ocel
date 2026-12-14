@@ -116,12 +116,23 @@ func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Bu
 	defer end(&err)
 	progress.Note(ctx, "compute: %s", app.Compute)
 	progress.Note(ctx, "framework: %s (%s)", app.Framework.Name, app.Evidence)
-	outputDir := dotocel.Output(opts.Project.Dir, app.ID.Name)
-	release := newReleaseID()
-	if err := build.Run(ctx, app.Builder, build.App{Dir: app.Dir, Entrypoint: app.Entrypoint, Release: release}, outputDir); err != nil {
+	variables, err := readVariables(ctx, app)
+	if err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Release: release, Dir: outputDir}, nil
+	outputDir := dotocel.Output(opts.Project.Dir, app.ID.Name)
+	release := newReleaseID()
+	if err := build.Run(ctx, app.Builder, build.App{Dir: app.Dir, Entrypoint: app.Entrypoint, Release: release, Variables: variables}, outputDir); err != nil {
+		return provider.Build{}, err
+	}
+	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Release: release, Variables: variables, Dir: outputDir}, nil
+}
+
+func readVariables(ctx context.Context, app project.App) (map[string]string, error) {
+	if app.Framework.Variables == nil {
+		return nil, nil
+	}
+	return app.Framework.Variables(ctx, app.Dir, app.ID.Project.Environment)
 }
 
 func newReleaseID() string {

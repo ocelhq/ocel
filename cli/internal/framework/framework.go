@@ -8,6 +8,7 @@ type Framework struct {
 	ID         ID
 	Name       string
 	Serverless build.Builder
+	Variables  build.VariablesReader
 
 	supersedes []ID
 	detect     detector

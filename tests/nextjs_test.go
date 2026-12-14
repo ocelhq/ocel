@@ -42,6 +42,8 @@ func deploysNextjs(t *testing.T, ocel string) {
 		t.Fatal(err)
 	}
 	configure(t, dir, "nextjs")
+	write(t, filepath.Join(dir, ".env"), "GREETING=left out")
+	write(t, filepath.Join(dir, ".env.production"), "GREETING=\"it's $NAME\"\nNAME=ocel")
 	run(t, dir, "npm", "ci")
 	t.Cleanup(func() { run(t, dir, ocel, "destroy", "--yes") })
 
@@ -60,6 +62,7 @@ func deploysNextjs(t *testing.T, ocel string) {
 	if !strings.Contains(posted, `"bytes":5`) {
 		t.Errorf("the app received %s, want 5 bytes", posted)
 	}
+	wantBody(t, address+"/api/greeting", "it's ocel")
 	streams(t, address+"/stream")
 	finishesAfterAnswering(t, address+"/api/after")
 

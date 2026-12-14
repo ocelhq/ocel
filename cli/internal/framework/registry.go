@@ -19,6 +19,7 @@ var registry = []Framework{
 		ID:         "nextjs",
 		Name:       "Next.js",
 		Serverless: node.Nextjs(),
+		Variables:  node.NextjsVariables,
 		supersedes: nodeServers,
 		detect: anyOf(
 			dependsOn("next"),
@@ -30,12 +31,13 @@ var registry = []Framework{
 	{ID: "astro", Name: "Astro", supersedes: nodeServers, detect: dependsOn("astro")},
 	{ID: "react-router", Name: "React Router", supersedes: nodeServers, detect: dependsOn("@react-router/dev")},
 	{ID: "tanstack-start", Name: "TanStack Start", supersedes: nodeServers, detect: dependsOn("@tanstack/react-start", "@tanstack/solid-start")},
-	{ID: "nestjs", Name: "NestJS", Serverless: node.Nest(), supersedes: nodeServers, detect: importedByEntrypoint("@nestjs/core", nestEntrypoints)},
+	{ID: "nestjs", Name: "NestJS", Serverless: node.Nest(), Variables: node.Variables, supersedes: nodeServers, detect: importedByEntrypoint("@nestjs/core", nestEntrypoints)},
 
 	{
 		ID:         "express",
 		Name:       "Express",
 		Serverless: node.Express(serverEntrypoints),
+		Variables:  node.Variables,
 		supersedes: []ID{"node"},
 		detect:     importedByEntrypoint("express", serverEntrypoints),
 	},

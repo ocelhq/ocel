@@ -40,7 +40,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		return buildoutput.Output{}, err
 	}
 	if dir.Package.Scripts["build"] != "" {
-		if err := runBuildScript(ctx, in.AppDir, nil); err != nil {
+		if err := runBuildScript(ctx, in); err != nil {
 			return buildoutput.Output{}, err
 		}
 	}
@@ -99,12 +99,5 @@ func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, erro
 func warnAboutWhatIsLeftOut(ctx context.Context, dir source.Dir) {
 	if info, err := os.Stat(filepath.Join(dir.Path, "public")); err == nil && info.IsDir() {
 		progress.Warn(ctx, "public/ left out: static files aren't supported yet")
-	}
-	warnAboutEnvFiles(ctx, dir)
-}
-
-func warnAboutEnvFiles(ctx context.Context, dir source.Dir) {
-	if found := dir.Existing([]string{".env", ".env.production"}); len(found) > 0 {
-		progress.Warn(ctx, "%s left out: environment variables aren't supported yet", strings.Join(found, " and "))
 	}
 }

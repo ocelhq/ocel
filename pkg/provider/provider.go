@@ -28,6 +28,7 @@ type Build struct {
 	Repository Repository
 	Release    string
 	Dir        string
+	Variables  map[string]string
 }
 
 type Release struct {

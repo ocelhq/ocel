@@ -8,6 +8,7 @@ One meaning per word, in code, messages and pull requests.
 | **app** | one deployable program in a project; today a project has one, named after it |
 | **repository** | the git repository and the directory in it that a project was last deployed from; a note on the project, not its identity |
 | **environment** | a separately deployed copy of a project; today, only `production` |
+| **variable** | a name and value an app reads while it runs, from its `.env` files; a release keeps the ones it was created with |
 | **compute** | what an app runs on, `serverless` or `container`; the provider says which it has, and compute picks the builder |
 | **framework** | what the app is written with, such as Express or NestJS |
 | **build** | what a builder produces for one app, on disk |

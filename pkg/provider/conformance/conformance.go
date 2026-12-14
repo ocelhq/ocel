@@ -13,15 +13,16 @@ import (
 )
 
 type Subject struct {
-	Context     context.Context
-	Provider    provider.Provider
-	App         provider.AppID
-	Compute     provider.Compute
-	BuildThat   func(t *testing.T, responds string) (dir string)
-	BrokenBuild func(t *testing.T) (dir string)
-	Get         func(t *testing.T, url string) (response string)
-	Observe     progress.Observer
-	Shared      []string
+	Context        context.Context
+	Provider       provider.Provider
+	App            provider.AppID
+	Compute        provider.Compute
+	BuildThat      func(t *testing.T, responds string) (dir string)
+	BuildThatReads func(t *testing.T, variable string) (dir string)
+	BrokenBuild    func(t *testing.T) (dir string)
+	Get            func(t *testing.T, url string) (response string)
+	Observe        progress.Observer
+	Shared         []string
 }
 
 func Run(t *testing.T, s Subject) {
@@ -162,6 +163,26 @@ func Run(t *testing.T, s Subject) {
 			wantResponse(t, url, "one")
 			promote(t, third)
 			wantResponse(t, url, "three")
+		}},
+		{"a release keeps the variables it was created with", func(t *testing.T) {
+			release := func(value string) provider.Release {
+				created, err := s.Provider.CreateRelease(s.Context, provider.Build{
+					App: s.App, Compute: s.Compute, Repository: repository, Dir: s.BuildThatReads(t, "GREETING"),
+					Variables: map[string]string{"GREETING": value, "EMPTY": ""},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return created
+			}
+			const tricky = "it's \"$HOME\" & \\n\nthé end="
+			older := release(tricky)
+			promote(t, older)
+			wantResponse(t, url, tricky)
+			promote(t, release("changed"))
+			wantResponse(t, url, "changed")
+			promote(t, older)
+			wantResponse(t, url, tricky)
 		}},
 		{"a destroyed app is gone from its project, and destroying it again is fine", func(t *testing.T) {
 			for range 2 {

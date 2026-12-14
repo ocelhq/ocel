@@ -79,7 +79,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	}
 	a.repository = build.Repository
 	a.nextID++
-	created := release{id: strconv.Itoa(a.nextID), response: string(response)}
+	created := release{id: strconv.Itoa(a.nextID), response: os.Expand(string(response), func(name string) string { return build.Variables[name] })}
 	a.releases = append(a.releases, created)
 	return provider.Release{App: build.App, ID: created.id}, nil
 }

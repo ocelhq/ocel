@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,6 +26,8 @@ import (
 )
 
 const (
+	MaxVariableKilobytes = 4
+
 	functionType = "aws:lambda:Function"
 	urlType      = "aws:lambda:Url"
 
@@ -211,8 +212,7 @@ func (f *Functions) awaitUpdated(ctx context.Context, name string) error {
 }
 
 func environment(p compute.Package, secret string) *types.Environment {
-	variables := map[string]string{"AWS_LAMBDA_EXEC_WRAPPER": "/var/task/" + webAdapterPath, "NODE_ENV": "production"}
-	maps.Copy(variables, p.Environment)
+	variables := p.Variables(map[string]string{"AWS_LAMBDA_EXEC_WRAPPER": "/var/task/" + webAdapterPath})
 	if secret != "" {
 		variables[secretVariable] = secret
 	}

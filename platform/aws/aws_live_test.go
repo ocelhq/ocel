@@ -49,6 +49,9 @@ func TestConformance(t *testing.T) {
 				BuildThat: func(t *testing.T, responds string) string {
 					return buildoutputtest.Write(t, fmt.Sprintf(`module.exports = (request, response) => response.end(%q)`, responds))
 				},
+				BuildThatReads: func(t *testing.T, variable string) string {
+					return buildoutputtest.Write(t, fmt.Sprintf(`module.exports = (request, response) => response.end(process.env[%q])`, variable))
+				},
 				BrokenBuild: func(t *testing.T) string {
 					return buildoutputtest.Write(t, `throw new Error("the database is missing")`)
 				},

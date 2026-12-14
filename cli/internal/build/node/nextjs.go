@@ -60,7 +60,6 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	warnAboutEnvFiles(ctx, dir)
 	files, missing, err := swapForLinuxArm64(built.Files)
 	if err != nil {
 		return buildoutput.Output{}, err
@@ -125,8 +124,7 @@ func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
 		return nextjsBuild{}, err
 	}
 
-	env := append(os.Environ(), "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir, "NEXT_DEPLOYMENT_ID="+in.Release)
-	if err := runBuildScript(ctx, in.AppDir, env); err != nil {
+	if err := runBuildScript(ctx, in, "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir, "NEXT_DEPLOYMENT_ID="+in.Release); err != nil {
 		var refusal nextjsRefusal
 		if readJSON(filepath.Join(dir, "refusal.json"), &refusal) == nil {
 			return nextjsBuild{}, failure.New(failure.FrameworkUnsupported, "%s", refusal.Message).WithHint("%s", refusal.Hint)

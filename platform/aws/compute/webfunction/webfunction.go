@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,6 +26,8 @@ import (
 )
 
 const (
+	MaxVariableKilobytes = 32
+
 	functionType = "aws:lambda:WebFunction"
 	endpointType = "aws:lambda:WebFunctionEndpoint"
 
@@ -127,8 +128,6 @@ func (f *Functions) upload(ctx context.Context, p compute.Package) (account.Obje
 func uploadPrefix(app provider.AppID) string { return naming.UploadPrefix(app) + "web/" }
 
 func (f *Functions) revisionConfig(p compute.Package, object account.Object) *types.RevisionConfig {
-	environment := map[string]string{entrypointVar: compute.StartFile, "NODE_ENV": "production"}
-	maps.Copy(environment, p.Environment)
 	return &types.RevisionConfig{
 		BuildConfig: &types.BuildConfig{
 			CodeConfig:    &types.CodeConfig{S3Object: &types.S3Object{Bucket: &f.bucket.Name, Key: &object.Key, VersionId: &object.VersionID}},
@@ -136,7 +135,7 @@ func (f *Functions) revisionConfig(p compute.Package, object account.Object) *ty
 		},
 		ServiceConfig: &types.ServiceConfig{
 			ExecutionRoleArn:     &p.RoleARN,
-			EnvironmentVariables: environment,
+			EnvironmentVariables: p.Variables(map[string]string{entrypointVar: compute.StartFile}),
 			TimeoutSeconds:       aws.Int32(int32(p.Timeout())),
 			TelemetryConfig:      &types.TelemetryConfig{LoggingConfig: &types.LoggingConfig{SystemLogLevel: types.SystemLogLevelWarn}},
 		},

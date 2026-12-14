@@ -9,6 +9,8 @@ import (
 
 type Builder func(context.Context, Input) (buildoutput.Output, error)
 
+type VariablesReader func(ctx context.Context, dir, environment string) (map[string]string, error)
+
 type Input struct {
 	AppDir      string
 	FunctionDir string
@@ -16,12 +18,14 @@ type Input struct {
 	CacheDir    string
 	Entrypoint  string
 	Release     string
+	Variables   map[string]string
 }
 
 type App struct {
 	Dir        string
 	Entrypoint string
 	Release    string
+	Variables  map[string]string
 }
 
 func Run(ctx context.Context, builder Builder, app App, outputDir string) error {
@@ -35,6 +39,7 @@ func Run(ctx context.Context, builder Builder, app App, outputDir string) error 
 		CacheDir:    buildoutput.CacheDir(outputDir),
 		Entrypoint:  app.Entrypoint,
 		Release:     app.Release,
+		Variables:   app.Variables,
 	})
 	if err != nil {
 		return err

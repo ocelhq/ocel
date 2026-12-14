@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/process"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
@@ -20,14 +21,18 @@ func requireInstalled(program string) error {
 	return nil
 }
 
-func runBuildScript(ctx context.Context, dir string, env []string) (err error) {
+func runBuildScript(ctx context.Context, in build.Input, extra ...string) (err error) {
 	ctx, end := progress.Start(ctx, "npm run build")
 	defer end(&err)
 	if err := requireInstalled("npm"); err != nil {
 		return err
 	}
+	env := os.Environ()
+	for name, value := range in.Variables {
+		env = append(env, name+"="+value)
+	}
 	output := progress.NewOutput(ctx)
-	err = process.Run(ctx, process.Command{Args: []string{"npm", "run", "build"}, Dir: dir, Env: env, Stdout: output, Stderr: output})
+	err = process.Run(ctx, process.Command{Args: []string{"npm", "run", "build"}, Dir: in.AppDir, Env: append(env, extra...), Stdout: output, Stderr: output})
 	printed := output.Finish()
 	if err != nil {
 		return failure.New(failure.BuildFailed, "npm run build failed").WithHint(buildHint).WithOutput(printed).WithCause(err)

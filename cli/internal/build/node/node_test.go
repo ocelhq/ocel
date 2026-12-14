@@ -30,10 +30,15 @@ var installedExpress = files{
 
 func buildIn(t *testing.T, appDir string, builder build.Builder) (functionDir string, function buildoutput.Function, log string, err error) {
 	t.Helper()
+	return buildWith(t, appDir, builder, nil)
+}
+
+func buildWith(t *testing.T, appDir string, builder build.Builder, variables map[string]string) (functionDir string, function buildoutput.Function, log string, err error) {
+	t.Helper()
 	outputDir := dotocel.Output(appDir, "api")
 	var out strings.Builder
 	ctx := progress.WithObserver(t.Context(), func(e progress.Event) { fmt.Fprintln(&out, e.Text) })
-	if err := build.Run(ctx, builder, build.App{Dir: appDir}, outputDir); err != nil {
+	if err := build.Run(ctx, builder, build.App{Dir: appDir, Variables: variables}, outputDir); err != nil {
 		return "", buildoutput.Function{}, out.String(), err
 	}
 	output, err := buildoutput.Read(outputDir)
@@ -166,26 +171,21 @@ func TestOcelsOwnFilesAreLeftOut(t *testing.T) {
 	}
 }
 
-func TestStaticAndEnvFilesAreLeftOutWithAWarning(t *testing.T) {
+func TestStaticFilesAreLeftOutWithAWarning(t *testing.T) {
 	app := files{
-		"index.js":          `const path = require("path"); const fs = require("fs"); require("express"); fs.existsSync(path.join(__dirname, "public")); fs.existsSync(path.join(__dirname, ".env")); console.log("ok")`,
+		"index.js":          `const path = require("path"); const fs = require("fs"); require("express"); fs.existsSync(path.join(__dirname, "public")); console.log("ok")`,
 		"public/index.html": "",
-		".env":              "SECRET=1",
 	}
 	maps.Copy(app, installedExpress)
 	functionDir, _, log, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"public", ".env"} {
-		if _, err := os.Stat(filepath.Join(functionDir, name)); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s is in the function", name)
-		}
+	if _, err := os.Stat(filepath.Join(functionDir, "public")); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("public is in the function")
 	}
-	for _, want := range []string{"public/ left out", ".env left out"} {
-		if !strings.Contains(log, want) {
-			t.Errorf("the log does not say %q:\n%s", want, log)
-		}
+	if !strings.Contains(log, "public/ left out") {
+		t.Errorf("the log does not say public/ is left out:\n%s", log)
 	}
 }
 
