@@ -28,6 +28,18 @@ func start(t *testing.T, dir string) (context.Context, *Run) {
 	return progress.WithObserver(ctx, r.Observe), r
 }
 
+func TestTheDirectoryOfARunSaysWhichCommandRan(t *testing.T) {
+	dir := t.TempDir()
+	_, first := start(t, dir)
+	_, second := start(t, dir)
+	for _, r := range []*Run{first, second} {
+		r.End(nil)
+		if name := filepath.Base(filepath.Dir(r.LogFile)); !regexp.MustCompile(`^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_deploy(-02)?$`).MatchString(name) {
+			t.Errorf("the directory is called %s", name)
+		}
+	}
+}
+
 func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 	useFixedTimeZone(t)
 	ctx, r := start(t, t.TempDir())

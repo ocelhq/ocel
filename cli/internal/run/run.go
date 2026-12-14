@@ -36,7 +36,7 @@ func Start(ctx context.Context, projectDir, command string) (context.Context, *R
 	}
 	keepNewest(runs, runsToKeep-1)
 	now := time.Now()
-	dir, err := makeRunDir(runs, now)
+	dir, err := makeRunDir(runs, command, now)
 	if err != nil {
 		return ctx, nil, err
 	}
@@ -61,8 +61,8 @@ func (r *Run) End(err error) {
 	r.log.end(err)
 }
 
-func makeRunDir(runs string, now time.Time) (string, error) {
-	name := now.Format("2006-01-02_15-04-05")
+func makeRunDir(runs, command string, now time.Time) (string, error) {
+	name := now.Format("2006-01-02_15-04-05") + "_" + command
 	for attempt := 1; ; attempt++ {
 		dir := filepath.Join(runs, name)
 		if attempt > 1 {
