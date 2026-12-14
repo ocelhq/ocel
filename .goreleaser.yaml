@@ -1,0 +1,74 @@
+version: 2
+project_name: ocel
+
+before:
+  hooks:
+    - go generate ./...
+
+builds:
+  - main: ./cli/cmd/ocel
+    binary: ocel
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/ocelhq/ocel/cli/internal/telemetry.Key={{ envOrDefault "TELEMETRY_KEY" "" }}
+      - -X github.com/ocelhq/ocel/cli/internal/telemetry.Host={{ envOrDefault "TELEMETRY_HOST" "" }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+
+archives:
+  - name_template: "ocel_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info: { mtime: "{{ .CommitDate }}" }
+      - src: NOTICE
+        info: { mtime: "{{ .CommitDate }}" }
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Version }}-snapshot.{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  abbrev: 7
+  filters:
+    include:
+      - "^(feat|fix|perf)(\\([a-z0-9,/-]+\\))?!?: "
+  groups:
+    - title: New
+      regexp: "^feat"
+      order: 0
+    - title: Fixed
+      order: 1
+
+release:
+  github:
+    owner: ocelhq
+    name: ocel
+  prerelease: auto
+  make_latest: "{{ if .Prerelease }}false{{ else }}true{{ end }}"
+  replace_existing_artifacts: true
+
+homebrew_casks:
+  - name: ocel
+    description: Deploys apps to your own AWS account
+    homepage: https://ocel.dev
+    binaries: [ocel]
+    skip_upload: auto
+    commit_msg_template: "ocel {{ .Version }}"
+    repository:
+      owner: ocelhq
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/ocel"]
+          end

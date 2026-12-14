@@ -228,3 +228,4 @@ platform/aws/compute/eventfunction/webadapter/dist/*
 !platform/aws/compute/eventfunction/webadapter/dist/.gitkeep
 
 /bin/
+/dist/

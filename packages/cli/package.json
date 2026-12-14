@@ -1,0 +1,25 @@
+{
+  "name": "@ocel/cli",
+  "version": "0.0.0",
+  "description": "Deploys apps to your own AWS account",
+  "homepage": "https://ocel.dev",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ocelhq/ocel.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "bin": {
+    "ocel": "bin/ocel.js"
+  },
+  "files": [
+    "bin",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc"
+  }
+}

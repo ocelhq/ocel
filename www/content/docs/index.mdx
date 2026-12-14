@@ -12,10 +12,12 @@ It's in alpha. Today it deploys [Next.js](/docs/frameworks/nextjs), [Express](/d
 You need Node.js 24 and an AWS account you're signed in to on this machine. Ocel uses the same profile and region as the `aws` command, so `AWS_PROFILE` and `AWS_REGION` apply.
 
 ```bash
-npm install -g ocel
+npm install -g @ocel/cli
 cd my-app
 ocel deploy -p aws
 ```
+
+Ocel runs on macOS and Linux. On Windows, use WSL. To install it without npm, run `curl -fsSL https://ocel.dev/install.sh | sh` or `brew install --cask ocelhq/tap/ocel`.
 
 The last line it prints is your app's URL. Run the same command to deploy again, and the URL stays the same.
 

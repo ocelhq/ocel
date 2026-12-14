@@ -106,7 +106,7 @@ export default async function Home() {
               gives you its URL. There's no config to write, and you pay AWS, not us.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <CopyCommand command="npm install -g ocel" />
+              <CopyCommand command="npm install -g @ocel/cli" />
               <Link
                 href="/docs"
                 className="border-[1.5px] border-foreground bg-foreground px-5 py-3 text-center text-[15px] font-semibold text-background transition-opacity hover:opacity-85"

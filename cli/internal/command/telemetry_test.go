@@ -94,6 +94,9 @@ func TestAFailureIsCountedByItsCodeAndStepAndNothingOfTheApp(t *testing.T) {
 	if got["succeeded"] != false || got["error_code"] != "build_failed" || got["failed_step"] != "npm run build" {
 		t.Errorf("got %v", got)
 	}
+	if took, _ := got["duration_ms"].(float64); took < 1 {
+		t.Errorf("a build that ran npm took %v ms", got["duration_ms"])
+	}
 	raw, _ := json.Marshal(*events)
 	for _, private := range []string{"secret", here, "exit status"} {
 		if strings.Contains(string(raw), private) {

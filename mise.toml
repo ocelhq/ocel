@@ -1,6 +1,9 @@
 [tools]
 go = "1.27.5"
 golangci-lint = "2.16.0"
+goreleaser = "2.18.2"
+actionlint = "1.7.12"
+shellcheck = "0.11.0"
 node = "24"
 pnpm = "11.10.0"
 
@@ -17,6 +20,10 @@ description = "Build ./bin/ocel"
 depends = ["generate"]
 run = "go build -o bin/ocel ./cli/cmd/ocel"
 
+[tasks.package]
+description = "Build the archives a release would publish, in ./dist"
+run = ["pnpm install --frozen-lockfile", "goreleaser release --snapshot --clean"]
+
 [tasks.check]
 description = "Lint, test, and compile for every system ocel runs on"
 depends = ["lint", "test", "compile"]
@@ -24,7 +31,7 @@ depends = ["lint", "test", "compile"]
 [tasks.lint]
 description = "Check formatting and lint rules"
 depends = ["generate"]
-run = ["golangci-lint fmt --diff", "golangci-lint run", "pnpm run lint"]
+run = ["golangci-lint fmt --diff", "golangci-lint run", "pnpm run lint", "actionlint", "shellcheck www/public/install.sh"]
 
 [tasks.test]
 description = "Run every test that needs no cloud account"
