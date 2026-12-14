@@ -8,6 +8,9 @@ shellcheck = "0.11.0"
 node = "24"
 pnpm = "11.10.0"
 
+[env]
+_.path = "{{config_root}}/dist/bin"
+
 [tasks.setup]
 description = "Check commit messages in this clone"
 run = "git config core.hooksPath .githooks"
@@ -16,10 +19,21 @@ run = "git config core.hooksPath .githooks"
 description = "Build what the ocel binary embeds"
 run = ["pnpm install --frozen-lockfile", "go generate ./..."]
 
-[tasks.oc]
-description = "Build ocel from this checkout to ./dist/bin/oc, to run from anywhere as oc"
+[tasks.build]
+description = "Build ./bin/ocel"
 depends = ["generate"]
-run = "go build -o dist/bin/oc ./cli/cmd/ocel"
+run = "go build -o bin/ocel ./cli/cmd/ocel"
+
+[tasks.oc]
+description = "Build ocel from this checkout, runnable as oc"
+depends = ["build"]
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p dist/bin
+printf '#!/bin/sh\nexec %q "$@"\n' "$PWD/bin/ocel" > dist/bin/oc
+chmod +x dist/bin/oc
+'''
 
 [tasks.package]
 description = "Build the archives a release would publish, in ./dist"
@@ -51,7 +65,7 @@ run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
 
 [tasks."test:apps"]
 description = "Deploy the apps in tests/apps to the AWS account you are signed in to, and remove them"
-depends = ["oc"]
+depends = ["build"]
 run = "go test -tags aws -count=1 -timeout 45m -v ./tests"
 
 [tasks."test:nextjs"]

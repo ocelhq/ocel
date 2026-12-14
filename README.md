@@ -35,7 +35,7 @@ Ocel collects anonymous usage data. [See what, and how to turn it off](https://o
 
 ```sh
 mise install       # installs the tools, see https://mise.jdx.dev
-mise run oc        # builds ocel to ./dist/bin/oc
+mise run oc        # builds this checkout, to run as oc
 mise run check     # runs the lints and tests
 ```
 

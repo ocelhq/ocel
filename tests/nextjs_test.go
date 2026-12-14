@@ -22,7 +22,7 @@ var (
 )
 
 func TestNextjsAppDeploysToAWS(t *testing.T) {
-	ocel, err := filepath.Abs("../dist/bin/oc")
+	ocel, err := filepath.Abs("../bin/ocel")
 	if err != nil {
 		t.Fatal(err)
 	}
