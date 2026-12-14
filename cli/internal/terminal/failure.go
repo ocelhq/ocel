@@ -45,6 +45,11 @@ func wasInterrupted(err error) bool {
 	return errors.Is(err, interrupt.Err) || errors.Is(err, context.Canceled)
 }
 
+func Code(err error) failure.Code {
+	code, _, _ := describe(err)
+	return code
+}
+
 func describe(err error) (code failure.Code, hint, output string) {
 	var known *failure.Error
 	isKnown := errors.As(err, &known)

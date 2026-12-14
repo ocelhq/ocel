@@ -25,8 +25,18 @@ const (
 
 type Step struct {
 	Name    string
+	Format  string
 	Parent  *Step
 	Started time.Time
+}
+
+func (s *Step) IsIn(ancestor *Step) bool {
+	for ; s != nil; s = s.Parent {
+		if s == ancestor {
+			return true
+		}
+	}
+	return false
 }
 
 type Event struct {
@@ -51,7 +61,7 @@ func WithObserver(ctx context.Context, observe Observer) context.Context {
 }
 
 func Start(ctx context.Context, format string, args ...any) (_ context.Context, end func(*error)) {
-	step := &Step{Name: fmt.Sprintf(format, args...), Parent: current(ctx), Started: time.Now()}
+	step := &Step{Name: fmt.Sprintf(format, args...), Format: format, Parent: current(ctx), Started: time.Now()}
 	ctx, span := tracing.Start(context.WithValue(ctx, stepKey{}, step), step.Name)
 	emit(ctx, StepStarted, step.Name, nil)
 	return ctx, func(result *error) {
