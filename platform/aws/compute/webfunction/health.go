@@ -61,13 +61,14 @@ func (f *Functions) checkHealth(ctx context.Context, p compute.Package, revision
 			return ctx.Err()
 		}
 		if err == nil {
-			switch errorType := response.Header.Get(errorTypeHeader); {
-			case errorType == "" && response.StatusCode != http.StatusForbidden:
+			errorType := response.Header.Get(errorTypeHeader)
+			switch {
+			case appAnswered(response):
 				return nil
 			case appFailed(errorType):
 				return f.unhealthy(ctx, app, revision, errorType, started)
 			}
-			err = fmt.Errorf("AWS answered %s %s", response.Status, response.Header.Get(errorTypeHeader))
+			err = fmt.Errorf("AWS answered %s %s", response.Status, errorType)
 		}
 		if time.Since(started) > healthTimeout {
 			return failure.New(failure.PlatformUnavailable, "can't reach the new release of %s", app).WithHint("try again in a minute").WithCause(err)
@@ -76,6 +77,11 @@ func (f *Functions) checkHealth(ctx context.Context, p compute.Package, revision
 			return err
 		}
 	}
+}
+
+func appAnswered(response *http.Response) bool {
+	fromApp := response.StatusCode != http.StatusForbidden || response.Header.Get(logStreamHeader) != ""
+	return fromApp && response.Header.Get(errorTypeHeader) == ""
 }
 
 func appFailed(errorType string) bool {

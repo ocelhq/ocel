@@ -1,6 +1,9 @@
 package webfunction
 
-import "testing"
+import (
+	"net/http"
+	"testing"
+)
 
 func TestAppLineKeepsOnlyWhatTheAppWrote(t *testing.T) {
 	for line, want := range map[string]string{
@@ -20,6 +23,26 @@ func TestAppFailedCoversThrowingAndExiting(t *testing.T) {
 	for errorType, want := range map[string]bool{"Application.InitCodeError": true, "Runtime.ExitError": true, "Service.Throttled": false, "": false} {
 		if got := appFailed(errorType); got != want {
 			t.Errorf("appFailed(%q) = %v", errorType, got)
+		}
+	}
+}
+
+func TestAppAnsweredTellsTheAppsOwnForbiddenFromAWSs(t *testing.T) {
+	stream := http.Header{logStreamHeader: {"2026/12/14/[rev-1]abc"}}
+	for name, c := range map[string]struct {
+		status int
+		header http.Header
+		want   bool
+	}{
+		"the app's page":        {http.StatusOK, stream, true},
+		"the app's error":       {http.StatusInternalServerError, stream, true},
+		"the app's forbidden":   {http.StatusForbidden, stream, true},
+		"AWS's forbidden":       {http.StatusForbidden, http.Header{}, false},
+		"a failure AWS names":   {http.StatusBadGateway, http.Header{errorTypeHeader: {"Service.Throttled"}}, false},
+		"an app that can't run": {http.StatusBadGateway, http.Header{errorTypeHeader: {"Runtime.ExitError"}, logStreamHeader: stream[logStreamHeader]}, false},
+	} {
+		if got := appAnswered(&http.Response{StatusCode: c.status, Header: c.header}); got != c.want {
+			t.Errorf("%s: appAnswered = %v, want %v", name, got, c.want)
 		}
 	}
 }
