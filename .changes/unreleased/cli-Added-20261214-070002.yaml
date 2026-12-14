@@ -1,0 +1,4 @@
+component: cli
+kind: Added
+body: 'The app and its build read the variables in `.env` and `.env.production`.'
+time: 2026-12-14T07:00:02+03:00

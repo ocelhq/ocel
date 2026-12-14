@@ -133,7 +133,7 @@ const example = `{
     "agent": "",
     "arch": "arm64",
     "ci": "",
-    "cli_version": "v0.1.0",
+    "cli_version": "v0.0.6",
     "command": "deploy",
     "duration_ms": 31200,
     "error_code": "build_failed",

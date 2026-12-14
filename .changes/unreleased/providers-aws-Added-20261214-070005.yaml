@@ -1,0 +1,4 @@
+component: providers/aws
+kind: Added
+body: 'A release goes live only after it answers a request. If it fails, the one before stays live.'
+time: 2026-12-14T07:00:05+03:00

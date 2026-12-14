@@ -1,0 +1,4 @@
+component: cli
+kind: Added
+body: '`ocel destroy -p aws` deletes the app with its URL, releases and logs.'
+time: 2026-12-14T07:00:01+03:00

@@ -1,11 +1,11 @@
-name: Release
+name: Binaries
 
 on:
   push:
     tags: ["v*"]
 
 concurrency:
-  group: release
+  group: binaries
   cancel-in-progress: false
 
 permissions: {}
@@ -50,7 +50,7 @@ jobs:
           owner: ocelhq
           repositories: homebrew-tap
           permission-contents: write
-      - run: goreleaser release --clean
+      - run: goreleaser release --clean --release-notes ".changes/$GITHUB_REF_NAME.md"
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_TOKEN: ${{ steps.tap.outputs.token }}

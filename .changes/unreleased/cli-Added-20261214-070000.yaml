@@ -1,0 +1,4 @@
+component: cli
+kind: Added
+body: '`ocel deploy -p aws` finds the framework, builds the app, deploys it to your AWS account and prints its URL. There is no config to write.'
+time: 2026-12-14T07:00:00+03:00

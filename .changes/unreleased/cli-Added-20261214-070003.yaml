@@ -1,0 +1,4 @@
+component: cli
+kind: Added
+body: 'Runs on macOS, Linux and Windows. Install it with npm, or on macOS and Linux with Homebrew or a script.'
+time: 2026-12-14T07:00:03+03:00
