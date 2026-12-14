@@ -39,6 +39,7 @@ func TestReadRefusesABrokenOutput(t *testing.T) {
 		"a handler that is missing":      {Function{Handler: "index.js"}, "no handler"},
 		"a handler outside the function": {Function{Handler: "../index.js"}, "outside the function"},
 		"a directory outside it":         {Function{Handler: "index.js", WorkingDirectory: "../.."}, "outside the function"},
+		"a link to outside it":           {Function{Handler: "index.js", Links: map[string]string{"node_modules/x": "../../x"}}, "outside the function"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

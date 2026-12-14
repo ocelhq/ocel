@@ -15,9 +15,17 @@ export function fakeRelease(program = `#!/bin/sh\necho "ocel ${version} $*"\n`) 
   const work = scratch();
   writeFileSync(join(work, "ocel"), program);
   chmodSync(join(work, "ocel"), 0o755);
-  const lines = ["darwin_arm64", "darwin_amd64", "linux_arm64", "linux_amd64"].map((target) => {
-    const name = `ocel_${version}_${target}.tar.gz`;
-    execFileSync("tar", ["-czf", join(dir, name), "-C", work, "ocel"]);
+  writeFileSync(join(work, "ocel.exe"), "");
+  const lines = [
+    "darwin_arm64.tar.gz",
+    "darwin_amd64.tar.gz",
+    "linux_arm64.tar.gz",
+    "linux_amd64.tar.gz",
+    "windows_amd64.zip",
+  ].map((target) => {
+    const name = `ocel_${version}_${target}`;
+    if (target.endsWith(".zip")) execFileSync("zip", ["-q", join(dir, name), "ocel.exe"], { cwd: work });
+    else execFileSync("tar", ["-czf", join(dir, name), "-C", work, "ocel"]);
     return `${createHash("sha256")
       .update(readFileSync(join(dir, name)))
       .digest("hex")}  ${name}\n`;

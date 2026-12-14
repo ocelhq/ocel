@@ -146,7 +146,8 @@ func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
 }
 
 func writeNextjs(in build.Input, built nextjsBuild) (buildoutput.Output, error) {
-	if err := copyFiles(built.Files, built.Root, in.FunctionDir); err != nil {
+	links, err := copyFiles(built.Files, built.Root, in.FunctionDir)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
 	server, err := nextjsruntime.Server()
@@ -162,10 +163,11 @@ func writeNextjs(in build.Input, built nextjsBuild) (buildoutput.Output, error) 
 	}
 
 	output := buildoutput.Output{Function: nodeFunction(filepath.Join(built.RuntimeDir, "server.mjs"), relative(built.Root, in.AppDir))}
+	output.Function.Links = links
 	output.Function.MaxDuration = built.MaxDuration
 	output.Edge = built.Edge
 	for _, file := range built.StaticFiles {
-		if err := copyFile(file.File, filepath.Join(in.StaticDir, filepath.FromSlash(file.Path)), built.Root); err != nil {
+		if err := copyFile(file.File, filepath.Join(in.StaticDir, filepath.FromSlash(file.Path))); err != nil {
 			return buildoutput.Output{}, err
 		}
 		output.Static = append(output.Static, buildoutput.StaticFile{Path: file.Path, ContentType: file.Type})

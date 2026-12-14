@@ -25,14 +25,12 @@ Run one command in a Next.js, Express or NestJS project. Ocel builds the app, pu
 npm install -g @ocel/cli
 ```
 
-Or, without npm:
+Or, without npm, on macOS and Linux:
 
 ```sh
 curl -fsSL https://ocel.dev/install.sh | sh
 brew install --cask ocelhq/tap/ocel
 ```
-
-It runs on macOS and Linux. On Windows, use WSL.
 
 ## Deploy
 

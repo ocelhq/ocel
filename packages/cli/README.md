@@ -7,4 +7,4 @@ npm install -g @ocel/cli
 ocel deploy -p aws
 ```
 
-It runs on macOS and Linux. On Windows, use WSL. The docs are at [ocel.dev](https://ocel.dev/docs).
+It runs on macOS, Linux and Windows. The docs are at [ocel.dev](https://ocel.dev/docs).

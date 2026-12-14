@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 
 import { breakChecksums, fakeRelease, scratch, version } from "../fakerelease.ts";
 
+const skip = process.platform === "win32" && "it runs shell scripts";
 const script = join(import.meta.dirname, "../../../www/public/install.sh");
 
 const install = (releases: string, { home = scratch(), path = "" } = {}) => {
@@ -22,14 +23,14 @@ const install = (releases: string, { home = scratch(), path = "" } = {}) => {
   return { stdout, stderr, status, binary: join(home, ".local/bin/ocel") };
 };
 
-test("install.sh installs an ocel that runs, and says how to reach it", () => {
+test("install.sh installs an ocel that runs, and says how to reach it", { skip }, () => {
   const { stdout, stderr, status, binary } = install(fakeRelease().releases);
   assert.equal(status, 0, stderr);
   assert.equal(execFileSync(binary, ["--version"], { encoding: "utf8" }), `ocel ${version} --version\n`);
   assert.match(stdout, /export PATH=/);
 });
 
-test("install.sh replaces the ocel it installed before", () => {
+test("install.sh replaces the ocel it installed before", { skip }, () => {
   const home = scratch();
   const path = join(home, ".local/bin");
   install(fakeRelease("#!/bin/sh\necho old\n").releases, { home });
@@ -38,7 +39,7 @@ test("install.sh replaces the ocel it installed before", () => {
   assert.equal(stdout, `Installed ocel ${version} in ${path}\n`);
 });
 
-test("install.sh names another ocel that the shell finds first", () => {
+test("install.sh names another ocel that the shell finds first", { skip }, () => {
   const other = scratch();
   mkdirSync(other, { recursive: true });
   writeFileSync(join(other, "ocel"), "#!/bin/sh\n");
@@ -47,7 +48,7 @@ test("install.sh names another ocel that the shell finds first", () => {
   assert.match(stdout, new RegExp(`another ocel first: ${other}/ocel`));
 });
 
-test("install.sh installs nothing when the checksum is wrong", () => {
+test("install.sh installs nothing when the checksum is wrong", { skip }, () => {
   const { releases, dir } = fakeRelease();
   breakChecksums(dir);
   const { status, stderr, binary } = install(releases);

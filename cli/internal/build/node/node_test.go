@@ -51,6 +51,9 @@ func runHandler(t *testing.T, functionDir string, function buildoutput.Function)
 	if err := os.CopyFS(isolated, os.DirFS(functionDir)); err != nil {
 		t.Fatal(err)
 	}
+	if err := function.CreateLinks(isolated); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command("node", filepath.Join(isolated, function.Handler))
 	cmd.Dir = filepath.Join(isolated, function.WorkingDirectory)
 	out, err := cmd.CombinedOutput()
@@ -134,6 +137,37 @@ func TestAMonorepoAppKeepsItsWorkspacePackages(t *testing.T) {
 	}
 	if got := runHandler(t, functionDir, function); got != "hello greet data" {
 		t.Errorf("got %q, want hello greet data", got)
+	}
+}
+
+func TestLinkedPackagesStayLinkedInTheFunction(t *testing.T) {
+	root := writeFiles(t, files{
+		"package-lock.json":                 "{}",
+		"node_modules/express/package.json": `{"main": "index.js"}`,
+		"node_modules/express/index.js":     "",
+		"packages/greet/package.json":       `{"main": "index.js"}`,
+		"packages/greet/index.js":           `exports.greet = "hello"`,
+		"packages/name/package.json":        `{"main": "index.js"}`,
+		"packages/name/index.js":            `exports.name = "link"`,
+		"apps/api/package.json":             "{}",
+		"apps/api/node_modules/.keep":       "",
+		"apps/api/index.js":                 `require("express"); console.log(require("greet").greet, require("name").name)`,
+	})
+	for name, target := range map[string]string{"greet": "../../../packages/greet", "name": filepath.Join(root, "packages/name")} {
+		if err := os.Symlink(target, filepath.Join(root, "apps/api/node_modules", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), Express([]string{"index.js"}))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	want := map[string]string{"apps/api/node_modules/greet": "../../../packages/greet", "apps/api/node_modules/name": "../../../packages/name"}
+	if !maps.Equal(function.Links, want) {
+		t.Errorf("links = %v, want %v", function.Links, want)
+	}
+	if got := runHandler(t, functionDir, function); got != "hello link" {
+		t.Errorf("got %q, want hello link", got)
 	}
 }
 

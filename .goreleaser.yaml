@@ -15,11 +15,17 @@ builds:
       - -X github.com/ocelhq/ocel/cli/internal/telemetry.Key={{ envOrDefault "TELEMETRY_KEY" "" }}
       - -X github.com/ocelhq/ocel/cli/internal/telemetry.Host={{ envOrDefault "TELEMETRY_HOST" "" }}
     mod_timestamp: "{{ .CommitTimestamp }}"
-    goos: [darwin, linux]
+    goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
 
 archives:
   - name_template: "ocel_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     builds_info:
       mtime: "{{ .CommitDate }}"
     files:

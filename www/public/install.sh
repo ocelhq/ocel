@@ -27,7 +27,7 @@ case "$system" in
   "Darwin x86_64") target=darwin_amd64 ;;
   "Linux arm64" | "Linux aarch64") target=linux_arm64 ;;
   "Linux x86_64") target=linux_amd64 ;;
-  *) fail "ocel runs on macOS and Linux, not $system. On Windows, use WSL" ;;
+  *) fail "this script installs ocel on macOS and Linux, not $system. On Windows, run npm install -g @ocel/cli" ;;
 esac
 
 version="${OCEL_VERSION:-}"

@@ -558,6 +558,9 @@ func serveFunction(t *testing.T, appDir, functionDir string, function buildoutpu
 	if err := os.CopyFS(root, os.DirFS(functionDir)); err != nil {
 		t.Fatal(err)
 	}
+	if err := function.CreateLinks(root); err != nil {
+		t.Fatal(err)
+	}
 	address := unusedAddress(t)
 	start := fmt.Sprintf(`import { start } from "./start.mjs"; await start({ root: import.meta.dirname, entrypoint: %q, workingDirectory: %q, address: %q });`,
 		function.Handler, function.WorkingDirectory, address)

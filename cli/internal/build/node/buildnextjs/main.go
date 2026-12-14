@@ -40,5 +40,5 @@ func run(appDir, outputDir string) error {
 			return err
 		}
 	}
-	return nil
+	return output.Function.CreateLinks(buildoutput.FunctionDir(outputDir))
 }

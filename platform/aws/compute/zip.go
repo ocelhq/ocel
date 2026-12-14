@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +53,9 @@ func (p Package) Zip(path string, maxMegabytes int64, extra ...File) error {
 		{Path: RuntimeDir + "/platform.mjs", Mode: 0o644, Content: platform},
 		{Path: RuntimeDir + "/start.mjs", Mode: 0o644, Content: []byte(node.Start)},
 	}, extra...)
+	for _, link := range slices.Sorted(maps.Keys(p.Function.Links)) {
+		files = append(files, File{Path: link, Mode: fs.ModeSymlink | 0o777, Content: []byte(p.Function.Links[link])})
+	}
 
 	target, err := os.Create(path)
 	if err != nil {
@@ -109,16 +115,12 @@ func writeZip(target io.Writer, dir string, extra []File) (size int64, err error
 }
 
 func readFile(path, name string, entry fs.DirEntry) (File, error) {
-	if entry.Type()&fs.ModeSymlink != 0 {
-		link, err := os.Readlink(path)
-		return File{Path: name, Mode: fs.ModeSymlink | 0o777, Content: []byte(filepath.ToSlash(link))}, err
-	}
 	info, err := entry.Info()
 	if err != nil {
 		return File{}, err
 	}
 	mode := fs.FileMode(0o644)
-	if info.Mode()&0o111 != 0 {
+	if info.Mode()&0o111 != 0 || runtime.GOOS == "windows" {
 		mode = 0o755
 	}
 	content, err := os.ReadFile(path)

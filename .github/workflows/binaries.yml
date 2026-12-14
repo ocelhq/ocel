@@ -75,7 +75,7 @@ jobs:
         with:
           cache: false
           install_args: node
-      - run: gh release download "$GITHUB_REF_NAME" --dir release --pattern '*.tar.gz' --pattern checksums.txt
+      - run: gh release download "$GITHUB_REF_NAME" --dir release --pattern '*.tar.gz' --pattern '*.zip' --pattern checksums.txt
         env:
           GH_TOKEN: ${{ github.token }}
       - run: node packages/cli/publish.ts release "${GITHUB_REF_NAME#v}"

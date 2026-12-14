@@ -1,17 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const here = import.meta.dirname;
 const repository = join(here, "../..");
 const licences = ["LICENSE", "NOTICE"];
 
 const platforms = [
-  { os: "darwin", cpu: "arm64", archive: "darwin_arm64" },
-  { os: "darwin", cpu: "x64", archive: "darwin_amd64" },
-  { os: "linux", cpu: "arm64", archive: "linux_arm64" },
-  { os: "linux", cpu: "x64", archive: "linux_amd64" },
+  { os: "darwin", cpu: "arm64", archive: "darwin_arm64.tar.gz" },
+  { os: "darwin", cpu: "x64", archive: "darwin_amd64.tar.gz" },
+  { os: "linux", cpu: "arm64", archive: "linux_arm64.tar.gz" },
+  { os: "linux", cpu: "x64", archive: "linux_amd64.tar.gz" },
+  { os: "win32", cpu: "x64", archive: "windows_amd64.zip" },
 ];
 
 export type Package = { name: string; version: string; dir: string };
@@ -28,7 +29,7 @@ export function stage(release: string, version: string, out: string): Package[] 
   };
 
   const binaries = platforms.map(({ os, cpu, archive }) => {
-    const path = join(release, `ocel_${version}_${archive}.tar.gz`);
+    const path = join(release, `ocel_${version}_${archive}`);
     check(path, checksums);
     const { license, repository, homepage } = main;
     const name = `${main.name}-${os}-${cpu}`;
@@ -40,7 +41,7 @@ export function stage(release: string, version: string, out: string): Package[] 
       os: [os],
       cpu: [cpu],
     });
-    execFileSync("tar", ["-xzf", path, "-C", join(staged.dir, "bin"), "ocel"]);
+    extract(path, join(staged.dir, "bin"));
     return staged;
   });
 
@@ -53,8 +54,16 @@ export function stage(release: string, version: string, out: string): Package[] 
   return [...binaries, cli];
 }
 
+function extract(path: string, into: string) {
+  const archive = basename(path);
+  const [program, args] = archive.endsWith(".zip")
+    ? ["unzip", ["-q", archive, "ocel.exe", "-d", into]]
+    : ["tar", ["-xzf", archive, "-C", into, "ocel"]];
+  execFileSync(program, args, { cwd: dirname(path) });
+}
+
 function check(path: string, checksums: string) {
   const sum = createHash("sha256").update(readFileSync(path)).digest("hex");
-  const name = path.slice(path.lastIndexOf("/") + 1);
+  const name = basename(path);
   if (!checksums.split("\n").includes(`${sum}  ${name}`)) throw new Error(`${name} doesn't match checksums.txt`);
 }

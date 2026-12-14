@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 )
@@ -24,6 +25,8 @@ type Function struct {
 	LauncherType     string `json:"launcherType,omitempty"`
 	WorkingDirectory string `json:"workingDirectory,omitempty"`
 	MaxDuration      int    `json:"maxDuration,omitempty"`
+
+	Links map[string]string `json:"links,omitempty"`
 }
 
 type Output struct {
@@ -128,9 +131,14 @@ func Read(dir string) (Output, error) {
 	if err := readJSON(filepath.Join(FunctionDir(dir), FunctionConfigFile), function); err != nil {
 		return Output{}, err
 	}
-	for _, path := range []string{function.Handler, filepath.Join(function.WorkingDirectory, ".")} {
-		if !filepath.IsLocal(filepath.FromSlash(path)) {
-			return Output{}, fmt.Errorf("build output names %q, which is outside the function", path)
+	for _, name := range []string{function.Handler, filepath.Join(function.WorkingDirectory, ".")} {
+		if !filepath.IsLocal(filepath.FromSlash(name)) {
+			return Output{}, fmt.Errorf("build output names %q, which is outside the function", name)
+		}
+	}
+	for link, target := range function.Links {
+		if !filepath.IsLocal(filepath.FromSlash(link)) || !filepath.IsLocal(filepath.FromSlash(path.Join(path.Dir(link), target))) {
+			return Output{}, fmt.Errorf("build output links %q to %q, which is outside the function", link, target)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(FunctionDir(dir), filepath.FromSlash(function.Handler))); err != nil {

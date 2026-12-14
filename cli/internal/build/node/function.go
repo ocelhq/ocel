@@ -17,7 +17,8 @@ func writeFunction(root, appDir, functionDir string, p program, files []string) 
 	if p.compiled != nil {
 		files = slices.DeleteFunc(files, func(file string) bool { return file == p.file })
 	}
-	if err := copyFiles(files, root, functionDir); err != nil {
+	links, err := copyFiles(files, root, functionDir)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
 	if p.compiled != nil {
@@ -25,7 +26,9 @@ func writeFunction(root, appDir, functionDir string, p program, files []string) 
 			return buildoutput.Output{}, err
 		}
 	}
-	return buildoutput.Output{Function: nodeFunction(relative(root, p.file), relative(root, appDir))}, nil
+	function := nodeFunction(relative(root, p.file), relative(root, appDir))
+	function.Links = links
+	return buildoutput.Output{Function: function}, nil
 }
 
 func nodeFunction(handler, workingDirectory string) buildoutput.Function {
@@ -37,13 +40,32 @@ func nodeFunction(handler, workingDirectory string) buildoutput.Function {
 	}
 }
 
-func copyFiles(files []string, root, to string) error {
+func copyFiles(files []string, root, to string) (links map[string]string, err error) {
+	links = map[string]string{}
 	for _, file := range files {
-		if err := copyFile(file, filepath.Join(to, relative(root, file)), root); err != nil {
-			return fmt.Errorf("copy %s: %w", file, err)
+		info, err := os.Lstat(file)
+		if err != nil {
+			return nil, err
+		}
+		name := relative(root, file)
+		if isLink(info) {
+			target, err := readLink(file, root)
+			if err != nil {
+				return nil, fmt.Errorf("copy %s: %w", file, err)
+			}
+			links[filepath.ToSlash(name)] = filepath.ToSlash(target)
+			continue
+		}
+		if err := copyFile(file, filepath.Join(to, name)); err != nil {
+			return nil, fmt.Errorf("copy %s: %w", file, err)
 		}
 	}
-	return nil
+	return links, nil
+}
+
+func isLink(info fs.FileInfo) bool {
+	const windowsJunction = fs.ModeIrregular
+	return info.Mode()&(fs.ModeSymlink|windowsJunction) != 0
 }
 
 func relative(dir, path string) string {
@@ -61,21 +83,17 @@ func writeFile(path string, content []byte) error {
 	return os.WriteFile(path, content, 0o644)
 }
 
-func copyFile(from, to, root string) error {
-	info, err := os.Lstat(from)
+func copyFile(from, to string) error {
+	info, err := os.Stat(from)
 	if err != nil {
 		return err
+	}
+	if info.IsDir() {
+		return os.MkdirAll(to, 0o755)
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
-	switch {
-	case info.Mode()&fs.ModeSymlink != 0:
-		return copyLink(from, to, root)
-	case info.IsDir():
-		return os.MkdirAll(to, 0o755)
-	}
-
 	source, err := os.Open(from)
 	if err != nil {
 		return err
@@ -89,18 +107,13 @@ func copyFile(from, to, root string) error {
 	return errors.Join(err, target.Close())
 }
 
-func copyLink(from, to, root string) error {
-	target, err := os.Readlink(from)
-	if err != nil {
-		return err
+func readLink(link, root string) (target string, err error) {
+	target, err = os.Readlink(link)
+	if err != nil || !filepath.IsAbs(target) {
+		return target, err
 	}
-	if filepath.IsAbs(target) {
-		if relative(root, target) == "" {
-			return fmt.Errorf("it links to %s, outside %s", target, root)
-		}
-		if target, err = filepath.Rel(filepath.Dir(from), target); err != nil {
-			return err
-		}
+	if relative(root, target) == "" {
+		return "", fmt.Errorf("it links to %s, outside %s", target, root)
 	}
-	return os.Symlink(target, to)
+	return filepath.Rel(filepath.Dir(link), target)
 }
