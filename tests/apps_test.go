@@ -19,7 +19,7 @@ import (
 )
 
 func TestAppsDeployToAWS(t *testing.T) {
-	ocel, err := filepath.Abs("../bin/ocel")
+	ocel, err := filepath.Abs("../dist/bin/oc")
 	if err != nil {
 		t.Fatal(err)
 	}

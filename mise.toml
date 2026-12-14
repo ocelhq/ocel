@@ -16,10 +16,10 @@ run = "git config core.hooksPath .githooks"
 description = "Build what the ocel binary embeds"
 run = ["pnpm install --frozen-lockfile", "go generate ./..."]
 
-[tasks.build]
-description = "Build ./bin/ocel"
+[tasks.oc]
+description = "Build ocel from this checkout to ./dist/bin/oc, to run from anywhere as oc"
 depends = ["generate"]
-run = "go build -o bin/ocel ./cli/cmd/ocel"
+run = "go build -o dist/bin/oc ./cli/cmd/ocel"
 
 [tasks.package]
 description = "Build the archives a release would publish, in ./dist"
@@ -51,7 +51,7 @@ run = "go test -tags aws -count=1 -timeout 20m -v ./platform/aws"
 
 [tasks."test:apps"]
 description = "Deploy the apps in tests/apps to the AWS account you are signed in to, and remove them"
-depends = ["build"]
+depends = ["oc"]
 run = "go test -tags aws -count=1 -timeout 45m -v ./tests"
 
 [tasks."test:nextjs"]
