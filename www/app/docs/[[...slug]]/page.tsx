@@ -1,0 +1,35 @@
+import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import components from "fumadocs-ui/mdx";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+import { source } from "@/lib/source";
+
+type Props = PageProps<"/docs/[[...slug]]">;
+
+async function find(props: Props) {
+  const { slug } = await props.params;
+  return source.getPage(slug) ?? notFound();
+}
+
+export default async function Page(props: Props) {
+  const { data } = await find(props);
+  const { title, description } = data;
+  const { toc, body: Body } = await data.load();
+  return (
+    <DocsPage toc={toc}>
+      <DocsTitle>{title}</DocsTitle>
+      <DocsDescription className="mb-0">{description}</DocsDescription>
+      <DocsBody>
+        <Body components={components} />
+      </DocsBody>
+    </DocsPage>
+  );
+}
+
+export const generateStaticParams = () => source.generateParams();
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const { url, data } = await find(props);
+  return { title: data.title, description: data.description, alternates: { canonical: url } };
+}

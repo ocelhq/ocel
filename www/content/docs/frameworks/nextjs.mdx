@@ -1,0 +1,56 @@
+---
+title: Next.js
+description: How Ocel deploys a Next.js app to AWS.
+---
+
+Ocel deploys Next.js 16.2 and later. There's no adapter to install and nothing to add to your Next.js config.
+
+```bash
+ocel deploy -p aws
+```
+
+## How it's detected
+
+A project is a Next.js app when `package.json` depends on `next`, or when it has a `next.config.js`, `next.config.mjs` or `next.config.ts`. Next.js wins over a server library in the same project, so an app with a custom Express server is still a Next.js app.
+
+Ocel runs the `build` script in your `package.json`, which has to run `next build`.
+
+## Where it runs
+
+Every page, route and `proxy.ts` runs in one Lambda function, with CloudFront in front of it. CloudFront serves static files and images, and keeps the pages that can be cached.
+
+The first deploy takes three to four minutes because CloudFront has to start up. Later ones take about a minute.
+
+## What works
+
+| Feature | |
+| --- | --- |
+| App Router and Pages Router | Yes |
+| Server Actions and route handlers | Yes |
+| Streaming | Yes |
+| Static pages and `revalidate` | Yes, kept at CloudFront |
+| `revalidatePath` and `revalidateTag` | Yes, and they clear CloudFront too |
+| `"use cache"` and `cacheComponents` | Yes |
+| `proxy.ts`, and `middleware.ts` | Yes, in the app's function |
+| Pages and routes on the edge runtime | Yes, in the app's function |
+| Image optimization | Yes |
+| `after()` | Yes |
+| Redirects, rewrites, headers, `basePath`, `i18n` and `trailingSlash` | Yes |
+| Your own `cacheHandlers` | Yes |
+| Your own `cacheHandler` or `adapterPath` | No, Ocel sets these |
+| `output: "export"` | Not yet |
+| Routes written in Go | No, Next.js calls them experimental |
+
+When an app uses something that isn't supported, the deploy stops before it creates anything and names it.
+
+## Visitors during a deploy
+
+Someone who opened your app before a deploy keeps getting the release they started with, so their tab doesn't ask for files that are gone. Ocel does this for the last 9 releases, and there's nothing to turn on.
+
+## Request time
+
+A request can take 30 seconds. To allow more, set `maxDuration` in a page or route, up to 900 seconds. The whole app gets the longest one you set.
+
+## Environment variables
+
+Ocel reads `.env` and `.env.production` with Next.js's own loader, so quoting and `$NAME` references work as they do locally. `NEXT_PUBLIC_` variables are written into the browser's code during the build, as usual. See [environment variables](/docs#environment-variables).

@@ -1,8 +1,9 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["packages/**", "platform/**", "pkg/**", "*.json", "!**/dist"] },
+  "files": { "includes": ["packages/**", "platform/**", "pkg/**", "www/**", "*.json", "!**/dist"] },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "css": { "parser": { "tailwindDirectives": true } },
   "overrides": [
     {
       "includes": ["platform/aws/cloudfront/function.js"],

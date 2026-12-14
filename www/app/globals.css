@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@import "@ocelhq/theme/tokens.css";
+
+@theme inline {
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-heading: var(--font-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-wordmark: var(--font-archivo), system-ui, sans-serif;
+  --color-rule: var(--rule);
+}
+
+:root,
+.dark {
+  --rule: var(--foreground);
+
+  --color-fd-background: var(--background);
+  --color-fd-foreground: var(--foreground);
+  --color-fd-muted: var(--muted);
+  --color-fd-muted-foreground: var(--muted-foreground);
+  --color-fd-popover: var(--popover);
+  --color-fd-popover-foreground: var(--foreground);
+  --color-fd-card: var(--muted);
+  --color-fd-card-foreground: var(--foreground);
+  --color-fd-border: var(--border);
+  --color-fd-primary: var(--electric);
+  --color-fd-primary-foreground: var(--electric-foreground);
+  --color-fd-secondary: var(--muted);
+  --color-fd-secondary-foreground: var(--foreground);
+  --color-fd-accent: color-mix(in oklch, var(--muted), var(--foreground) 10%);
+  --color-fd-accent-foreground: var(--foreground);
+  --color-fd-ring: var(--electric);
+}
+
+.dark {
+  --rule: color-mix(in oklab, var(--foreground) 34%, var(--background));
+}
+
+::selection {
+  background: color-mix(in oklab, var(--electric) 22%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--electric) 60%, transparent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+#nd-sidebar {
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+}
+
+.paper-grid {
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, #000 40%, transparent 100%);
+}
+
+.prose {
+  color: var(--muted-foreground);
+  line-height: 1.6;
+}
+
+#nd-page > h1 {
+  font-size: 2.125rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.prose h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  margin-top: 2.5rem;
+  margin-bottom: 1rem;
+}
+
+.prose h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.prose a:not(:where(h2 *, h3 *, .not-prose *)) {
+  color: var(--foreground);
+  font-weight: 400;
+  text-decoration: none;
+  border-bottom: 1.5px solid var(--electric);
+}
+
+.prose :where(code):not(:where(pre *)) {
+  font-size: 0.85em;
+  font-weight: 400;
+  background: var(--muted);
+  color: var(--foreground);
+  padding: 0.1em 0.4em;
+  border: none;
+  border-radius: 0;
+}
+
+.prose figure.shiki {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.prose figure.shiki pre {
+  font-size: 0.84375rem;
+  line-height: 1.9;
+}
+
+.prose table {
+  background: var(--background);
+  font-size: 0.9375rem;
+}
