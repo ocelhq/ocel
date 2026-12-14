@@ -11,7 +11,7 @@ components:
   - providers/aws
   - frameworks/nextjs
   - frameworks/nestjs
-  - frameworks/express
+  - frameworks/node
 kinds:
   - label: Breaking
     auto: patch

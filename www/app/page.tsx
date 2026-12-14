@@ -17,14 +17,14 @@ const frameworks = [
     what: "Version 16.2 and later. Caching, streaming, image optimization, proxy.ts and the edge runtime work as they do with next start.",
   },
   {
-    name: "Express",
-    docs: "/docs/frameworks/express",
-    what: "JavaScript or TypeScript, alone or in a monorepo. Keep your app.listen() call, or export the app.",
-  },
-  {
     name: "NestJS",
     docs: "/docs/frameworks/nestjs",
     what: "Ocel runs your build script and deploys what it compiled. main.ts stays as it is.",
+  },
+  {
+    name: "Node.js servers",
+    docs: "/docs/frameworks/node",
+    what: "Express, Fastify, Hono, Koa and anything else that starts a server, in JavaScript or TypeScript.",
   },
 ];
 
@@ -84,8 +84,8 @@ export default async function Home() {
               .
             </h1>
             <p className="mt-7 max-w-[54ch] text-[18px] leading-[1.55] text-pretty text-muted-foreground">
-              Run one command in a Next.js, Express or NestJS project. Ocel builds the app, puts it on AWS Lambda and
-              gives you its URL. There's no config to write, and you pay AWS, not us.
+              Run one command in a Next.js or Node.js project. Ocel builds the app, puts it on AWS Lambda and gives you
+              its URL. There's no config to write, and you pay AWS, not us.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <CopyCommand command="npm install -g @ocel/cli" />
@@ -101,7 +101,7 @@ export default async function Home() {
             </div>
             <p className="mt-6 max-w-[62ch] text-[15px] leading-[1.6] text-muted-foreground">
               That's a first Next.js deploy. Most of it is CloudFront starting up, so the ones after it take about a
-              minute. An Express app skips CloudFront and takes about 30 seconds the first time.
+              minute. A Node.js server skips CloudFront and takes about 30 seconds the first time.
             </p>
           </div>
         </section>

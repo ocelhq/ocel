@@ -5,7 +5,7 @@ description: What Ocel does, and how to deploy your first app.
 
 Ocel is a command-line tool that deploys your app to your own AWS account. Run `ocel deploy` in a project and it works out the framework, builds the app, puts it on AWS Lambda and prints its URL.
 
-It's in alpha. Today it deploys [Next.js](/docs/frameworks/nextjs), [Express](/docs/frameworks/express) and [NestJS](/docs/frameworks/nestjs) apps to production on AWS. It doesn't do custom domains, preview environments or rollbacks yet.
+It's in alpha. Today it deploys [Next.js](/docs/frameworks/nextjs), [NestJS](/docs/frameworks/nestjs) and [any other Node.js server](/docs/frameworks/node) to production on AWS. It doesn't do custom domains, preview environments or rollbacks yet.
 
 ## Deploy an app
 
@@ -77,8 +77,8 @@ Every field is optional.
 | --- | --- |
 | `provider` | Where to deploy. Only `"aws"` for now |
 | `name` | The project's name. Without it, Ocel uses the name in `package.json`, or the directory's |
-| `framework` | `"nextjs"`, `"express"` or `"nestjs"`, when detection gets it wrong |
-| `entrypoint` | The file that starts an Express or NestJS server |
+| `framework` | `"nextjs"`, `"nestjs"`, `"express"`, `"fastify"`, `"koa"`, `"hono"` or `"node"`, when detection gets it wrong |
+| `entrypoint` | The file that starts the server. Next.js apps don't need it |
 
 ## Remove an app
 

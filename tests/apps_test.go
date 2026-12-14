@@ -31,6 +31,7 @@ func TestAppsDeployToAWS(t *testing.T) {
 		also               func(t *testing.T, url string)
 	}{
 		{name: "express", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
+		{name: "hono", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
 		{name: "nest", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
 		{name: "monorepo", dir: "apps/api", message: "packages/greeting/message.ts", install: []string{"pnpm", "install", "--frozen-lockfile"}, also: servesAnImage},
 	} {

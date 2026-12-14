@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { fonts } from "./fonts";
 import "./globals.css";
 
-const description = "Run one command in a Next.js, Express or NestJS project, and it's live in your own AWS account.";
+const description = "Run one command in a Next.js or Node.js project, and it's live in your own AWS account.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://ocel.dev"),

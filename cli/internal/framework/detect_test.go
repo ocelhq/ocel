@@ -63,6 +63,35 @@ func TestDetect(t *testing.T) {
 			files{"package.json": `{"dependencies": {"express": "5", "hono": "4"}}`, "index.js": `import express from "express"`},
 			"express", "index.js imports express",
 		},
+		"two server libraries": {
+			files{"package.json": `{"dependencies": {"express": "5", "hono": "4"}}`, "app.js": `import "express"; import "hono"`},
+			"express", "app.js imports express",
+		},
+		"hono": {
+			files{"package.json": `{"dependencies": {"hono": "4"}}`, "src/index.ts": `import { Hono } from "hono"`},
+			"hono", "src/index.ts imports hono",
+		},
+		"fastify": {
+			files{"package.json": `{"dependencies": {"fastify": "5"}}`, "server.js": `import Fastify from "fastify"`},
+			"fastify", "server.js imports fastify",
+		},
+		"koa": {
+			files{"package.json": `{"dependencies": {"koa": "3"}}`, "app.js": `const Koa = require("koa")`},
+			"koa", "app.js imports koa",
+		},
+		"a start script that runs what the build writes": {
+			files{"package.json": `{"dependencies": {"polka": "1"}, "scripts": {"start": "NODE_ENV=production node --env-file .env dist/main.js"}}`},
+			"node", "the start script runs dist/main.js",
+		},
+		"a file called server": {files{"server.js": ""}, "node", "has server.js"},
+		"node's own server": {
+			files{"index.mjs": `import { createServer } from "node:http"`},
+			"node", "index.mjs imports node:http",
+		},
+		"a start script beside a framework that has its own": {
+			files{"package.json": `{"dependencies": {"next": "16"}, "scripts": {"start": "node server.js"}}`},
+			"nextjs", "package.json depends on next",
+		},
 		"nextjs": {
 			files{"package.json": `{"dependencies": {"next": "16"}}`},
 			"nextjs", "package.json depends on next",
@@ -93,7 +122,6 @@ func TestDetect(t *testing.T) {
 }
 
 func TestDetectRefuses(t *testing.T) {
-	const bothLibraries = `{"dependencies": {"express": "5", "hono": "4"}}`
 	for name, tc := range map[string]struct {
 		files files
 		err   string
@@ -102,10 +130,9 @@ func TestDetectRefuses(t *testing.T) {
 		"a package.json without an app":  {files{"package.json": `{}`, "index.js": ""}, "no framework detected"},
 		"express no entrypoint imports":  {files{"package.json": `{"devDependencies": {"express": "5"}}`, "index.js": ""}, "no framework detected"},
 		"a broken package.json":          {files{"package.json": `{`}, "package.json: "},
-		"two server libraries":           {files{"package.json": bothLibraries, "app.js": `import "express"; import "hono"`}, "matches several frameworks: express (app.js imports express), hono (app.js imports hono)"},
 		"two languages":                  {files{"package.json": `{"dependencies": {"next": "16"}}`, "go.mod": "", "main.go": ""}, "matches several frameworks: nextjs (package.json depends on next), go (has go.mod and has main.go)"},
 		"sveltekit from devDependencies": {files{"package.json": `{"devDependencies": {"@sveltejs/kit": "2"}}`}, "this is a SvelteKit app"},
-		"plain node":                     {files{"server.js": ""}, "this is a Node.js app"},
+		"a script node doesn't run":      {files{"package.json": `{"scripts": {"start": "vite preview"}}`, "src/index.js": ""}, "no framework detected"},
 		"python":                         {files{"requirements.txt": "", "src/main.py": ""}, "this is a Python app"},
 		"rust":                           {files{"Cargo.toml": "", "src/main.rs": ""}, "this is a Rust app"},
 	} {

@@ -1,4 +1,0 @@
-component: frameworks/express
-kind: Added
-body: 'Deploys Express apps in JavaScript or TypeScript, alone or in a monorepo.'
-time: 2026-12-14T07:00:09+03:00

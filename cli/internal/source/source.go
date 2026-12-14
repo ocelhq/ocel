@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"github.com/ocelhq/ocel/pkg/failure"
 )
@@ -64,9 +65,9 @@ func (d Dir) Existing(files []string) []string {
 	return found
 }
 
-func (d Dir) SplitByImport(files []string, library string) (importing, others []string) {
+func (d Dir) SplitByImport(files []string, packages ...string) (importing, others []string) {
 	for _, file := range d.Existing(files) {
-		if d.imports(file, library) {
+		if d.importsAny(file, packages) {
 			importing = append(importing, file)
 		} else {
 			others = append(others, file)
@@ -75,11 +76,12 @@ func (d Dir) SplitByImport(files []string, library string) (importing, others []
 	return importing, others
 }
 
-func (d Dir) imports(file, library string) bool {
+func (d Dir) importsAny(file string, packages []string) bool {
 	content, err := os.ReadFile(filepath.Join(d.Path, file))
 	if err != nil {
 		return false
 	}
-	pattern := regexp.MustCompile(`(?:from|require|import)\s*(?:\(\s*)?["']` + regexp.QuoteMeta(library) + `["']`)
-	return pattern.Match(content)
+	return slices.ContainsFunc(packages, func(name string) bool {
+		return regexp.MustCompile(`(?:from|require|import)\s*(?:\(\s*)?["']` + regexp.QuoteMeta(name) + `["']`).Match(content)
+	})
 }

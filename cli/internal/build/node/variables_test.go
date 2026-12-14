@@ -87,7 +87,7 @@ func TestTheBuildScriptSeesTheAppsVariables(t *testing.T) {
 	}
 	maps.Copy(app, installedExpress)
 	t.Setenv("BOTH", "shell")
-	functionDir, function, log, err := buildWith(t, writeFiles(t, app), Express([]string{"index.js"}), map[string]string{"BOTH": "production"})
+	functionDir, function, log, err := buildWith(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}), map[string]string{"BOTH": "production"})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
@@ -103,7 +103,7 @@ func TestEnvFilesAreNotInTheFunction(t *testing.T) {
 		".env.production": "SECRET=2",
 	}
 	maps.Copy(app, installedExpress)
-	functionDir, _, _, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	functionDir, _, _, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatal(err)
 	}

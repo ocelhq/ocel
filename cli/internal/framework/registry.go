@@ -7,8 +7,7 @@ import (
 )
 
 var (
-	serverLibraries = []ID{"express", "hono", "fastify", "koa"}
-	nodeServers     = append([]ID{"node"}, serverLibraries...)
+	nodeServers = []ID{"express", "fastify", "koa", "hono", "node"}
 
 	serverEntrypoints = scriptFiles("app", "index", "server", "src/app", "src/index", "src/server")
 	nestEntrypoints   = scriptFiles("src/main", "src/app", "src/index", "src/server", "main", "app", "index", "server")
@@ -33,18 +32,17 @@ var registry = []Framework{
 	{ID: "tanstack-start", Name: "TanStack Start", supersedes: nodeServers, detect: dependsOn("@tanstack/react-start", "@tanstack/solid-start")},
 	{ID: "nestjs", Name: "NestJS", Serverless: node.Nest(), Variables: node.Variables, supersedes: nodeServers, detect: importedByEntrypoint("@nestjs/core", nestEntrypoints)},
 
+	serverFramework("express", "Express"),
+	serverFramework("fastify", "Fastify"),
+	serverFramework("koa", "Koa"),
+	serverFramework("hono", "Hono"),
 	{
-		ID:         "express",
-		Name:       "Express",
-		Serverless: node.Express(serverEntrypoints),
+		ID:         "node",
+		Name:       "Node.js",
+		Serverless: node.Server(serverEntrypoints),
 		Variables:  node.Variables,
-		supersedes: []ID{"node"},
-		detect:     importedByEntrypoint("express", serverEntrypoints),
+		detect:     anyOf(startScriptRunsProgram, hasFile(namedServers()...), importedBy(serverEntrypoints, node.HTTPModules...)),
 	},
-	{ID: "hono", Name: "Hono", supersedes: []ID{"node"}, detect: importedByEntrypoint("hono", serverEntrypoints)},
-	{ID: "fastify", Name: "Fastify", supersedes: []ID{"node"}, detect: importedByEntrypoint("fastify", serverEntrypoints)},
-	{ID: "koa", Name: "Koa", supersedes: []ID{"node"}, detect: importedByEntrypoint("koa", serverEntrypoints)},
-	{ID: "node", Name: "Node.js", detect: hasFile(scriptFiles("server", "src/server")...)},
 
 	{ID: "python", Name: "Python", detect: allOf(
 		hasFile("pyproject.toml", "requirements.txt", "Pipfile"),
@@ -58,6 +56,21 @@ var registry = []Framework{
 		hasFile("Cargo.toml"),
 		hasFile("src/main.rs"),
 	)},
+}
+
+func serverFramework(id ID, name string) Framework {
+	return Framework{
+		ID:         id,
+		Name:       name,
+		Serverless: node.ServerUsing(string(id), serverEntrypoints),
+		Variables:  node.Variables,
+		supersedes: nodeServers[slices.Index(nodeServers, id)+1:],
+		detect:     importedByEntrypoint(string(id), serverEntrypoints),
+	}
+}
+
+func namedServers() []string {
+	return slices.DeleteFunc(slices.Clone(serverEntrypoints), func(file string) bool { return !node.IsNamedServer(file) })
 }
 
 func scriptFiles(names ...string) []string {

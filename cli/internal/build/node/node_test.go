@@ -92,7 +92,7 @@ func TestExpressBuildHoldsOnlyWhatTheAppUses(t *testing.T) {
 			app["unused.js"] = ""
 			dir := writeFiles(t, app)
 
-			functionDir, function, log, err := buildIn(t, dir, Express([]string{"index.js", "index.ts"}))
+			functionDir, function, log, err := buildIn(t, dir, ServerUsing("express", []string{"index.js", "index.ts"}))
 			if err != nil {
 				t.Fatalf("%v\n%s", err, log)
 			}
@@ -105,6 +105,22 @@ func TestExpressBuildHoldsOnlyWhatTheAppUses(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAServerWithoutAFrameworkIsBuilt(t *testing.T) {
+	dir := writeFiles(t, files{
+		"package.json":                    `{"dependencies": {"polka": "1"}, "scripts": {"build": "node build.js", "start": "node dist/main.js"}}`,
+		"build.js":                        `const fs = require("fs"); fs.mkdirSync("dist"); fs.writeFileSync("dist/main.js", 'console.log("hello " + require("polka")())')`,
+		"node_modules/polka/package.json": `{"main": "index.js"}`,
+		"node_modules/polka/index.js":     `module.exports = () => "polka"`,
+	})
+	functionDir, function, log, err := buildIn(t, dir, Server([]string{"index.js"}))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, log)
+	}
+	if got := runHandler(t, functionDir, function); got != "hello polka" {
+		t.Errorf("got %q, want hello polka", got)
 	}
 }
 
@@ -128,7 +144,7 @@ func TestAMonorepoAppKeepsItsWorkspacePackages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), Express([]string{"index.ts"}))
+	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), ServerUsing("express", []string{"index.ts"}))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
@@ -158,7 +174,7 @@ func TestLinkedPackagesStayLinkedInTheFunction(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), Express([]string{"index.js"}))
+	functionDir, function, log, err := buildIn(t, filepath.Join(root, "apps/api"), ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
@@ -174,7 +190,7 @@ func TestLinkedPackagesStayLinkedInTheFunction(t *testing.T) {
 func TestFilesOutsideTheProjectAreLeftOut(t *testing.T) {
 	app := files{"index.js": `const fs = require("fs"); require("express"); fs.existsSync("/usr/bin/env"); console.log("ok")`}
 	maps.Copy(app, installedExpress)
-	functionDir, function, _, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	functionDir, function, _, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +212,7 @@ func TestOcelsOwnFilesAreLeftOut(t *testing.T) {
 	if err := os.WriteFile(log, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	functionDir, function, _, err := buildIn(t, appDir, Express([]string{"index.js"}))
+	functionDir, function, _, err := buildIn(t, appDir, ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +227,7 @@ func TestStaticFilesAreLeftOutWithAWarning(t *testing.T) {
 		"public/index.html": "",
 	}
 	maps.Copy(app, installedExpress)
-	functionDir, _, log, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	functionDir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +254,7 @@ func TestPrebuiltNativeCodeIsSwappedForLinuxArm64(t *testing.T) {
 	}
 	maps.Copy(app, installedExpress)
 	t.Setenv("npm_config_cache", t.TempDir())
-	functionDir, _, log, err := buildIn(t, writeFiles(t, app), Express([]string{"index.js"}))
+	functionDir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
 	if err != nil {
 		t.Fatalf("%v\n%s", err, log)
 	}
@@ -296,13 +312,16 @@ func TestBuildRefuses(t *testing.T) {
 		hint    string
 	}{
 		"an app without its dependencies": {
-			files{"index.js": "", "pnpm-lock.yaml": ""}, Express(nil), failure.DependenciesMissing, "run pnpm install",
+			files{"index.js": "", "pnpm-lock.yaml": ""}, ServerUsing("express", nil), failure.DependenciesMissing, "run pnpm install",
+		},
+		"an app without one of its dependencies": {
+			files{"package.json": `{"dependencies": {"polka": "1"}}`, "server.js": ""}, Server([]string{"server.js"}), failure.DependenciesMissing, "run npm install",
 		},
 		"a failing build script": {
-			files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, Express(nil), failure.BuildFailed, buildHint,
+			files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, ServerUsing("express", nil), failure.BuildFailed, buildHint,
 		},
 		"typescript that does not parse": {
-			files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, Express([]string{"index.ts"}), failure.BuildFailed, buildHint,
+			files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, ServerUsing("express", []string{"index.ts"}), failure.BuildFailed, buildHint,
 		},
 		"nest typescript nobody compiled": {
 			files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), failure.EntrypointNotFound, "add a \"build\" script",
@@ -311,7 +330,7 @@ func TestBuildRefuses(t *testing.T) {
 			files{
 				"index.js": `require("express"); require("bcrypt")`, "node_modules/express/package.json": "{}",
 				"node_modules/bcrypt/package.json": `{"main": "build/Release/bcrypt.node"}`, "node_modules/bcrypt/build/Release/bcrypt.node": "not elf",
-			}, Express([]string{"index.js"}), failure.NativeModuleIncompatible, "bcrypt was compiled on this machine",
+			}, ServerUsing("express", []string{"index.js"}), failure.NativeModuleIncompatible, "bcrypt was compiled on this machine",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

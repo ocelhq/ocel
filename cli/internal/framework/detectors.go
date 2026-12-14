@@ -3,6 +3,7 @@ package framework
 import (
 	"strings"
 
+	"github.com/ocelhq/ocel/cli/internal/build/node"
 	"github.com/ocelhq/ocel/cli/internal/source"
 )
 
@@ -33,11 +34,26 @@ func importedByEntrypoint(name string, candidates []string) detector {
 		if !dir.DependsOn(name) {
 			return ""
 		}
-		if importing, _ := dir.SplitByImport(candidates, name); len(importing) > 0 {
-			return importing[0] + " imports " + name
+		return importedBy(candidates, name)(dir)
+	}
+}
+
+func importedBy(candidates []string, packages ...string) detector {
+	return func(dir source.Dir) string {
+		for _, name := range packages {
+			if importing, _ := dir.SplitByImport(candidates, name); len(importing) > 0 {
+				return importing[0] + " imports " + name
+			}
 		}
 		return ""
 	}
+}
+
+func startScriptRunsProgram(dir source.Dir) string {
+	if program := node.ProgramOfStartScript(dir); program != "" {
+		return "the start script runs " + program
+	}
+	return ""
 }
 
 func anyOf(detectors ...detector) detector {

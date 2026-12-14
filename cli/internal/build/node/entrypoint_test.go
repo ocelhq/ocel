@@ -36,7 +36,7 @@ func (tc entrypointCase) check(t *testing.T, find func(source.Dir) (entrypoint, 
 	}
 }
 
-func TestExpressEntrypoint(t *testing.T) {
+func TestServerEntrypoint(t *testing.T) {
 	const imports = `import express from "express"`
 	for name, tc := range map[string]entrypointCase{
 		"only the file that imports express":   {files: files{"src/app.ts": imports, "src/server.ts": `import "./app"`}, file: "src/app.ts"},
@@ -44,7 +44,9 @@ func TestExpressEntrypoint(t *testing.T) {
 		"main before the source it came from":  {files: files{"package.json": `{"main": "dist/index.js"}`, "dist/index.js": "", "index.js": imports}, file: "dist/index.js"},
 		"a main that does not exist":           {files: files{"package.json": `{"main": "dist/api.js"}`, "index.js": imports}, file: "index.js"},
 		"a main outside the app":               {files: files{"package.json": `{"main": "../api.js"}`}, err: "no entrypoint found"},
-		"candidates that do not import it":     {files: files{"index.js": ""}, err: "no entrypoint imports express (found index.js)"},
+		"candidates that do not import it":     {files: files{"index.js": ""}, err: "no entrypoint found"},
+		"a file called server":                 {files: files{"index.js": "", "server.js": ""}, file: "server.js"},
+		"a start script nothing was built for": {files: files{"package.json": `{"scripts": {"start": "node dist/index.js"}}`}, err: "the start script runs dist/index.js, which isn't there"},
 		"the file the start script runs":       {files: files{"package.json": `{"scripts": {"start": "NODE_ENV=production node -r ./tracing.js dist/server.js"}}`, "tracing.js": "", "dist/server.js": "", "index.js": imports}, file: "dist/server.js"},
 		"a start script without an extension":  {files: files{"package.json": `{"scripts": {"start": "node ./bin/www"}}`, "bin/www": "", "app.js": imports}, file: "bin/www"},
 		"a start script that runs typescript":  {files: files{"package.json": `{"scripts": {"start": "tsx watch src/main.ts"}}`, "src/main.ts": ""}, file: "src/main.ts"},
@@ -55,7 +57,7 @@ func TestExpressEntrypoint(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tc.check(t, func(dir source.Dir) (entrypoint, error) {
-				return findExpressEntrypoint(dir, []string{"index.js", "server.js", "src/app.ts", "src/index.ts", "src/server.ts"})
+				return findServerEntrypoint(dir, []string{"index.js", "server.js", "src/app.ts", "src/index.ts", "src/server.ts"}, "express")
 			})
 		})
 	}

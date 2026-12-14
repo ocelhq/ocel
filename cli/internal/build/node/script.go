@@ -40,21 +40,28 @@ func runBuildScript(ctx context.Context, in build.Input, extra ...string) (err e
 	return nil
 }
 
-func findWorkspace(appDir, library string) (root string, err error) {
+func findWorkspace(appDir string, packages ...string) (root string, err error) {
 	lockDir, manager := findLockfile(appDir)
-	installed, ok := findUp(appDir, filepath.Join("node_modules", library, "package.json"))
-	if !ok {
-		return "", failure.New(failure.DependenciesMissing, "%s is not installed in %s", library, appDir).
-			WithHint("run %s install", manager)
-	}
-
 	root = appDir
-	for _, dir := range []string{lockDir, installed} {
-		if len(dir) > 0 && len(dir) < len(root) {
-			root = dir
+	if lockDir != "" {
+		root = shorter(root, lockDir)
+	}
+	for _, name := range packages {
+		installed, ok := findUp(appDir, filepath.Join("node_modules", name, "package.json"))
+		if !ok {
+			return "", failure.New(failure.DependenciesMissing, "%s is not installed in %s", name, appDir).
+				WithHint("run %s install", manager)
 		}
+		root = shorter(root, installed)
 	}
 	return root, nil
+}
+
+func shorter(one, other string) string {
+	if len(other) < len(one) {
+		return other
+	}
+	return one
 }
 
 func findLockfile(appDir string) (dir, packageManager string) {

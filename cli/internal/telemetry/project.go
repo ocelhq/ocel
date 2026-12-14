@@ -18,6 +18,9 @@ var frameworkPackages = map[framework.ID]string{
 	"nextjs":  "next",
 	"nestjs":  "@nestjs/core",
 	"express": "express",
+	"fastify": "fastify",
+	"koa":     "koa",
+	"hono":    "hono",
 }
 
 var (

@@ -232,12 +232,12 @@ func TestAnUnsupportedFrameworkIsSent(t *testing.T) {
 	server := startTelemetryServer(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
-	if err := os.WriteFile("ocel.json", []byte(`{"framework": "hono"}`), 0o600); err != nil {
+	if err := os.WriteFile("ocel.json", []byte(`{"framework": "astro"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runOcel(t, "deploy", "-p", "fake")
 	deploy := server.waitFor(t, 2)[1].Properties
-	if frameworks, _ := json.Marshal(deploy["frameworks"]); string(frameworks) != `["hono"]` || deploy["error_code"] != "framework_unsupported" {
+	if frameworks, _ := json.Marshal(deploy["frameworks"]); string(frameworks) != `["astro"]` || deploy["error_code"] != "framework_unsupported" {
 		t.Errorf("got %+v", deploy)
 	}
 }

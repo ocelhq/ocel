@@ -1,0 +1,69 @@
+---
+title: Node.js servers
+description: How Ocel deploys Express, Fastify, Hono, Koa and other Node.js servers to AWS.
+---
+
+Ocel deploys any app that starts an HTTP server with Node.js, in JavaScript or TypeScript. That covers Express, Fastify, Hono, Koa and the many libraries like them.
+
+```bash
+ocel deploy -p aws
+```
+
+## How it's detected
+
+Any one of these is enough:
+
+- `package.json` depends on `express`, `fastify`, `koa` or `hono`, and `app`, `index` or `server` imports it, in the project or in `src`.
+- Your `start:prod` or `start` script runs a file with `node`, `tsx`, `ts-node` or `bun`, such as `node dist/server.js`.
+- There's a file called `server`, or an `app` or `index` that imports `node:http`.
+
+If yours is none of these, add a `start` script.
+
+## How it finds the file to run
+
+Ocel takes the first of these it finds:
+
+1. `entrypoint` in `ocel.json`
+2. The file that your `start:prod` or `start` script runs
+3. `main` in `package.json`
+4. The `app`, `index` or `server` file that detection found
+
+If you have a `build` script, it runs first. If the file is TypeScript, Ocel compiles it, so you don't need a build script for that.
+
+The app runs on Node.js 24, whatever your `start` script uses.
+
+## What your app needs to do
+
+Either start the server or export the app. Both of these work:
+
+```ts title="src/index.ts"
+import Fastify from "fastify";
+
+const app = Fastify();
+app.get("/", async () => "hello");
+
+await app.listen({ port: 3000 });
+```
+
+```ts title="src/index.ts"
+import { Hono } from "hono";
+
+const app = new Hono();
+app.get("/", (context) => context.text("hello"));
+
+export default app;
+```
+
+The port doesn't matter. Ocel connects your app to the one Lambda gives it.
+
+## Monorepos
+
+Run `ocel deploy` in the app's own directory. Packages it uses from elsewhere in the workspace are included.
+
+## Limits
+
+- A request can take 30 seconds.
+- A `public` directory isn't deployed yet, and the deploy warns you when there is one.
+- There's no CloudFront in front of the app, so every request reaches your function.
+
+For variables, see [environment variables](/docs#environment-variables).

@@ -30,7 +30,7 @@ export default function Image() {
         <div style={{ fontSize: 84, lineHeight: 1.05, letterSpacing: -3, maxWidth: 720 }}>
           Deploy your app to your own AWS.
         </div>
-        <div style={{ fontSize: 34, color: "#9aa0a8" }}>One command for Next.js, Express and NestJS.</div>
+        <div style={{ fontSize: 34, color: "#9aa0a8" }}>One command for Next.js and Node.js servers.</div>
       </div>
     </div>,
     size,

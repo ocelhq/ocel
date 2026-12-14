@@ -2,8 +2,10 @@ package node
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
@@ -19,10 +21,18 @@ type library struct {
 	needsOwnBuild  bool
 }
 
-func Express(candidates []string) build.Builder {
+var HTTPModules = []string{"node:http", "http", "node:http2", "http2", "node:https", "https"}
+
+func Server(candidates []string) build.Builder {
 	return library{
-		name:           "express",
-		findEntrypoint: func(dir source.Dir) (entrypoint, error) { return findExpressEntrypoint(dir, candidates) },
+		findEntrypoint: func(dir source.Dir) (entrypoint, error) { return findServerEntrypoint(dir, candidates, HTTPModules...) },
+	}.build
+}
+
+func ServerUsing(name string, candidates []string) build.Builder {
+	return library{
+		name:           name,
+		findEntrypoint: func(dir source.Dir) (entrypoint, error) { return findServerEntrypoint(dir, candidates, name) },
 	}.build
 }
 
@@ -31,11 +41,15 @@ func Nest() build.Builder {
 }
 
 func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output, error) {
-	root, err := findWorkspace(in.AppDir, l.name)
+	dir, err := source.Read(in.AppDir)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	dir, err := source.Read(in.AppDir)
+	needed := slices.Sorted(maps.Keys(dir.Package.Dependencies))
+	if l.name != "" {
+		needed = append(needed, l.name)
+	}
+	root, err := findWorkspace(in.AppDir, needed...)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
