@@ -17,7 +17,17 @@
 > [!WARNING]
 > Ocel is in alpha, so expect bugs. If you hit one, [open an issue](https://github.com/ocelhq/ocel/issues).
 
-Run one command in a Next.js, Express or NestJS project. Ocel builds the app, puts it on AWS Lambda and gives you its URL. There's no config to write.
+Run one command in your project. Ocel builds the app, puts it on AWS Lambda and gives you its URL. There's no config to write.
+
+## What this version does
+
+- Deploys Next.js 16.2 and later, Express and NestJS, alone or in a monorepo.
+- Runs Next.js with its caching, streaming, image optimization, `proxy.ts` and edge runtime, behind CloudFront.
+- Gives your app the variables in `.env` and `.env.production`.
+- Checks that a release answers before it goes live. If it doesn't, the old one stays live.
+- Deletes the app with its URL, releases and logs in one command.
+
+It doesn't do custom domains, preview environments, rollbacks or databases yet, and AWS is the only place it deploys to.
 
 ## Install
 
@@ -41,7 +51,7 @@ cd my-app
 ocel deploy -p aws
 ```
 
-`ocel destroy -p aws` deletes the app with its URL, releases and logs.
+To delete it, run `ocel destroy -p aws`.
 
 The [docs](https://ocel.dev/docs) say what each framework supports and what Ocel creates in your account.
 
@@ -60,7 +70,9 @@ mise run check     # runs every lint and test that needs no AWS account
 mise run package   # builds the archives a release would publish, in ./dist
 ```
 
-Pushing a tag such as `v0.1.0` releases it to GitHub, npm and Homebrew. A tag such as `v0.1.0-rc.1` goes to GitHub and to `@ocel/cli@next`, and leaves Homebrew alone.
+When a change is one users will notice, run `changie new` and commit the file it writes.
+
+To release, run the [Prepare release](https://github.com/ocelhq/ocel/actions/workflows/prepare-release.yml) workflow and merge the pull request it opens. That publishes to GitHub, npm and Homebrew. A release candidate goes to GitHub and to `@ocel/cli@next`, and leaves Homebrew alone.
 
 ## Licence
 
