@@ -1,11 +1,3 @@
 {
-  "pages": [
-    "index",
-    "---Frameworks---",
-    "frameworks/nextjs",
-    "frameworks/express",
-    "frameworks/nestjs",
-    "---Reference---",
-    "telemetry"
-  ]
+  "pages": ["index", "---Frameworks---", "frameworks/nextjs", "frameworks/express", "frameworks/nestjs"]
 }

@@ -49,7 +49,7 @@ The [docs](https://ocel.dev/docs) say what each framework supports and what Ocel
 
 ## Telemetry
 
-Ocel sends anonymous usage data: which command ran, and whether it worked. [This page](https://ocel.dev/docs/telemetry) lists every field. `OCEL_TELEMETRY=0` turns it off.
+Ocel sends anonymous usage data: which command ran, and whether it worked. [This page](https://ocel.dev/telemetry) lists every field. `OCEL_TELEMETRY=0` turns it off.
 
 ## Work on Ocel
 

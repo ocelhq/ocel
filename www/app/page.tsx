@@ -3,15 +3,12 @@ import type { ReactNode } from "react";
 
 import { CopyCommand } from "@/components/copy-command";
 import { DeployTranscript } from "@/components/deploy-transcript";
-import { Logo } from "@/components/logo";
 import { Newsletter } from "@/components/newsletter";
 import { RoadmapColumns } from "@/components/roadmap";
+import { container, SiteFooter, SiteHeader } from "@/components/site";
 import { readRoadmap } from "@/lib/roadmap";
 
 export const revalidate = 3600;
-
-const github = "https://github.com/ocelhq/ocel";
-const container = "mx-auto w-full max-w-[1180px] px-5 md:px-10";
 
 const frameworks = [
   {
@@ -73,22 +70,7 @@ export default async function Home() {
   const roadmap = await readRoadmap();
   return (
     <>
-      <header className="sticky top-0 z-10 border-b-[1.5px] border-rule bg-background/85 backdrop-blur-md">
-        <nav
-          aria-label="Main"
-          className={`${container} flex h-14 items-center gap-6 text-[15px] text-muted-foreground`}
-        >
-          <Link href="/" aria-label="Ocel, home" className="mr-auto">
-            <Logo />
-          </Link>
-          <Link href="/docs" className="hover:text-foreground">
-            Docs
-          </Link>
-          <a href={github} className="hover:text-foreground">
-            GitHub
-          </a>
-        </nav>
-      </header>
+      <SiteHeader />
 
       <main>
         <section className="relative py-14 md:py-20">
@@ -182,16 +164,7 @@ export default async function Home() {
         </Section>
       </main>
 
-      <footer className="border-t-[1.5px] border-rule">
-        <div className={`${container} flex gap-6 py-8 text-[14px] text-muted-foreground`}>
-          <Link href="/docs" className="hover:text-foreground">
-            Docs
-          </Link>
-          <a href={github} className="hover:text-foreground">
-            GitHub
-          </a>
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

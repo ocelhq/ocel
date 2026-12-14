@@ -19,7 +19,7 @@ var (
 )
 
 const notice = `ocel sends anonymous usage data: which command ran, and whether it worked.
-What it sends: https://ocel.dev/docs/telemetry
+What it sends: https://ocel.dev/telemetry
 To turn it off: OCEL_TELEMETRY=0`
 
 type Usage struct {
