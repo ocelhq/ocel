@@ -19,7 +19,7 @@ func newDeployCmd(inv *invocation) *cobra.Command {
 		Use:   "deploy",
 		Short: "Deploy the project in the current directory",
 		Args:  noArgs,
-		RunE: inv.withTelemetry(func(cmd *cobra.Command) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
 			if err != nil {
 				return err
@@ -28,10 +28,8 @@ func newDeployCmd(inv *invocation) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			inv.usage.Provider = p.Provider.ID
-			err = p.ChooseBuilders(definition.Computes)
-			inv.usage.Framework = string(p.Apps[0].Framework.ID)
-			if err != nil {
+			inv.usage.Project = &p
+			if err := p.ChooseBuilders(definition.Computes); err != nil {
 				return err
 			}
 			return inv.runWithProvider(cmd, p, definition, func(ctx context.Context, provider provider.Provider) (fmt.Stringer, error) {
@@ -41,7 +39,7 @@ func newDeployCmd(inv *invocation) *cobra.Command {
 					Repository: repository.Identify(ctx, p.Dir),
 				})
 			})
-		}),
+		},
 	}
 
 	addProviderFlag(cmd, &providerID, "where to deploy")

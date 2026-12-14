@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 
 	"github.com/spf13/cobra"
 
@@ -23,17 +22,16 @@ type invocation struct {
 	stdout  io.Writer
 	logFile string
 	usage   *telemetry.Usage
+	command *cobra.Command
 }
 
 func Execute(ctx context.Context, args []string, stdout io.Writer, screen *terminal.Screen) (exitCode int) {
-	inv := &invocation{screen: screen, stdout: stdout}
+	inv := &invocation{screen: screen, stdout: stdout, usage: telemetry.Start()}
 	err := inv.execute(ctx, args)
 	if err != nil {
 		screen.Fail(err, inv.logFile)
 	}
-	if inv.usage != nil {
-		inv.usage.Send(context.WithoutCancel(ctx), err, terminal.Code(err))
-	}
+	inv.recordUsage(context.WithoutCancel(ctx), err)
 	return ExitCode(err)
 }
 
@@ -41,22 +39,16 @@ func (inv *invocation) execute(ctx context.Context, args []string) error {
 	cmd := newRootCmd(inv)
 	cmd.SetArgs(args)
 	cmd.SetOut(inv.stdout)
-	err := recoverPanic(func() error { return cmd.ExecuteContext(ctx) }, func(stack string) {
+	err := recoverPanic(func() (err error) {
+		inv.command, err = cmd.ExecuteContextC(ctx)
+		return err
+	}, func(stack string) {
 		inv.screen.Observe(progress.Event{Kind: progress.Printed, Text: stack})
 	})
 	if err != nil && ctx.Err() != nil && !isInterruption(err) {
 		return context.Cause(ctx)
 	}
 	return err
-}
-
-func (inv *invocation) withTelemetry(command func(*cobra.Command) error) func(*cobra.Command, []string) error {
-	return func(cmd *cobra.Command, _ []string) error {
-		inv.usage = telemetry.Start(cmd.Name(), func(text string) {
-			inv.screen.Observe(progress.Event{Kind: progress.Announced, Text: text})
-		})
-		return command(cmd)
-	}
 }
 
 type providerFunc func(context.Context, provider.Provider) (fmt.Stringer, error)
@@ -91,16 +83,6 @@ func (inv *invocation) runWithProvider(cmd *cobra.Command, p project.Project, de
 		inv.screen.Result(inv.stdout, result.String())
 	}
 	return nil
-}
-
-func recoverPanic(do func() error, report func(stack string)) (err error) {
-	defer func() {
-		if reason := recover(); reason != nil {
-			report(string(debug.Stack()))
-			err = fmt.Errorf("panic: %v", reason)
-		}
-	}()
-	return do()
 }
 
 func relativeToWorkingDir(path string) string {

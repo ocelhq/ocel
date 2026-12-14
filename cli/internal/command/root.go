@@ -3,6 +3,7 @@ package command
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/ocelhq/ocel/cli/internal/telemetry"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/version"
 )
@@ -29,7 +30,14 @@ func newRootCmd(inv *invocation) *cobra.Command {
 	})
 	cmd.PersistentFlags().BoolVar(&inv.screen.Verbose, "verbose", false, "show every step and what builds print")
 
-	cmd.AddCommand(newDeployCmd(inv), newDestroyCmd(inv))
+	cmd.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		inv.command = cmd
+		if isRecorded(cmd) {
+			telemetry.ShowNoticeOnce(inv.announce)
+		}
+	}
+
+	cmd.AddCommand(newDeployCmd(inv), newDestroyCmd(inv), newFlushTelemetryCmd())
 
 	return cmd
 }

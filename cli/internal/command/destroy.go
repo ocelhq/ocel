@@ -21,7 +21,7 @@ func newDestroyCmd(inv *invocation) *cobra.Command {
 		Use:   "destroy",
 		Short: "Permanently destroy the project in the current directory",
 		Args:  noArgs,
-		RunE: inv.withTelemetry(func(cmd *cobra.Command) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := project.Identify(project.Options{Dir: ".", Provider: providerID})
 			if err != nil {
 				return err
@@ -30,7 +30,7 @@ func newDestroyCmd(inv *invocation) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			inv.usage.Provider = p.Provider.ID
+			inv.usage.Project = &p
 			confirm := func(ctx context.Context, id provider.ProjectID, resources []resource.Resource) error {
 				if yes {
 					return nil
@@ -45,7 +45,7 @@ func newDestroyCmd(inv *invocation) *cobra.Command {
 					Confirm:    confirm,
 				})
 			})
-		}),
+		},
 	}
 
 	addProviderFlag(cmd, &providerID, "where the project is deployed")
