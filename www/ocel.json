@@ -1,0 +1,5 @@
+{
+  "name": "ocel-www",
+  "provider": "aws",
+  "domains": ["ocel.dev", "www.ocel.dev"]
+}
