@@ -1,5 +1,6 @@
 ---
 title: Introduction
+icon: introduction
 description: What Ocel does, and how to deploy your first app.
 ---
 
@@ -24,7 +25,20 @@ Then deploy your app from its directory:
 ocel deploy -p aws
 ```
 
-The last line it prints is your app's URL. Run the same command to deploy again, and the URL stays the same.
+It prints each step as it goes, and the app's URL last:
+
+```terminal
+project "shop" → aws 1234…5678, us-east-1
+
+✓ Building app "web"  0.4s
+✓ Releasing app "web"  18.0s
+✓ Promoting app "web"  6.6s
+✓ Cleaning up app "web"  3.7s
+
+https://77fdnkkrcnxbhb5g.4qt.lambda-web.us-east-1.on.aws
+```
+
+Run the same command to deploy again, and the URL stays the same.
 
 To leave out `-p aws`, add an `ocel.json` next to your `package.json`:
 
@@ -67,6 +81,7 @@ Every field is optional.
 | `provider` | Where to deploy: `"aws"` |
 | `framework` | `"nextjs"`, `"nestjs"`, `"express"`, `"fastify"`, `"koa"`, `"hono"` or `"node"`, when detection gets it wrong |
 | `entrypoint` | The file that starts the server. Next.js apps don't need it |
+| `domains` | The [custom domains](/docs/domains) the app is served on. The first is its address, and the others redirect to it |
 
 ## Remove an app
 

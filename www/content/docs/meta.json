@@ -3,6 +3,8 @@
     "index",
     "architecture",
     "status",
+    "---Deploying---",
+    "domains",
     "---Frameworks---",
     "frameworks/nextjs",
     "frameworks/nestjs",

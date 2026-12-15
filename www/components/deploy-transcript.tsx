@@ -1,3 +1,5 @@
+import { TerminalOutput } from "@/components/terminal-output";
+
 const created = [
   ["aws:cloudfront:Function", "ocel-shop-production-shop-us-east-1"],
   ["aws:cloudfront:Distribution", "E2QWRUHAPOMQZL"],
@@ -9,35 +11,18 @@ const created = [
 
 const typeWidth = Math.max(...created.map(([type]) => type.length)) + 2;
 
-function Step({ name, took }: { name: string; took: string }) {
-  return (
-    <>
-      <span className="text-green-600 dark:text-green-500">✓</span> <span className="text-fd-foreground">{name}</span>
-      {`  ${took}\n`}
-    </>
-  );
-}
+const transcript = [
+  "$ ocel deploy -p aws",
+  'project "shop" → aws 1234…9012, us-east-1',
+  "",
+  '✓ Building app "shop"  4.1s',
+  '✓ Releasing app "shop"  30.5s',
+  ...created.map(([type, id]) => `  + ${type.padEnd(typeWidth)}${id}`),
+  '✓ Promoting app "shop"  2m59s',
+  "",
+  "https://d1v7k2m9xq4c8a.cloudfront.net",
+].join("\n");
 
 export function DeployTranscript() {
-  return (
-    <figure className="m-0 min-w-0 border border-fd-border bg-fd-card">
-      <pre className="m-0 overflow-x-auto p-5 font-mono text-[12.5px] leading-[1.85] text-fd-muted-foreground sm:text-[13px]">
-        <span className="select-none">$ </span>
-        <span className="text-fd-foreground">ocel deploy -p aws</span>
-        {'\nproject "shop" → aws 1234…9012, us-east-1\n\n'}
-        <Step name={'Building app "shop"'} took="4.1s" />
-        <Step name={'Releasing app "shop"'} took="30.5s" />
-        {created.map(([type, id]) => (
-          <span key={type + id}>
-            {"  "}
-            <span className="text-green-600 dark:text-green-500">+</span>
-            {` ${type.padEnd(typeWidth)}${id}\n`}
-          </span>
-        ))}
-        <Step name={'Promoting app "shop"'} took="2m59s" />
-        {"\n"}
-        <span className="text-fd-foreground">https://d1v7k2m9xq4c8a.cloudfront.net</span>
-      </pre>
-    </figure>
-  );
+  return <TerminalOutput text={transcript} />;
 }
