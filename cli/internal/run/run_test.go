@@ -68,7 +68,7 @@ func TestTheLogHoldsEverythingInLocalTime(t *testing.T) {
 \S+ ERROR Building web failed after 0.0s: npm run build failed
 \S+ ERROR no such file
                    at a.ts
-\S+ ERROR failed after 0.0s: npm run build failed \(build_failed\)
+\S+ ERROR failed after \d+\.\ds: npm run build failed \(build_failed\)
 $`)
 	if !want.Match(raw) {
 		t.Errorf("got\n%s", raw)

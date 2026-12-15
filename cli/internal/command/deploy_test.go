@@ -97,7 +97,7 @@ func TestRefusalsCarryACodeAndAHint(t *testing.T) {
 func TestAFailedDeployShowsTheProgramsOwnErrorAndWhereTheLogIs(t *testing.T) {
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
-	if err := os.WriteFile("package.json", []byte(`{"type": "module", "scripts": {"build": "echo cannot find db >&2; exit 2"}}`), 0o600); err != nil {
+	if err := os.WriteFile("package.json", []byte(`{"type": "module", "scripts": {"build": "node -e \"console.error('cannot find db'); process.exit(2)\""}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	stdout, stderr, exitCode := runOcel(t, "deploy", "-p", "fake")

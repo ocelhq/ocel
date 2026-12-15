@@ -3,6 +3,7 @@ package node
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -469,7 +470,8 @@ func TestNextjsRefuses(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("NEXTJS_TEST_CONFIG", strings.Replace(c.config, "MODULE", module, 1))
+			quoted, _ := json.Marshal(module)
+			t.Setenv("NEXTJS_TEST_CONFIG", strings.Replace(c.config, `"MODULE"`, string(quoted), 1))
 			_, _, _, err := buildIn(t, appDir, Nextjs())
 			wantFailure(t, err, c.message, c.hint)
 		})
@@ -545,11 +547,10 @@ func serveWithNextjs(t *testing.T, appDir string) string {
 	if err := os.RemoveAll(filepath.Join(appDir, ".next", "cache", "images")); err != nil {
 		t.Fatal(err)
 	}
-	address := unusedAddress(t)
-	_, port, _ := net.SplitHostPort(address)
+	_, port, _ := net.SplitHostPort(unusedAddress(t))
 	cmd := exec.Command("node", "node_modules/next/dist/bin/next", "start", "--port", port, "--hostname", "localhost")
 	cmd.Dir = appDir
-	return serve(t, cmd, address)
+	return serve(t, cmd, net.JoinHostPort("localhost", port))
 }
 
 func serveFunction(t *testing.T, appDir, functionDir string, function buildoutput.Function, storage string) string {
