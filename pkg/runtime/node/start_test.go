@@ -172,19 +172,28 @@ export default {
 	if cookies := send("GET", "/cookies", ""); cookies.StatusCode != http.StatusNoContent || len(cookies.Header.Values("Set-Cookie")) != 2 {
 		t.Errorf("/cookies answered %s %v", cookies.Status, cookies.Header)
 	}
-	if broken := send("GET", "/broken", ""); broken.StatusCode != http.StatusInternalServerError || strings.Contains(read(broken), "database") || !strings.Contains(log.String(), "the database is missing") {
-		t.Errorf("/broken answered %s; log:\n%s", broken.Status, log)
+	if broken := send("GET", "/broken", ""); broken.StatusCode != http.StatusInternalServerError || strings.Contains(read(broken), "database") {
+		t.Errorf("/broken answered %s", broken.Status)
+	}
+	if !eventuallyLogged(log, "the database is missing") {
+		t.Errorf("the error never reached the log:\n%s", log)
 	}
 	stream, first := send("GET", "/stream", ""), make([]byte, len("first"))
 	if _, err := io.ReadFull(stream.Body, first); err != nil || string(first) != "first" {
 		t.Errorf("/stream began with %q, %v", first, err)
 	}
 	stream.Body.Close()
+	if !eventuallyLogged(log, "the visitor left") {
+		t.Error("the app never learnt that the visitor left")
+	}
+}
+
+func eventuallyLogged(log *bytes.Buffer, text string) bool {
 	for range 100 {
-		if strings.Contains(log.String(), "the visitor left") {
-			return
+		if strings.Contains(log.String(), text) {
+			return true
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Error("the app never learnt that the visitor left")
+	return false
 }

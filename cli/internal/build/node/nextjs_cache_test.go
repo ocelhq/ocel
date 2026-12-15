@@ -16,6 +16,7 @@ import (
 type sharedCase struct {
 	path       string
 	revalidate request
+	fetches    bool
 }
 
 func byTag(tag string) request {
@@ -29,23 +30,23 @@ func byPath(path string) request {
 func TestNextjsInstancesShareOneCache(t *testing.T) {
 	fromPagesRouter := func(path string) request { return request{path: "/api/clear?revalidate=" + path} }
 	wantShared(t, "nextjs", map[string]sharedCase{
-		"a prerendered page by its data's tag": {"/tagged", byTag("tagged")},
-		"a page prerendered on request":        {"/cached/pages/a", byPath("/cached/pages/a")},
-		"a fetch":                              {"/cached/fetch", byTag("fetched")},
-		"a fetch by its page's path":           {"/cached/fetch", byPath("/cached/fetch")},
-		"a fetch on the edge runtime":          {"/api/edge-fetch", byTag("fetched")},
-		"a pages router prerender":             {"/legacy/one", fromPagesRouter("/legacy/one")},
-		"a pages router page on request":       {"/legacy/two", fromPagesRouter("/legacy/two")},
+		"a prerendered page by its data's tag": {path: "/tagged", revalidate: byTag("tagged")},
+		"a page prerendered on request":        {path: "/cached/pages/a", revalidate: byPath("/cached/pages/a")},
+		"a fetch":                              {path: "/cached/fetch", revalidate: byTag("fetched"), fetches: true},
+		"a fetch by its page's path":           {path: "/cached/fetch", revalidate: byPath("/cached/fetch"), fetches: true},
+		"a fetch on the edge runtime":          {path: "/api/edge-fetch", revalidate: byTag("fetched"), fetches: true},
+		"a pages router prerender":             {path: "/legacy/one", revalidate: fromPagesRouter("/legacy/one")},
+		"a pages router page on request":       {path: "/legacy/two", revalidate: fromPagesRouter("/legacy/two")},
 	})
 }
 
 var keptByCacheComponents = map[string]sharedCase{
-	"a prerendered page by its tag":     {"/kept", byTag("kept")},
-	"a prerendered page by its path":    {"/kept", byPath("/kept")},
-	"a prerendered route by its tag":    {"/api/number", byTag("route")},
-	"a prerendered route by its path":   {"/api/number", byPath("/api/number")},
-	"a remote cache":                    {"/remote", byTag("remote")},
-	"a remote cache by its page's path": {"/remote", byPath("/remote")},
+	"a prerendered page by its tag":     {path: "/kept", revalidate: byTag("kept")},
+	"a prerendered page by its path":    {path: "/kept", revalidate: byPath("/kept")},
+	"a prerendered route by its tag":    {path: "/api/number", revalidate: byTag("route")},
+	"a prerendered route by its path":   {path: "/api/number", revalidate: byPath("/api/number")},
+	"a remote cache":                    {path: "/remote", revalidate: byTag("remote")},
+	"a remote cache by its page's path": {path: "/remote", revalidate: byPath("/remote")},
 }
 
 func TestNextjsInstancesShareWhatCacheComponentsKeep(t *testing.T) {
@@ -56,8 +57,8 @@ func TestNextjsInstancesShareWhatAnAppsOwnCacheHandlersKeep(t *testing.T) {
 	kept := t.TempDir()
 	t.Setenv("CACHE_HANDLER_DIR", kept)
 	cases := maps.Clone(keptByCacheComponents)
-	cases["a default cache"] = sharedCase{"/memory", byTag("memory")}
-	cases["a default cache by its page's path"] = sharedCase{"/memory", byPath("/memory")}
+	cases["a default cache"] = sharedCase{path: "/memory", revalidate: byTag("memory")}
+	cases["a default cache by its page's path"] = sharedCase{path: "/memory", revalidate: byPath("/memory")}
 	wantShared(t, "nextjs-cache-components", cases)
 
 	entries, err := filepath.Glob(filepath.Join(kept, "*.json"))
@@ -85,10 +86,14 @@ func TestNextjsInstancesShareWhatAnAppsOwnCacheHandlersKeep(t *testing.T) {
 
 func wantShared(t *testing.T, app string, cases map[string]sharedCase) {
 	t.Helper()
-	first, second := serveTwice(t, app)
+	first, second, storage := serveTwice(t, app)
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
+			stored := storedFetches(storage)
 			before := numberOn(t, first, c.path)
+			if c.fetches {
+				awaitStoredFetch(storage, stored)
+			}
 			if got := numberOn(t, second, c.path); got != before {
 				t.Fatalf("the instances show %s and %s, want the same", before, got)
 			}
@@ -102,15 +107,36 @@ func wantShared(t *testing.T, app string, cases map[string]sharedCase) {
 	}
 }
 
-func serveTwice(t *testing.T, app string) (first, second string) {
+func serveTwice(t *testing.T, app string) (first, second, storage string) {
 	t.Helper()
 	appDir, functionDir, function := buildNextjsApp(t, app, "{}")
-	storage := newStorage(t, appDir)
-	return serveFunction(t, appDir, functionDir, function, storage), serveFunction(t, appDir, functionDir, function, storage)
+	storage = newStorage(t, appDir)
+	return serveFunction(t, appDir, functionDir, function, storage), serveFunction(t, appDir, functionDir, function, storage), storage
+}
+
+func storedFetches(storage string) map[string]time.Time {
+	entries, _ := os.ReadDir(filepath.Join(storage, "release", "cache", "fetches"))
+	stored := map[string]time.Time{}
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil && !beingWritten(entry.Name()) {
+			stored[entry.Name()] = info.ModTime()
+		}
+	}
+	return stored
+}
+
+func beingWritten(name string) bool { return filepath.Ext(name) != "" }
+
+func awaitStoredFetch(storage string, before map[string]time.Time) {
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if !maps.Equal(storedFetches(storage), before) {
+			return
+		}
+	}
 }
 
 func TestNextjsRevalidatesAnotherInstancesMemory(t *testing.T) {
-	first, second := serveTwice(t, "nextjs-cache-components")
+	first, second, _ := serveTwice(t, "nextjs-cache-components")
 	before := numberOn(t, second, "/memory")
 	if got := numberOn(t, second, "/memory"); got != before {
 		t.Fatalf("got %s then %s, want it cached", before, got)

@@ -172,7 +172,7 @@ func TestAFailureSendsItsCodeAndStepAndNothingAboutTheApp(t *testing.T) {
 	server := startTelemetryServer(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
-	if err := os.WriteFile("package.json", []byte(`{"name": "secret-app", "type": "module", "scripts": {"build": "echo secret-output >&2; exit 2"}}`), 0o600); err != nil {
+	if err := os.WriteFile("package.json", []byte(`{"name": "secret-app", "type": "module", "scripts": {"build": "node -e \"console.error('secret-output'); process.exit(2)\""}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	here, err := filepath.Abs(".")
