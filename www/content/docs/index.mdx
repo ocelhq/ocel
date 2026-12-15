@@ -85,11 +85,21 @@ Every field is optional.
 
 ## Remove an app
 
+From the directory you deployed from, run
+
 ```bash
 ocel destroy -p aws
 ```
 
-It lists what it will delete and asks you to type the project's name. This removes the app with its URL, releases and logs, and you can't undo it. What your apps [share](/docs/architecture#what-it-creates) stays.
+If you moved or deleted that directory, you can run this from anywhere. Replace `my-app` with the exact project name printed by `ocel deploy`.
+
+```bash
+ocel destroy my-app -p aws
+```
+
+When you name the project, Ocel ignores local project files and requires `-p`. Check the AWS account and region before confirming.
+
+Both commands list what Ocel will delete and ask you to type the project's name. This removes the app with its URL, releases and logs, and you can't undo it. What your apps [share](/docs/architecture#what-it-creates) stays.
 
 A coding agent can't run it. It gets the same list, and asks you to run the command yourself.
 

@@ -27,11 +27,8 @@ type Run struct {
 }
 
 func Start(ctx context.Context, projectDir, command string) (context.Context, *Run, error) {
-	if err := dotocel.Create(projectDir); err != nil {
-		return ctx, nil, err
-	}
-	runs := dotocel.Runs(projectDir)
-	if err := os.MkdirAll(runs, 0o755); err != nil {
+	runs, err := prepareRunsDir(projectDir)
+	if err != nil {
 		return ctx, nil, err
 	}
 	keepNewest(runs, runsToKeep-1)
@@ -49,6 +46,22 @@ func Start(ctx context.Context, projectDir, command string) (context.Context, *R
 	spans := &recorder{log: log}
 	ctx, span := newTracerProvider(spans).Tracer("ocel").Start(ctx, "ocel "+command)
 	return ctx, &Run{LogFile: path, log: log, spans: spans, span: span}, nil
+}
+
+func prepareRunsDir(projectDir string) (string, error) {
+	if projectDir == "" {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return "", fmt.Errorf("resolve user cache directory: %w", err)
+		}
+		dir := filepath.Join(cache, "ocel", "runs")
+		return dir, os.MkdirAll(dir, 0o700)
+	}
+	if err := dotocel.Create(projectDir); err != nil {
+		return "", err
+	}
+	dir := dotocel.Runs(projectDir)
+	return dir, os.MkdirAll(dir, 0o755)
 }
 
 func (r *Run) Observe(e progress.Event) { r.log.observe(e) }

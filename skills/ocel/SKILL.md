@@ -47,7 +47,7 @@ Fix the app in its code and deploy again. To go back to an earlier version, depl
 
 ## Destroy
 
-Destroying is the user's to run, because it deletes the app, its URL and its logs for good. Run `ocel destroy -p aws` yourself to list what would go: for an agent it stops there. Show the user that list and the same command to run in their own terminal. Deleting those resources with `aws` is the same decision, so it's theirs too.
+Destroying is the user's to run, because it deletes the app, its URL and its logs for good. Run `ocel destroy -p aws` to list what would go. If the original directory is gone or the command reports `name_taken`, use `ocel destroy <project> -p aws` with the exact deployed project name. Both commands stop at the list for an agent. Show the user that list and the same command to run in their own terminal. Deleting those resources with `aws` is the same decision, so it's theirs too.
 
 ## What Ocel can't do yet
 
