@@ -16,6 +16,17 @@ type Options struct {
 	Provider string
 }
 
+func Named(name, providerID string) (Project, error) {
+	if normalized, err := normalizeName(name); err != nil || name != normalized {
+		return Project{}, failure.New(failure.InvalidUsage, "invalid project name %q", name).
+			WithHint("use the exact project name shown by ocel deploy")
+	}
+	return Project{
+		ID:       provider.ProjectID{Name: name, Environment: environment},
+		Provider: Provider{ID: providerID},
+	}, nil
+}
+
 func Identify(opts Options) (Project, error) {
 	dir, err := resolveDir(opts.Dir)
 	if err != nil {

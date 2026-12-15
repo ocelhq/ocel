@@ -2,6 +2,7 @@ package destroy
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/pkg/failure"
@@ -13,8 +14,20 @@ import (
 type Options struct {
 	Project    project.Project
 	Provider   provider.Provider
+	ByName     bool
 	Repository provider.Repository
 	Confirm    func(ctx context.Context, project provider.ProjectID, resources []resource.Resource) error
+}
+
+func (opts Options) Command() string {
+	if opts.ByName {
+		return opts.namedCommand()
+	}
+	return "ocel destroy"
+}
+
+func (opts Options) namedCommand() string {
+	return fmt.Sprintf("ocel destroy %s -p %s", opts.Project.ID.Name, opts.Project.Provider.ID)
 }
 
 func Run(ctx context.Context, opts Options) (err error) {
@@ -36,8 +49,12 @@ func Run(ctx context.Context, opts Options) (err error) {
 		progress.Warn(ctx, "%s isn't deployed", id)
 		return nil
 	}
-	if found.Repository != opts.Repository {
-		return failure.New(failure.NameTaken, "%s was deployed from %s", id, found.Repository).WithHint("run ocel destroy there")
+	if !opts.ByName && found.Repository != opts.Repository {
+		return failure.New(failure.NameTaken, "%s was deployed from %s", id, found.Repository).
+			WithHint("to destroy it from here, run %s", opts.namedCommand())
+	}
+	if opts.ByName && found.Repository.Name != "" {
+		progress.Announce(ctx, "Deployed from %s (%s)", found.Repository, id.Environment)
 	}
 
 	var resources []resource.Resource
@@ -51,7 +68,7 @@ func Run(ctx context.Context, opts Options) (err error) {
 	if err := opts.Confirm(ctx, id, resources); err != nil {
 		return err
 	}
-	whatIsLeft = "Run ocel destroy again to finish."
+	whatIsLeft = "Run " + opts.Command() + " again to finish."
 	for _, app := range found.Apps {
 		if err := destroyApp(ctx, opts.Provider, app); err != nil {
 			return err

@@ -58,7 +58,10 @@ func (inv *invocation) runWithProvider(cmd *cobra.Command, p project.Project, de
 	if err != nil {
 		return err
 	}
-	inv.logFile = relativeToWorkingDir(r.LogFile)
+	inv.logFile = r.LogFile
+	if p.Dir != "" {
+		inv.logFile = relativeToWorkingDir(r.LogFile)
+	}
 
 	ctx = progress.WithObserver(ctx, func(e progress.Event) {
 		r.Observe(e)

@@ -1,4 +1,4 @@
 component: cli
 kind: Added
-body: '`ocel destroy -p aws` deletes the app with its URL, releases and logs.'
+body: '`ocel destroy -p aws` deletes the app with its URL, releases and logs. If the original directory is gone, run `ocel destroy <project> -p aws` from anywhere.'
 time: 2026-12-14T07:00:01+03:00
