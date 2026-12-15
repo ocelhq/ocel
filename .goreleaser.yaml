@@ -56,7 +56,7 @@ homebrew_casks:
     repository:
       owner: ocelhq
       name: homebrew-tap
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     hooks:
       post:
         install: |
