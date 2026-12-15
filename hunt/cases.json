@@ -524,7 +524,40 @@
     "probes": [
       "/",
       "/login",
-      "/api/auth/session"
+      "/api/auth/session",
+      "/_next/image?url=%2Fpreview.png&w=640&q=75"
+    ]
+  },
+  {
+    "id": "next-chatbot-165",
+    "framework": "nextjs",
+    "repo": "vercel/chatbot",
+    "sha": "a8989b522fa3672a2ae52f053105e40993b36ca1",
+    "dir": ".",
+    "patch": [
+      {
+        "file": "package.json",
+        "find": "\"build\": \"tsx lib/db/migrate && next build\"",
+        "replace": "\"build\": \"next build\""
+      },
+      {
+        "file": "package.json",
+        "find": "\"next\": \"16.2.10\"",
+        "replace": "\"next\": \"16.5.2\""
+      }
+    ],
+    "env": {
+      "AUTH_SECRET": "hunt-secret-hunt-secret-hunt-secret-0001",
+      "AI_GATEWAY_API_KEY": "hunt",
+      "BLOB_READ_WRITE_TOKEN": "vercel_blob_rw_hunt_x",
+      "POSTGRES_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt",
+      "REDIS_URL": "redis://127.0.0.1:6379"
+    },
+    "probes": [
+      "/",
+      "/login",
+      "/api/auth/session",
+      "/_next/image?url=%2Fpreview.png&w=640&q=75"
     ]
   }
 ]

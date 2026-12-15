@@ -159,6 +159,16 @@ try {
     result.probesWarm = [];
     for (const path of spec.probes ?? ["/"]) result.probesWarm.push(await probe(url, path));
   }
+  const failed = [...(result.probes ?? []), ...(result.probesWarm ?? [])].some((p) => p.error || p.status >= 500);
+  if (failed) {
+    const prefix = `/aws/lambda/web/ocel-hunt-${caseId}-${osTag}`.slice(0, 40);
+    const groups = sh(`aws logs describe-log-groups --log-group-name-prefix ${prefix} --query "logGroups[].logGroupName" --output text`, appDir, { allowFail: true, capture: true }).stdout.trim().split(/\s+/).filter(Boolean);
+    for (const group of groups.filter((g) => !g.endsWith(".local"))) {
+      const events = sh(`aws logs filter-log-events --log-group-name ${group} --limit 200 --query "events[].message" --output text`, appDir, { allowFail: true, capture: true }).stdout;
+      writeFileSync(join(out, "function.log"), events);
+      result.functionLog = events.split(/\t|\n/).filter((line) => /error|Error|ERR|warn|fail/i.test(line)).slice(0, 25);
+    }
+  }
   result.ok = deploy.status === 0;
 } catch (error) {
   result.ok = false;

@@ -4,7 +4,22 @@
     {
       "os": "ubuntu-latest",
       "cases": [
+        "next-chatbot",
+        "next-chatbot-165",
+        "next-t3-turbo-162",
         "fastify-cli-hexlet-fw"
+      ]
+    },
+    {
+      "os": "macos-latest",
+      "cases": [
+        "next-chatbot-165"
+      ]
+    },
+    {
+      "os": "windows-latest",
+      "cases": [
+        "next-chatbot-165"
       ]
     }
   ]
