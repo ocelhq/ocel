@@ -6,7 +6,18 @@ import (
 	"testing"
 )
 
+func runAsAPerson(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"AI_AGENT", "AGENT", "CLAUDECODE", "CODEX_CI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "GEMINI_CLI",
+		"CURSOR_AGENT", "COPILOT_CLI", "COPILOT_AGENT", "OPENCODE", "CLINE_ACTIVE",
+	} {
+		t.Setenv(name, "")
+	}
+}
+
 func TestDestroyAsksUnlessToldNotTo(t *testing.T) {
+	runAsAPerson(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
 	if _, stderr, exitCode := runOcel(t, "deploy", "-p", "fake"); exitCode != 0 {
@@ -29,7 +40,32 @@ func TestDestroyAsksUnlessToldNotTo(t *testing.T) {
 	}
 }
 
+func TestAnAgentCannotDestroy(t *testing.T) {
+	runAsAPerson(t)
+	useOnlyTheFakeProvider(t)
+	enterExpressApp(t)
+	if _, stderr, exitCode := runOcel(t, "deploy", "-p", "fake"); exitCode != 0 {
+		t.Fatalf("exit %d\n%s", exitCode, stderr)
+	}
+
+	for _, args := range [][]string{{"destroy", "-p", "fake"}, {"destroy", "-p", "fake", "--yes"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Setenv("CLAUDECODE", "1")
+			_, stderr, exitCode := runOcel(t, args...)
+			if exitCode != 1 || !strings.Contains(stderr, "  - fake:memory:App  https://api-production-api.example\n") || !strings.Contains(stderr, "(confirmation_required)\nHint: ask a person to run ocel destroy in their own terminal\n") {
+				t.Errorf("exit %d\n%s", exitCode, stderr)
+			}
+		})
+	}
+
+	_, stderr, exitCode := runOcel(t, "destroy", "-p", "fake", "--yes")
+	if exitCode != 0 || !strings.Contains(stderr, `✓ Destroying app "api"`) {
+		t.Errorf("a person's destroy: exit %d\n%s", exitCode, stderr)
+	}
+}
+
 func TestDestroyNeedsNoFramework(t *testing.T) {
+	runAsAPerson(t)
 	useOnlyTheFakeProvider(t)
 	enterExpressApp(t)
 	for _, file := range []string{"ocel.json", "index.js"} {

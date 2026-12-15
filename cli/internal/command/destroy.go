@@ -3,9 +3,11 @@ package command
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/spf13/cobra"
 
+	"github.com/ocelhq/ocel/cli/internal/agentenv"
 	"github.com/ocelhq/ocel/cli/internal/destroy"
 	"github.com/ocelhq/ocel/cli/internal/project"
 	"github.com/ocelhq/ocel/cli/internal/repository"
@@ -32,6 +34,9 @@ func newDestroyCmd(inv *invocation) *cobra.Command {
 			}
 			inv.usage.Project = &p
 			confirm := func(ctx context.Context, id provider.ProjectID, resources []resource.Resource) error {
+				if agent, _ := agentenv.Detect(os.Getenv); agent != "" {
+					return inv.screen.RefuseDestroyByAgent(id, resources)
+				}
 				if yes {
 					return nil
 				}

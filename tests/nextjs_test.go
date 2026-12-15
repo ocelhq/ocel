@@ -41,11 +41,10 @@ func deploysNextjs(t *testing.T, ocel string) {
 	if err := os.CopyFS(dir, os.DirFS("apps/nextjs")); err != nil {
 		t.Fatal(err)
 	}
-	configure(t, dir, "nextjs")
+	useNewProject(t, dir, "nextjs")
 	write(t, filepath.Join(dir, ".env"), "GREETING=left out")
 	write(t, filepath.Join(dir, ".env.production"), "GREETING=\"it's $NAME\"\nNAME=ocel")
 	run(t, dir, "npm", "ci")
-	t.Cleanup(func() { run(t, dir, ocel, "destroy", "--yes") })
 
 	address := run(t, dir, ocel, "deploy")
 	first := releaseOf(t, address, "")
@@ -76,7 +75,6 @@ func deploysNextjs(t *testing.T, ocel string) {
 	if got := releaseOf(t, address, first); got != first {
 		t.Errorf("a visitor of %s is served by %s", first, got)
 	}
-	run(t, dir, ocel, "destroy", "--yes")
 }
 
 func releaseOf(t *testing.T, address, askedBy string) string {

@@ -4,6 +4,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ocelhq/ocel/pkg/provider"
+	"github.com/ocelhq/ocel/platform/aws"
 	"github.com/ocelhq/ocel/platform/aws/awstest"
 )
 
@@ -41,9 +44,8 @@ func TestAppsDeployToAWS(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := filepath.Join(root, app.dir)
-			configure(t, dir, app.name)
+			useNewProject(t, dir, app.name)
 			run(t, root, app.install...)
-			t.Cleanup(func() { run(t, dir, ocel, "destroy", "--yes") })
 
 			url := run(t, dir, ocel, "deploy")
 			wantBody(t, url+"/", "one")
@@ -57,19 +59,29 @@ func TestAppsDeployToAWS(t *testing.T) {
 				t.Errorf("the URL moved from %s to %s", url, again)
 			}
 			wantBody(t, url+"/", "two")
-
-			run(t, dir, ocel, "destroy", "--yes")
 		})
 	}
 }
 
-func configure(t *testing.T, dir, app string) {
+func useNewProject(t *testing.T, dir, app string) {
 	t.Helper()
-	config, err := json.Marshal(map[string]string{"provider": "aws", "name": fmt.Sprintf("test-%s-%d", app, time.Now().Unix())})
+	name := fmt.Sprintf("test-%s-%d", app, time.Now().Unix())
+	config, err := json.Marshal(map[string]string{"provider": "aws", "name": name})
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(dir, "ocel.json"), string(config))
+
+	p, err := aws.Open(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		app := provider.AppID{Project: provider.ProjectID{Name: name, Environment: "production"}, Name: name}
+		if err := p.DestroyApp(context.Background(), app); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func servesHTTP(t *testing.T, url string) {

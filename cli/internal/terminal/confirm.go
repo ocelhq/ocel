@@ -36,6 +36,11 @@ func (s *Screen) ConfirmDestroy(ctx context.Context, in io.Reader, project provi
 	return nil
 }
 
+func (s *Screen) RefuseDestroyByAgent(project provider.ProjectID, resources []resource.Resource) error {
+	s.askAbout(project, resources, false)
+	return failure.New(failure.ConfirmationRequired, "an agent can't destroy %s", project).WithHint("ask a person to run ocel destroy in their own terminal")
+}
+
 func (s *Screen) askAbout(project provider.ProjectID, resources []resource.Resource, ask bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

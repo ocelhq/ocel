@@ -51,9 +51,10 @@ func startTelemetryServer(t *testing.T) *telemetryServer {
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "AppData", "LocalAppData"} {
 		t.Setenv(name, s.home)
 	}
-	for _, name := range []string{"OCEL_TELEMETRY", "DO_NOT_TRACK", "OCEL_INSTALL_METHOD", "CI", "GITHUB_ACTIONS", "AI_AGENT", "CLAUDECODE"} {
+	for _, name := range []string{"OCEL_TELEMETRY", "DO_NOT_TRACK", "OCEL_INSTALL_METHOD", "CI", "GITHUB_ACTIONS"} {
 		t.Setenv(name, "")
 	}
+	runAsAPerson(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Batch []sentEvent `json:"batch"`
