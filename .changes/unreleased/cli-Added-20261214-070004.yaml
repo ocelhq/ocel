@@ -1,4 +1,0 @@
-component: cli
-kind: Added
-body: 'Sends anonymous usage data, and says so on the first run. `OCEL_TELEMETRY=0` turns it off.'
-time: 2026-12-14T07:00:04+03:00

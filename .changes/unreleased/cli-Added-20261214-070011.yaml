@@ -1,4 +1,0 @@
-component: cli
-kind: Added
-body: 'A skill teaches coding agents to deploy with Ocel: `npx skills add ocelhq/ocel`.'
-time: 2026-12-14T07:00:11+03:00

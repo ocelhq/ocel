@@ -1,4 +1,0 @@
-component: providers/aws
-kind: Added
-body: 'Serves an app on the `domains` in `ocel.json`, with the certificate made for you. Ocel adds the DNS records itself on Route 53 and Cloudflare, and prints them for any other DNS host.'
-time: 2026-12-15T08:00:00+03:00
