@@ -1,0 +1,5 @@
+{
+  "mode": "deploy",
+  "cases": ["nest-prisma", "fastify-demo"],
+  "os": ["ubuntu-latest"]
+}

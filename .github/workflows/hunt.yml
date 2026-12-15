@@ -1,0 +1,117 @@
+name: Hunt
+
+on:
+  push:
+    branches: ["hunt/**"]
+    paths: ["hunt/**", ".github/workflows/hunt.yml"]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: hunt-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OCEL_TELEMETRY: "0"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: node hunt/plan.mjs
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.mode == 'deploy'
+    name: ${{ matrix.case }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      max-parallel: 24
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Enable corepack
+        run: |
+          npm install -g corepack@latest
+          corepack enable
+          git config --global core.longpaths true
+      - name: Install ocel with curl
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL https://ocel.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install ocel with Homebrew
+        if: runner.os == 'macOS'
+        run: brew install --cask ocelhq/tap/ocel
+      - name: Install ocel with npm
+        if: runner.os == 'Windows'
+        run: npm install -g @ocel/cli
+      - run: ocel --version && node --version && (pnpm --version || true) && (yarn --version || true) && bun --version
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.E2E_AWS_REGION }}
+          role-session-name: ocel-hunt-${{ github.run_id }}
+      - name: Refuse any account but the e2e one
+        env:
+          EXPECTED: ${{ secrets.E2E_EXPECTED_AWS_ACCOUNT_ID }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          [ -n "$EXPECTED" ] && [ "$account" = "$EXPECTED" ] || { echo "the session is in account $account, not the e2e account" >&2; exit 1; }
+      - name: Deploy ${{ matrix.case }}
+        run: node hunt/run.mjs "${{ matrix.case }}" "${{ matrix.tag }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: hunt-${{ matrix.case }}-${{ matrix.tag }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+          include-hidden-files: true
+
+  teardown:
+    needs: plan
+    if: needs.plan.outputs.mode == 'teardown'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ocel
+        run: |
+          curl -fsSL https://ocel.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.E2E_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.E2E_AWS_REGION }}
+          role-session-name: ocel-hunt-teardown-${{ github.run_id }}
+      - name: Refuse any account but the e2e one
+        env:
+          EXPECTED: ${{ secrets.E2E_EXPECTED_AWS_ACCOUNT_ID }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          [ -n "$EXPECTED" ] && [ "$account" = "$EXPECTED" ] || { echo "the session is in account $account, not the e2e account" >&2; exit 1; }
+      - name: Destroy every hunt-* project
+        run: hunt/teardown.sh

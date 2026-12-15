@@ -1,0 +1,159 @@
+[
+  {
+    "id": "nest-prisma",
+    "framework": "nestjs",
+    "repo": "notiz-dev/nestjs-prisma-starter",
+    "sha": "225e5a906865df237a681c1ad228a3ecf2909326",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "env": { "DATABASE_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt?schema=public", "JWT_ACCESS_SECRET": "hunt-access", "JWT_REFRESH_SECRET": "hunt-refresh" },
+    "probes": ["/", "/graphql?query=%7B__typename%7D"]
+  },
+  {
+    "id": "nest-brocoders",
+    "framework": "nestjs",
+    "repo": "brocoders/nestjs-boilerplate",
+    "sha": "9620f159eefe38f47747d02ab162852367c5472c",
+    "dir": ".",
+    "envFrom": "env-example-relational",
+    "probes": ["/", "/docs", "/api/v1/auth/me"]
+  },
+  {
+    "id": "nest-cli-monorepo",
+    "framework": "nestjs",
+    "repo": "mikemajesty/nestjs-monorepo",
+    "sha": "8510ce83dbe38fc1b68f2858fe5e47bde5ac5cb2",
+    "dir": ".",
+    "envFrom": ".env",
+    "probes": ["/", "/health", "/api"]
+  },
+  {
+    "id": "express-realworld-nx",
+    "framework": "express",
+    "repo": "gothinkster/node-express-realworld-example-app",
+    "sha": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+    "dir": ".",
+    "env": { "DATABASE_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt", "JWT_SECRET": "hunt" },
+    "probes": ["/", "/api/tags"]
+  },
+  {
+    "id": "express-hackathon",
+    "framework": "express",
+    "repo": "sahat/hackathon-starter",
+    "sha": "dc4f140da8794d23487d16234253db56ebcc2384",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "probes": ["/", "/login", "/css/main.css", "/js/main.js"]
+  },
+  {
+    "id": "express-boilerplate-yarn",
+    "framework": "express",
+    "repo": "hagopj13/node-express-boilerplate",
+    "sha": "179ae84efec61b14206d0305d941daed6c6d07f9",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "probes": ["/", "/v1/docs/", "/v1/users"]
+  },
+  {
+    "id": "turbo-kitchen-sink-api",
+    "framework": "express",
+    "repo": "vercel/turborepo",
+    "sha": "fbe3aff9f0f54425a58be05fe410b199daf20606",
+    "root": "examples/kitchen-sink",
+    "dir": "examples/kitchen-sink/apps/api",
+    "probes": ["/status", "/message/hunt"]
+  },
+  {
+    "id": "turbo-basic-web",
+    "framework": "nextjs",
+    "repo": "vercel/turborepo",
+    "sha": "fbe3aff9f0f54425a58be05fe410b199daf20606",
+    "root": "examples/basic",
+    "dir": "examples/basic/apps/web",
+    "probes": ["/"]
+  },
+  {
+    "id": "fastify-demo",
+    "framework": "fastify",
+    "repo": "fastify/demo",
+    "sha": "d4ee38fa6bac369cddda762110b90829381ed7da",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "probes": ["/", "/api", "/api/tasks", "/documentation"]
+  },
+  {
+    "id": "fastify-codeimage-api",
+    "framework": "fastify",
+    "repo": "riccardoperra/codeimage",
+    "sha": "21125f176cda239122414f4d54f5b8e60dd91787",
+    "dir": "apps/api",
+    "envFrom": ".env.example",
+    "probes": ["/", "/api/health", "/docs"]
+  },
+  {
+    "id": "koa-ts-rest",
+    "framework": "koa",
+    "repo": "javieraviles/node-typescript-koa-rest",
+    "sha": "3233861f5894606653bf7114473821a002d91d8b",
+    "dir": ".",
+    "env": { "DATABASE_URL": "postgres://hunt:hunt@127.0.0.1:5432/hunt", "JWT_SECRET": "hunt" },
+    "probes": ["/", "/users", "/swagger-html"]
+  },
+  {
+    "id": "hono-openapi",
+    "framework": "hono",
+    "repo": "w3cj/hono-open-api-starter",
+    "sha": "0d5f3bf523f525667d58edb38011e377e5898fc4",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "env": { "DATABASE_URL": "file:/tmp/dev.db" },
+    "probes": ["/", "/doc", "/reference", "/tasks"]
+  },
+  {
+    "id": "hono-workers-basic",
+    "framework": "hono",
+    "repo": "honojs/examples",
+    "sha": "3b0b62875a0e1265763fea1c6388866d5697ef81",
+    "dir": "basic",
+    "probes": ["/", "/hello", "/api/posts"]
+  },
+  {
+    "id": "hono-bun",
+    "framework": "hono",
+    "repo": "honojs/examples",
+    "sha": "3b0b62875a0e1265763fea1c6388866d5697ef81",
+    "dir": "bun",
+    "install": "bun install",
+    "probes": ["/", "/hello"]
+  },
+  {
+    "id": "next-t3-turbo",
+    "framework": "nextjs",
+    "repo": "t3-oss/create-t3-turbo",
+    "sha": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+    "dir": "apps/nextjs",
+    "setup": "cp .env.example .env",
+    "env": { "AUTH_SECRET": "hunt-secret-hunt-secret-hunt-secret", "AUTH_DISCORD_ID": "hunt", "AUTH_DISCORD_SECRET": "hunt", "POSTGRES_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt" },
+    "probes": ["/", "/api/auth/providers"]
+  },
+  {
+    "id": "next-saas-starter",
+    "framework": "nextjs",
+    "repo": "nextjs/saas-starter",
+    "sha": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "env": { "POSTGRES_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt", "STRIPE_SECRET_KEY": "sk_test_hunt", "STRIPE_WEBHOOK_SECRET": "whsec_hunt", "BASE_URL": "http://localhost:3000", "AUTH_SECRET": "hunt-secret" },
+    "probes": ["/", "/pricing", "/sign-in"]
+  },
+  {
+    "id": "next-self-host",
+    "framework": "nextjs",
+    "repo": "leerob/next-self-host",
+    "sha": "c33501fadb939ec3dc48a69c4365c316f730d78a",
+    "dir": ".",
+    "install": "bun install",
+    "env": { "DATABASE_URL": "postgresql://hunt:hunt@127.0.0.1:5432/hunt" },
+    "probes": ["/", "/db"]
+  }
+]
