@@ -49,4 +49,4 @@ Destroying is the user's to run, because it deletes the app, its URL and its log
 
 ## What Ocel can't do yet
 
-Custom domains, previews, rollbacks and other clouds are among what's missing. https://ocel.dev/docs/status has the current list, and https://ocel.dev/docs covers the rest. When the user needs something on it, tell them before you build a way around it.
+Custom domains, previews, rollbacks and other clouds are among what's missing. https://ocel.dev/docs/status.md has the current list, and https://ocel.dev/llms.txt lists every docs page as Markdown. When the user needs something on it, tell them before you build a way around it.
