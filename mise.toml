@@ -46,7 +46,7 @@ depends = ["lint", "test", "compile"]
 [tasks.lint]
 description = "Check formatting and lint rules"
 depends = ["generate"]
-run = ["golangci-lint fmt --diff", "golangci-lint run", "pnpm run lint", "actionlint", "shellcheck www/public/install.sh scripts/changelog.sh"]
+run = ["golangci-lint fmt --diff", "golangci-lint run", "pnpm run lint", "actionlint", "shellcheck www/public/install.sh scripts/*.sh"]
 
 [tasks.test]
 description = "Run every test that needs no cloud account"

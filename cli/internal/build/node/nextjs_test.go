@@ -507,6 +507,9 @@ func wantFailure(t *testing.T, err error, message, hint string) {
 
 func installNextjsApp(t *testing.T, app string) string {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("requires an installed Next.js app")
+	}
 	if dir := os.Getenv("OCEL_TEST_INSTALLED_APPS"); dir != "" {
 		return filepath.Join(dir, app)
 	}

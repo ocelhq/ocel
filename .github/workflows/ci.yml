@@ -13,16 +13,56 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    outputs:
+      docs: ${{ steps.scope.outputs.docs }}
+      full_windows: ${{ steps.scope.outputs.full_windows }}
+      package: ${{ steps.scope.outputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git hash-object -t tree /dev/null)
+          fi
+          git diff --no-renames --name-only -z "$BASE" HEAD | bash scripts/ci-scope.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.docs == 'true'
+        run: git diff --check "$BASE" HEAD
+      - if: steps.scope.outputs.docs == 'true' && steps.scope.outputs.site == 'true'
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd
+        with:
+          install_args: node pnpm
+      - if: steps.scope.outputs.docs == 'true' && steps.scope.outputs.site == 'true'
+        run: |
+          pnpm --filter . --filter ./www install --frozen-lockfile
+          pnpm exec biome check www
+          pnpm --dir www run typecheck
+          pnpm --dir www run test
+
   check:
+    needs: changes
+    if: needs.changes.outputs.docs == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: ./.github/actions/ci-setup
+        with:
+          nextjs: "true"
       - run: mise run check
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.docs == 'false'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,11 +71,19 @@ jobs:
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           install_args: go node pnpm
+      - uses: ./.github/actions/ci-setup
+        with:
+          nextjs: ${{ needs.changes.outputs.full_windows }}
       - run: mise run generate
-      - run: go test -timeout 30m ./...
       - run: pnpm run test
+      - if: needs.changes.outputs.full_windows == 'true'
+        run: go test -timeout 30m ./...
+      - if: needs.changes.outputs.full_windows == 'false'
+        run: go test -short ./...
 
   package:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +91,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - uses: ./.github/actions/ci-setup
       - run: mise run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
