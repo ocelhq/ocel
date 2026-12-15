@@ -23,9 +23,11 @@ export function withServedPaths(complete: Complete, require: NodeJS.Require): Co
       ...outputs,
       pages: outputs.pages.map(serve),
       pagesApi: outputs.pagesApi.map(serve),
-      staticFiles: outputs.staticFiles.map((file) =>
-        isPagesRouterFile(file, distDir) ? serve({ ...file, filePath: written(file.filePath) }) : file,
-      ),
+      staticFiles: outputs.staticFiles
+        .map((file) => ({ ...file, pathname: file.pathname.replaceAll("\\", "/").replace(/\/{2,}/g, "/") }))
+        .map((file) =>
+          isPagesRouterFile(file, distDir) ? serve({ ...file, filePath: written(file.filePath) }) : file,
+        ),
     },
   };
 }
