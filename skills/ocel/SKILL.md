@@ -27,6 +27,8 @@ The output ends with `Error: … (code)`, a `Hint:` and a `Log:` file. Follow th
 
 - `not_signed_in`, `region_missing`, `permission_missing`, `limit_reached`: their AWS account or sign-in needs a change. Pass on the hint.
 - `name_taken`: another repository already deployed an app under this name, and setting that name in `ocel.json` replaces it. Ask whether to replace it or pick a new name.
+- `domain_taken`, `domain_in_use`: a DNS record or another CloudFront distribution already serves one of the app's domains. Ask the user whether to remove it; never delete it yourself.
+- `domain_unverified`: the domain's DNS host doesn't have the records the deploy printed. Pass the records on for the user to add.
 
 ## When a deployed app misbehaves
 

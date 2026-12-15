@@ -28,3 +28,23 @@ func TestConformance(t *testing.T) {
 		},
 	})
 }
+
+func TestAReleaseOnOtherDomainsLeavesTheLiveOneServing(t *testing.T) {
+	p := fake.New()
+	app := provider.AppID{Project: provider.ProjectID{Name: "shop", Environment: "production"}, Name: "web"}
+	build := func(response string, domains ...string) provider.Release {
+		release, err := p.CreateRelease(t.Context(), provider.Build{App: app, Compute: provider.Serverless, Dir: buildoutputtest.Write(t, response), Domains: domains})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return release
+	}
+	live, err := p.Promote(t.Context(), build("first", "example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	build("second", "shop.example.com")
+	if got, ok := p.Get(live); !ok || got != "first" {
+		t.Errorf("%s answered %q, %v; want the live release", live, got, ok)
+	}
+}

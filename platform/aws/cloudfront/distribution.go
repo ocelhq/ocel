@@ -3,6 +3,7 @@ package cloudfront
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
 
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/naming"
@@ -144,4 +146,60 @@ func tagsOf(tags map[string]string) *types.Tags {
 		converted.Items = append(converted.Items, types.Tag{Key: aws.String(key), Value: aws.String(value)})
 	}
 	return converted
+}
+
+func (e *Edges) SetDomains(ctx context.Context, distribution Distribution, domains []string, certificate string) error {
+	found, err := e.client.GetDistributionConfig(ctx, &cloudfront.GetDistributionConfigInput{Id: &distribution.ID})
+	if err != nil {
+		return apierror.Wrap(err, "read the distribution %s", distribution.ID)
+	}
+	config := found.DistributionConfig
+	if !withDomains(config, domains, certificate) {
+		return nil
+	}
+	_, err = e.client.UpdateDistribution(ctx, &cloudfront.UpdateDistributionInput{Id: &distribution.ID, IfMatch: found.ETag, DistributionConfig: config})
+	if apierror.Code(err) == "CNAMEAlreadyExists" {
+		return failure.New(failure.DomainInUse, "another CloudFront distribution already serves one of %s", strings.Join(domains, ", ")).
+			WithHint("remove the domain from that distribution, in this AWS account or another, then deploy again").WithCause(err)
+	}
+	if err != nil {
+		return apierror.Wrap(err, "give the distribution %s its domains", distribution.ID)
+	}
+	return e.awaitDeployed(ctx, distribution.ID)
+}
+
+func (e *Edges) Domains(ctx context.Context, distribution Distribution) ([]string, error) {
+	found, err := e.client.GetDistributionConfig(ctx, &cloudfront.GetDistributionConfigInput{Id: &distribution.ID})
+	if err != nil {
+		return nil, apierror.Wrap(err, "read the distribution %s", distribution.ID)
+	}
+	if found.DistributionConfig.Aliases == nil {
+		return nil, nil
+	}
+	return found.DistributionConfig.Aliases.Items, nil
+}
+
+func sameDomains(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+func withDomains(config *types.DistributionConfig, domains []string, certificate string) (changed bool) {
+	var current []string
+	if config.Aliases != nil {
+		current = config.Aliases.Items
+	}
+	if sameDomains(current, domains) && (len(domains) == 0 || aws.ToString(config.ViewerCertificate.ACMCertificateArn) == certificate) {
+		return false
+	}
+	config.Aliases = &types.Aliases{Quantity: aws.Int32(int32(len(domains))), Items: domains}
+	if len(domains) == 0 {
+		config.ViewerCertificate = &types.ViewerCertificate{CloudFrontDefaultCertificate: aws.Bool(true)}
+		return true
+	}
+	config.ViewerCertificate = &types.ViewerCertificate{
+		ACMCertificateArn:      &certificate,
+		SSLSupportMethod:       types.SSLSupportMethodSniOnly,
+		MinimumProtocolVersion: types.MinimumProtocolVersionTLSv122021,
+	}
+	return true
 }

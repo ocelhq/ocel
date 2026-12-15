@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,6 +94,12 @@ func (s *Screen) Observe(e progress.Event) {
 		s.printWhenStepEnds(e, line{sign: s.paint(red, "-"), resource: e.Resource, muted: true})
 	case progress.Warned:
 		s.printWhenStepEnds(e, line{sign: s.paint(yellow, "!"), text: e.Text})
+	case progress.Asked:
+		first, rest, _ := strings.Cut(e.Text, "\n")
+		s.print(s.paint(yellow, "!") + " " + first)
+		for line := range strings.Lines(rest) {
+			s.print("  " + strings.TrimSuffix(line, "\n"))
+		}
 	case progress.Noted, progress.Printed:
 		if s.Verbose {
 			s.print(s.paint(grey, "  "+e.Text))

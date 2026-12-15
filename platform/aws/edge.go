@@ -13,8 +13,10 @@ import (
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
+	"github.com/ocelhq/ocel/platform/aws/certificate"
 	"github.com/ocelhq/ocel/platform/aws/cloudfront"
 	"github.com/ocelhq/ocel/platform/aws/compute"
+	"github.com/ocelhq/ocel/platform/aws/domain"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 	"github.com/ocelhq/ocel/platform/aws/role"
 )
@@ -31,11 +33,19 @@ type edge struct {
 	timeout      int
 	environment  map[string]string
 	files        role.Files
+	domains      *domain.Change
 }
 
 func (p *Provider) prepareEdge(ctx context.Context, build provider.Build, output buildoutput.Output, pkg compute.Package) (*edge, error) {
-	files, err := releaseFiles(build, output)
+	var settings buildoutput.Edge
+	if output.Edge != nil {
+		settings = *output.Edge
+	}
+	files, err := releaseFiles(build, output, settings)
 	if err != nil {
+		return nil, err
+	}
+	if err := p.domains.Request(ctx, naming.Edge(build.App, p.account.Region), build.Domains, pkg.Tags); err != nil {
 		return nil, err
 	}
 	if err := p.bucket.UploadFiles(ctx, files); err != nil {
@@ -45,11 +55,16 @@ func (p *Provider) prepareEdge(ctx context.Context, build provider.Build, output
 	if err != nil {
 		return nil, err
 	}
+	domains, err := p.domains.Prepare(ctx, p.edgeOf(build.App, distribution), build.Domains, pkg.Tags)
+	if err != nil {
+		return nil, err
+	}
 	folder := naming.UploadPrefix(build.App)
 	return &edge{
 		release:      build.Release,
 		distribution: distribution,
-		settings:     *output.Edge,
+		domains:      domains,
+		settings:     settings,
 		timeout:      pkg.Timeout(),
 		environment: map[string]string{
 			"OCEL_BUCKET":       p.bucket.Name,
@@ -61,7 +76,7 @@ func (p *Provider) prepareEdge(ctx context.Context, build provider.Build, output
 	}, nil
 }
 
-func releaseFiles(build provider.Build, output buildoutput.Output) ([]account.File, error) {
+func releaseFiles(build provider.Build, output buildoutput.Output, settings buildoutput.Edge) ([]account.File, error) {
 	folder := naming.ReleasesPrefix(build.App) + build.Release + "/"
 	var files []account.File
 	for _, static := range output.Static {
@@ -70,7 +85,7 @@ func releaseFiles(build provider.Build, output buildoutput.Output) ([]account.Fi
 			Path:        filepath.Join(buildoutput.StaticDir(build.Dir), filepath.FromSlash(static.Path)),
 			ContentType: static.ContentType,
 		}
-		if slices.ContainsFunc(output.Edge.Immutable, func(folder string) bool { return strings.HasPrefix("/"+static.Path, folder) }) {
+		if slices.ContainsFunc(settings.Immutable, func(folder string) bool { return strings.HasPrefix("/"+static.Path, folder) }) {
 			file.CacheControl = neverChange
 		}
 		files = append(files, file)
@@ -95,12 +110,26 @@ func (p *Provider) promoteEdge(ctx context.Context, service compute.Service, app
 	if err != nil {
 		return "", err
 	}
-	return behind.distribution.URL, p.edges.Promote(ctx, app, behind.distribution, cloudfront.Release{
+	err = p.edges.Promote(ctx, app, behind.distribution, cloudfront.Release{
 		ID:       behind.release,
 		Releases: releases,
 		Timeout:  behind.timeout,
 		Edge:     behind.settings,
+		Domains:  behind.domains.List,
 	})
+	if err != nil {
+		return "", err
+	}
+	url := behind.distribution.URL
+	if len(behind.domains.List) > 0 {
+		url = "https://" + behind.domains.List[0]
+	}
+	return url, p.domains.Retire(ctx, p.edgeOf(app, behind.distribution), behind.domains)
+}
+
+func (p *Provider) edgeOf(app provider.AppID, distribution cloudfront.Distribution) domain.Edge {
+	name := naming.Edge(app, p.account.Region)
+	return domain.Edge{Name: name, Owner: name + " in " + p.account.ID, Distribution: distribution}
 }
 
 func (p *Provider) deleteOldFiles(ctx context.Context, service compute.Service, app provider.AppID) error {
@@ -125,20 +154,64 @@ func (p *Provider) deleteOldFiles(ctx context.Context, service compute.Service, 
 }
 
 func (p *Provider) listEdgeResources(ctx context.Context, app provider.AppID) ([]resource.Resource, error) {
-	files, err := p.bucket.ListUploads(ctx, naming.ReleasesPrefix(app))
-	if err != nil || len(files) == 0 {
+	found, err := p.findEdge(ctx, app)
+	if err != nil || !found.exists() {
 		return nil, err
 	}
-	resources, err := p.edges.ListResources(ctx, app)
-	return append(resources, files...), err
+	var resources []resource.Resource
+	if found.found || len(found.files) > 0 {
+		if resources, err = p.edges.ListResources(ctx, app); err != nil {
+			return nil, err
+		}
+	}
+	if len(found.owned) > 0 {
+		held, err := p.domains.Resources(ctx, p.edgeOf(app, found.distribution))
+		if err != nil {
+			return nil, err
+		}
+		resources = append(resources, held...)
+	}
+	return append(resources, found.files...), nil
+}
+
+type foundEdge struct {
+	distribution cloudfront.Distribution
+	found        bool
+	files        []resource.Resource
+	owned        []certificate.Certificate
+}
+
+func (f foundEdge) exists() bool { return f.found || len(f.files) > 0 || len(f.owned) > 0 }
+
+func (p *Provider) findEdge(ctx context.Context, app provider.AppID) (foundEdge, error) {
+	var found foundEdge
+	var err error
+	if found.files, err = p.bucket.ListUploads(ctx, naming.ReleasesPrefix(app)); err != nil {
+		return found, err
+	}
+	if len(found.files) > 0 {
+		if found.distribution, found.found, err = p.edges.Find(ctx, app); err != nil {
+			return found, err
+		}
+	}
+	if found.owned, err = p.domains.Owned(ctx, p.edgeOf(app, found.distribution)); err != nil {
+		return found, err
+	}
+	if len(found.files) == 0 && len(found.owned) > 0 {
+		found.distribution, found.found, err = p.edges.Find(ctx, app)
+	}
+	return found, err
 }
 
 func (p *Provider) deleteEdge(ctx context.Context, app provider.AppID) error {
-	files, err := p.bucket.ListUploads(ctx, naming.ReleasesPrefix(app))
-	if err != nil || len(files) == 0 {
+	found, err := p.findEdge(ctx, app)
+	if err != nil || !found.exists() {
 		return err
 	}
 	if err := p.edges.Delete(ctx, app); err != nil {
+		return err
+	}
+	if err := p.domains.Destroy(ctx, p.edgeOf(app, found.distribution)); err != nil {
 		return err
 	}
 	if err := p.bucket.DeleteAll(ctx, naming.ReleasesPrefix(app)); err != nil {

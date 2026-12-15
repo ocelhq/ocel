@@ -33,12 +33,16 @@ func Identify(opts Options) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
+	domains, err := readDomains(cfg.Domains)
+	if err != nil {
+		return Project{}, err
+	}
 	id := provider.ProjectID{Name: name, Environment: environment}
 	return Project{
 		ID:            id,
 		NameIsGuessed: cfg.Name == "",
 		Dir:           dir,
-		Apps:          []App{{ID: provider.AppID{Project: id, Name: name}, Dir: dir, Entrypoint: cfg.Entrypoint, files: files, configuredFramework: cfg.Framework}},
+		Apps:          []App{{ID: provider.AppID{Project: id, Name: name}, Dir: dir, Entrypoint: cfg.Entrypoint, Domains: domains, files: files, configuredFramework: cfg.Framework}},
 		Provider:      resolveProvider(opts.Provider, cfg.Provider),
 	}, nil
 }

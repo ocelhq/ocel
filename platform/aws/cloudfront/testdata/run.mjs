@@ -35,6 +35,10 @@ for (const { method = "GET", uri, headers = {}, cookies = {}, querystring = {} }
     status: answer.statusCode,
     signed,
     secret: answer.headers["x-ocel-secret"]?.value,
+    authorization: answer.headers?.authorization?.value,
+    cacheControl: answer.headers?.["cache-control"]?.value,
+    location: answer.headers.location?.value,
+    edge: answer.headers["ocel-edge"]?.value,
   });
 }
 process.stdout.write(JSON.stringify(answers));

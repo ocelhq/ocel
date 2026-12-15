@@ -26,11 +26,13 @@ type Package struct {
 	Tags        map[string]string
 	Environment map[string]string
 	Edge        string
+	OpenEdge    bool
 }
 
 type EdgeRelease struct {
 	Host   string `json:"host"`
 	Secret string `json:"secret,omitempty"`
+	Open   bool   `json:"open,omitempty"`
 }
 
 const (

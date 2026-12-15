@@ -1,8 +1,10 @@
 package account
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 
@@ -64,6 +66,26 @@ func (b *Bucket) Upload(ctx context.Context, key, path string) (_ Object, err er
 		return Object{}, apierror.Wrap(err, "upload to the bucket %s", b.Name)
 	}
 	return Object{Key: key, VersionID: aws.ToString(stored.VersionId)}, nil
+}
+
+func (b *Bucket) Put(ctx context.Context, key string, body []byte) error {
+	if err := b.Ensure(ctx); err != nil {
+		return err
+	}
+	_, err := b.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &b.Name, Key: &key, Body: bytes.NewReader(body), ExpectedBucketOwner: &b.account.ID})
+	return apierror.Wrap(err, "write %s to the bucket %s", key, b.Name)
+}
+
+func (b *Bucket) Get(ctx context.Context, key string) ([]byte, error) {
+	found, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &b.Name, Key: &key, ExpectedBucketOwner: &b.account.ID})
+	if apierror.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, apierror.Wrap(err, "read %s from the bucket %s", key, b.Name)
+	}
+	defer found.Body.Close()
+	return io.ReadAll(found.Body)
 }
 
 func (b *Bucket) Delete(ctx context.Context, object Object) error {

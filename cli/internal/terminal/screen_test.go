@@ -63,6 +63,23 @@ func TestWithoutATerminalEachStepHasALineAtItsStartAndEnd(t *testing.T) {
 	}
 }
 
+func TestWhatTheUserMustDoShowsAtOnce(t *testing.T) {
+	var out strings.Builder
+	screen := Open(&out)
+	ctx := progress.WithObserver(t.Context(), screen.Observe)
+	func() {
+		var err error
+		ctx, end := progress.Start(ctx, "Promoting web")
+		defer end(&err)
+		progress.Warn(ctx, "later")
+		progress.Ask(ctx, "Add these records:\nCNAME  www.example.com  d1.cloudfront.net")
+		if got, want := out.String(), "Promoting web\n! Add these records:\n  CNAME  www.example.com  d1.cloudfront.net\n"; got != want {
+			t.Errorf("before the step ends: got\n%s\nwant\n%s", got, want)
+		}
+	}()
+	screen.Close()
+}
+
 func TestTheLiveLineFollowsTheWorkAndFitsTheTerminal(t *testing.T) {
 	start := time.Now()
 	live := &liveLine{}

@@ -43,7 +43,7 @@ func New(a account.Account) *Roles {
 	return &Roles{account: a, client: iam.NewFromConfig(a.Config)}
 }
 
-func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]string, access Access) (arn string, err error) {
+func (r *Roles) Claim(ctx context.Context, app provider.AppID, tags map[string]string) (arn string, err error) {
 	name, path := naming.Role(app, r.account.Region), naming.RolePath(app, r.account.Region)
 	var iamTags []types.Tag
 	for key, value := range tags {
@@ -61,10 +61,11 @@ func (r *Roles) Ensure(ctx context.Context, app provider.AppID, tags map[string]
 		}
 	}
 
-	if err := r.ensurePolicy(ctx, name, access); err != nil {
-		return "", err
-	}
 	return fmt.Sprintf("arn:%s:iam::%s:role%s%s", r.account.Partition, r.account.ID, path, name), nil
+}
+
+func (r *Roles) Grant(ctx context.Context, app provider.AppID, access Access) error {
+	return r.ensurePolicy(ctx, naming.Role(app, r.account.Region), access)
 }
 
 func (r *Roles) FindProject(ctx context.Context, project provider.ProjectID) (provider.Project, error) {

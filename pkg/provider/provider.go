@@ -29,6 +29,7 @@ type Build struct {
 	Release    string
 	Dir        string
 	Variables  map[string]string
+	Domains    []string
 }
 
 type Release struct {

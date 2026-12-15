@@ -74,6 +74,19 @@ func TestADeployMakesEveryAppLive(t *testing.T) {
 	d.wantLive(t, "api", "api 2")
 }
 
+func TestAnAppWithDomainsIsServedOnTheFirst(t *testing.T) {
+	d := newDeployment()
+	web := newApp("web", "web 1")
+	web.Domains = []string{"example.com", "www.example.com"}
+	if err := d.run(t, web); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.urls["web"]; got != "https://example.com" {
+		t.Errorf("the deploy printed %s, want https://example.com", got)
+	}
+	d.wantLive(t, "web", "web 1")
+}
+
 func TestAFailedReleaseLeavesEveryAppOnItsLiveRelease(t *testing.T) {
 	d := newDeployment()
 	if err := d.run(t, newApp("web", "web 1"), newApp("api", "api 1")); err != nil {
@@ -115,10 +128,10 @@ func TestAGuessedNameNeverReplacesAProjectFromElsewhere(t *testing.T) {
 
 func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
 	for during, want := range map[string]string{
-		"Building app \"web\"":  "The new release didn't go live.",
-		"Releasing app \"web\"": "The new release didn't go live.",
-		"Promoting app \"web\"": "The new release of app \"web\" may be live already.",
-		"Deleting old releases": "The new release of app \"web\" is live.",
+		"Building app \"web\"":    "The new release didn't go live.",
+		"Releasing app \"web\"":   "The new release didn't go live.",
+		"Promoting app \"web\"":   "The new release of app \"web\" may be live already.",
+		"Cleaning up app \"web\"": "The new release of app \"web\" is live.",
 	} {
 		t.Run(during, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(t.Context())
@@ -133,5 +146,31 @@ func TestAnInterruptedDeploySaysWhatIsLive(t *testing.T) {
 				t.Errorf("got %#v, want %q", err, want)
 			}
 		})
+	}
+}
+
+type cleaningProvider struct{ *fake.Provider }
+
+func (p cleaningProvider) DeleteOldReleases(ctx context.Context, app provider.AppID, keep int) error {
+	progress.ReportDeleted(ctx, "aws:cloudfront:Distribution", "E1")
+	return p.Provider.DeleteOldReleases(ctx, app, keep)
+}
+
+func TestWhatCleaningUpDeletesIsListedUnderItsOwnStep(t *testing.T) {
+	var step *progress.Step
+	ctx := progress.WithObserver(t.Context(), func(e progress.Event) {
+		if e.Kind == progress.Deleted {
+			step = e.Step
+		}
+	})
+	_, err := Run(ctx, Options{
+		Project:  project.Project{ID: shop, Dir: t.TempDir(), Apps: []project.App{newApp("web", "web 1")}},
+		Provider: cleaningProvider{fake.New()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step == nil || step.Name != `Cleaning up app "web"` {
+		t.Errorf("got step %+v", step)
 	}
 }

@@ -25,7 +25,7 @@ func (f *Functions) EdgeReleases(ctx context.Context, app provider.AppID) (map[s
 	releases := map[string]compute.EdgeRelease{}
 	newest, _ := splitReleases(endpoints, compute.MostEdgeReleases)
 	for _, endpoint := range newest {
-		releases[aws.ToString(endpoint.EndpointName)] = compute.EdgeRelease{Host: aws.ToString(endpoint.DomainName)}
+		releases[aws.ToString(endpoint.EndpointName)] = compute.EdgeRelease{Host: aws.ToString(endpoint.DomainName), Open: endpoint.AuthType == types.AuthTypeApplicationManaged}
 	}
 	return releases, nil
 }

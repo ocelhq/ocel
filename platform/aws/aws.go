@@ -9,14 +9,17 @@ import (
 	"strings"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/dns"
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
 	"github.com/ocelhq/ocel/platform/aws/account"
+	"github.com/ocelhq/ocel/platform/aws/certificate"
 	"github.com/ocelhq/ocel/platform/aws/cloudfront"
 	"github.com/ocelhq/ocel/platform/aws/compute"
 	"github.com/ocelhq/ocel/platform/aws/compute/eventfunction"
 	"github.com/ocelhq/ocel/platform/aws/compute/webfunction"
+	"github.com/ocelhq/ocel/platform/aws/domain"
 	"github.com/ocelhq/ocel/platform/aws/naming"
 	"github.com/ocelhq/ocel/platform/aws/role"
 )
@@ -42,6 +45,8 @@ type Provider struct {
 	edges      *cloudfront.Edges
 	bucket     *account.Bucket
 	created    map[provider.AppID]created
+
+	domains *domain.Domains
 }
 
 type created struct {
@@ -65,6 +70,7 @@ func Open(ctx context.Context, options json.RawMessage) (provider.Provider, erro
 	}
 
 	bucket := a.Bucket()
+	edges := cloudfront.New(a, bucket)
 	return &Provider{
 		account:    a,
 		preference: preference,
@@ -73,9 +79,11 @@ func Open(ctx context.Context, options json.RawMessage) (provider.Provider, erro
 			webKind:   webfunction.New(a, bucket),
 			eventKind: eventfunction.New(a, bucket),
 		},
-		edges:   cloudfront.New(a, bucket),
+		edges:   edges,
 		bucket:  bucket,
 		created: map[provider.AppID]created{},
+
+		domains: domain.New(a.Config, certificate.New(a.Config), edges, dns.Public),
 	}, nil
 }
 
@@ -114,17 +122,25 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 
 	pkg := compute.Package{Build: build, Function: output.Function, Tags: naming.Tags(build.App, build.Repository)}
 	access := role.Access{LogGroups: p.logGroups(build.App)}
+	if err := p.domains.Check(ctx, build.Domains); err != nil {
+		return provider.Release{}, err
+	}
+	if pkg.RoleARN, err = p.roles.Claim(ctx, build.App, pkg.Tags); err != nil {
+		return provider.Release{}, err
+	}
 	var behind *edge
-	if output.Edge != nil {
+	if output.Edge != nil || len(build.Domains) > 0 {
 		behind, err = p.prepareEdge(ctx, build, output, pkg)
 		if err != nil {
 			return provider.Release{}, err
 		}
-		pkg.Edge, pkg.Environment = behind.distribution.ARN, behind.environment
-		access.Files = &behind.files
+		pkg.Edge, pkg.OpenEdge = behind.distribution.ARN, output.Edge == nil
+		if output.Edge != nil {
+			pkg.Environment = behind.environment
+			access.Files = &behind.files
+		}
 	}
-	pkg.RoleARN, err = p.roles.Ensure(ctx, build.App, pkg.Tags, access)
-	if err != nil {
+	if err := p.roles.Grant(ctx, build.App, access); err != nil {
 		return provider.Release{}, err
 	}
 	id, err := p.services[kind].CreateRelease(ctx, pkg)

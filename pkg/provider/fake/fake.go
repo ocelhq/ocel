@@ -27,6 +27,7 @@ type app struct {
 type release struct {
 	id       string
 	response string
+	domains  []string
 }
 
 type Provider struct {
@@ -79,7 +80,7 @@ func (p *Provider) CreateRelease(ctx context.Context, build provider.Build) (pro
 	}
 	a.repository = build.Repository
 	a.nextID++
-	created := release{id: strconv.Itoa(a.nextID), response: os.Expand(string(response), func(name string) string { return build.Variables[name] })}
+	created := release{id: strconv.Itoa(a.nextID), response: os.Expand(string(response), func(name string) string { return build.Variables[name] }), domains: build.Domains}
 	a.releases = append(a.releases, created)
 	return provider.Release{App: build.App, ID: created.id}, nil
 }
@@ -93,7 +94,7 @@ func (p *Provider) Promote(ctx context.Context, release provider.Release) (strin
 		return "", failure.New(failure.ReleaseNotFound, "%s has no release %s", release.App, release.ID).WithHint("deploy again")
 	}
 	a.live = release.ID
-	return url(release.App), nil
+	return a.url(release.App), nil
 }
 
 func (p *Provider) DeleteOldReleases(ctx context.Context, id provider.AppID, keep int) error {
@@ -106,7 +107,7 @@ func (p *Provider) DeleteOldReleases(ctx context.Context, id provider.AppID, kee
 	}
 	newest := a.releases[max(0, len(a.releases)-keep):]
 	a.releases = slices.DeleteFunc(slices.Clone(a.releases), func(r release) bool {
-		return r.id != a.live && !slices.Contains(newest, r)
+		return r.id != a.live && !slices.ContainsFunc(newest, func(kept release) bool { return kept.id == r.id })
 	})
 	return nil
 }
@@ -132,7 +133,7 @@ func (p *Provider) DestroyApp(ctx context.Context, id provider.AppID) error {
 func (p *Provider) Get(address string) (response string, ok bool) {
 	for id, a := range p.apps {
 		for _, r := range a.releases {
-			if url(id) == address && r.id == a.live {
+			if a.url(id) == address && r.id == a.live {
 				return r.response, true
 			}
 		}
@@ -142,6 +143,15 @@ func (p *Provider) Get(address string) (response string, ok bool) {
 
 func (a *app) has(id string) bool {
 	return slices.ContainsFunc(a.releases, func(r release) bool { return r.id == id })
+}
+
+func (a *app) url(id provider.AppID) string {
+	for _, r := range a.releases {
+		if r.id == a.live && len(r.domains) > 0 {
+			return "https://" + r.domains[0]
+		}
+	}
+	return url(id)
 }
 
 func url(id provider.AppID) string {

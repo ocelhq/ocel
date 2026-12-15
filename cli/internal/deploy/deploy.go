@@ -83,9 +83,8 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 		result.Apps = append(result.Apps, LiveApp{Name: release.App.Name, URL: url})
 	}
 
-	progress.Update(ctx, "Deleting old releases")
 	for _, release := range releases {
-		if err := opts.Provider.DeleteOldReleases(ctx, release.App, releasesToKeep); err != nil {
+		if err := cleanUp(ctx, opts.Provider, release.App); err != nil {
 			if ctx.Err() != nil {
 				return Result{}, err
 			}
@@ -93,6 +92,12 @@ func Run(ctx context.Context, opts Options) (_ Result, err error) {
 		}
 	}
 	return result, nil
+}
+
+func cleanUp(ctx context.Context, p provider.Provider, app provider.AppID) (err error) {
+	ctx, end := progress.Start(ctx, "Cleaning up %s", app)
+	defer end(&err)
+	return p.DeleteOldReleases(ctx, app, releasesToKeep)
 }
 
 func refuseTakenName(ctx context.Context, opts Options) error {
@@ -125,7 +130,7 @@ func buildApp(ctx context.Context, opts Options, app project.App) (_ provider.Bu
 	if err := build.Run(ctx, app.Builder, build.App{Dir: app.Dir, Entrypoint: app.Entrypoint, Release: release, Variables: variables}, outputDir); err != nil {
 		return provider.Build{}, err
 	}
-	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Release: release, Variables: variables, Dir: outputDir}, nil
+	return provider.Build{App: app.ID, Compute: app.Compute, Repository: opts.Repository, Release: release, Variables: variables, Domains: app.Domains, Dir: outputDir}, nil
 }
 
 func readVariables(ctx context.Context, app project.App) (map[string]string, error) {

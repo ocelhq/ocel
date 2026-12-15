@@ -3,6 +3,7 @@ package cloudfront
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -40,11 +41,14 @@ type Distribution struct {
 	URL string
 }
 
+func (d Distribution) Domain() string { return strings.TrimPrefix(d.URL, "https://") }
+
 type Release struct {
 	ID       string
 	Releases map[string]compute.EdgeRelease
 	Timeout  int
 	Edge     buildoutput.Edge
+	Domains  []string
 }
 
 func New(a account.Account, bucket *account.Bucket) *Edges {

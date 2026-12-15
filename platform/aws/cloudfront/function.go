@@ -32,6 +32,7 @@ const (
 var functionSource string
 
 type routes struct {
+	Name           string                         `json:"name"`
 	Live           string                         `json:"live"`
 	Releases       map[string]compute.EdgeRelease `json:"releases"`
 	Timeout        int                            `json:"timeout"`
@@ -42,23 +43,38 @@ type routes struct {
 	AlsoVary       []buildoutput.RequestParts     `json:"alsoVary"`
 	PrivateCookies []string                       `json:"privateCookies"`
 	Ask            buildoutput.ReleaseParameters  `json:"ask"`
+	Address        string                         `json:"address"`
+	Redirect       []string                       `json:"redirect"`
 }
 
 const matchesNothing = "(?!)"
 
 func routesOf(release Release) routes {
+	address, redirect := "", []string{}
+	if len(release.Domains) > 0 {
+		address, redirect = release.Domains[0], release.Domains[1:]
+	}
 	return routes{
+		Address:        address,
+		Redirect:       redirect,
 		Live:           release.ID,
 		Releases:       release.Releases,
 		Timeout:        min(release.Timeout, longestSilence),
-		Immutable:      release.Edge.Immutable,
+		Immutable:      orEmpty(release.Edge.Immutable),
 		Shared:         pathPattern(release.Edge.Shared),
 		Never:          mergeUnconditional(release.Edge.Never),
-		VaryBy:         release.Edge.VaryBy,
-		AlsoVary:       release.Edge.AlsoVary,
-		PrivateCookies: release.Edge.PrivateCookies,
+		VaryBy:         orEmpty(release.Edge.VaryBy),
+		AlsoVary:       orEmpty(release.Edge.AlsoVary),
+		PrivateCookies: orEmpty(release.Edge.PrivateCookies),
 		Ask:            release.Edge.Release,
 	}
+}
+
+func orEmpty[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
 }
 
 func (r routes) withoutShared() routes {
@@ -113,7 +129,9 @@ func (r routes) function() ([]byte, error) {
 
 func (e *Edges) ensureFunction(ctx context.Context, app provider.AppID) (arn string, err error) {
 	name := naming.Edge(app, e.account.Region)
-	code, err := routesOf(Release{}).function()
+	initial := routesOf(Release{})
+	initial.Name = name
+	code, err := initial.function()
 	if err != nil {
 		return "", err
 	}
@@ -143,6 +161,7 @@ func (e *Edges) publish(ctx context.Context, name string, release Release) error
 	}
 	paths = paths[max(0, len(paths)-mostPathsTested):]
 	r := routesOf(release)
+	r.Name = name
 	found, err := e.describeFunction(ctx, name)
 	if err != nil {
 		return err
