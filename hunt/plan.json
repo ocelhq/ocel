@@ -1,29 +1,4 @@
 {
-  "mode": "deploy",
-  "runs": [
-    {
-      "os": "ubuntu-latest",
-      "cases": [
-        "turbo-kitchen-sink-api-turbo",
-        "turbo-basic-web-space",
-        "hono-starter-node-space"
-      ]
-    },
-    {
-      "os": "macos-latest",
-      "cases": [
-        "turbo-kitchen-sink-api-turbo",
-        "turbo-basic-web-space",
-        "hono-starter-node-space"
-      ]
-    },
-    {
-      "os": "windows-latest",
-      "cases": [
-        "turbo-kitchen-sink-api-turbo",
-        "turbo-basic-web-space",
-        "hono-starter-node-space"
-      ]
-    }
-  ]
+  "mode": "teardown",
+  "runs": []
 }
