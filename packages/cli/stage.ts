@@ -55,9 +55,11 @@ export function stage(release: string, version: string, out: string): Package[] 
 
 function extract(path: string, into: string) {
   const archive = basename(path);
-  const [program, args] = archive.endsWith(".zip")
-    ? ["unzip", ["-q", archive, "ocel.exe", "-d", into]]
-    : ["tar", ["-xzf", archive, "-C", into, "ocel"]];
+  const zip = archive.endsWith(".zip");
+  const [program, args] =
+    zip && process.platform !== "win32"
+      ? ["unzip", ["-q", archive, "ocel.exe", "-d", into]]
+      : ["tar", ["-xf", archive, "-C", into, zip ? "ocel.exe" : "ocel"]];
   execFileSync(program, args, { cwd: dirname(path) });
 }
 
