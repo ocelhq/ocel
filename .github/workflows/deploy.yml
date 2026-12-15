@@ -1,0 +1,55 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "www/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-www
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  www:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+      - run: mise run build
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.DOGFOOD_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DOGFOOD_AWS_REGION }}
+          role-session-name: ocel-www-${{ github.run_id }}
+      - name: Refuse any account but the dogfood one
+        env:
+          EXPECTED: ${{ secrets.DOGFOOD_EXPECTED_AWS_ACCOUNT_ID }}
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          [ -n "$EXPECTED" ] && [ "$account" = "$EXPECTED" ] || { echo "the session is in account $account, not the dogfood account" >&2; exit 1; }
+      - name: Write the site's variables
+        working-directory: www
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_SEGMENT_ID: ${{ secrets.RESEND_SEGMENT_ID }}
+        run: |
+          for name in NOTION_TOKEN RESEND_API_KEY RESEND_SEGMENT_ID; do
+            printf '%s=%s\n' "$name" "${!name}"
+          done > .env.production
+      - name: Deploy
+        working-directory: www
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DOGFOOD_CLOUDFLARE_API_TOKEN }}
+        run: ../bin/ocel deploy
