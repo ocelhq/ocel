@@ -28,6 +28,7 @@ type App struct {
 	ID         provider.AppID
 	Dir        string
 	Entrypoint string
+	Domains    []string
 	Compute    provider.Compute
 	Framework  framework.Framework
 	Evidence   string

@@ -8,7 +8,10 @@ const textOf = (entry) => (entry ? entry.value : undefined);
 async function handler(event) {
   const request = event.request;
   const headers = request.headers;
-  if (headers["ocel-release"]) return { statusCode: 204, headers: { "ocel-release": { value: app.live } } };
+  if (headers["ocel-release"]) {
+    return { statusCode: 204, headers: { "ocel-release": { value: app.live }, "ocel-edge": { value: app.name } } };
+  }
+  if (app.redirect.includes(textOf(headers.host))) return redirect(request);
   delete headers["x-ocel-shared"];
 
   const asked = textOf(headers[app.ask.header]) || textOf(request.querystring[app.ask.query]);
@@ -26,14 +29,16 @@ async function handler(event) {
   headers["x-ocel-key"] = { value: isShared ? `${release}|${variantOf(request, path)}` : event.context.requestId };
   if (isShared) headers["x-ocel-shared"] = { value: "1" };
   headers["x-forwarded-host"] = { value: textOf(headers.host) };
-  const secret = app.releases[release].secret;
+  const target = app.releases[release];
+  const secret = target.secret;
+  const signed = !secret && !target.open;
   if (secret) headers["x-ocel-secret"] = { value: secret };
-  else headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
+  if (signed) headers["x-amz-content-sha256"] = { value: "UNSIGNED-PAYLOAD" };
   cf.updateRequestOrigin({
     domainName: app.releases[release].host,
     originPath: "",
     originAccessControlConfig: {
-      enabled: !secret,
+      enabled: signed,
       signingBehavior: "always-amz-auth",
       signingProtocol: "sigv4",
       originType: "lambda",
@@ -42,6 +47,22 @@ async function handler(event) {
     timeouts: { readTimeout: app.timeout, connectionTimeout: 10 },
   });
   return request;
+}
+
+function redirect(request) {
+  const query = Object.keys(request.querystring)
+    .map((name) => {
+      const entry = request.querystring[name];
+      const values = entry.multiValue ? entry.multiValue : [entry];
+      return values.map((one) => (one.value === "" ? name : `${name}=${one.value}`)).join("&");
+    })
+    .join("&");
+  const location = `https://${app.address}${request.uri}${query ? `?${query}` : ""}`;
+  return {
+    statusCode: 308,
+    statusDescription: "Permanent Redirect",
+    headers: { location: { value: location }, "cache-control": { value: "no-store" } },
+  };
 }
 
 function variantOf(request, path) {

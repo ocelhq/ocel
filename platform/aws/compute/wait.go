@@ -14,6 +14,7 @@ const (
 	PollInterval = 500 * time.Millisecond
 
 	ReleaseHeader = "Ocel-Release"
+	EdgeHeader    = "Ocel-Edge"
 
 	roleTimeout    = 30 * time.Second
 	answersToTrust = 3

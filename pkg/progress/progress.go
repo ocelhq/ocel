@@ -21,6 +21,7 @@ const (
 	Warned
 	Noted
 	Printed
+	Asked
 )
 
 type Step struct {
@@ -94,6 +95,10 @@ func ReportDeleted(ctx context.Context, typ, id string) {
 
 func Warn(ctx context.Context, format string, args ...any) {
 	emit(ctx, Warned, fmt.Sprintf(format, args...), nil)
+}
+
+func Ask(ctx context.Context, format string, args ...any) {
+	emit(ctx, Asked, fmt.Sprintf(format, args...), nil)
 }
 
 func Note(ctx context.Context, format string, args ...any) {

@@ -35,6 +35,10 @@ const (
 	ReleaseNotFound  Code = "release_not_found"
 	AppUnhealthy     Code = "app_unhealthy"
 
+	DomainTaken      Code = "domain_taken"
+	DomainInUse      Code = "domain_in_use"
+	DomainUnverified Code = "domain_unverified"
+
 	NotSignedIn         Code = "not_signed_in"
 	RegionMissing       Code = "region_missing"
 	PermissionMissing   Code = "permission_missing"

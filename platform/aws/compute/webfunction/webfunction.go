@@ -161,7 +161,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 				FunctionName:   &name,
 				RevisionConfig: config,
 				Tags:           p.Tags,
-				EndpointConfig: &types.EndpointConfig{EndpointName: &endpoint, EndpointType: types.EndpointTypeHomeRegion, AuthType: types.AuthTypeIamAuth},
+				EndpointConfig: &types.EndpointConfig{EndpointName: &endpoint, EndpointType: types.EndpointTypeHomeRegion, AuthType: edgeAuth(p)},
 			})
 			if err == nil {
 				revision = aws.ToString(created.Revision.RevisionId)
@@ -190,7 +190,7 @@ func (f *Functions) createRevision(ctx context.Context, p compute.Package, confi
 	if err := f.awaitRevision(ctx, name, revision); err != nil {
 		return revision, "", err
 	}
-	return revision, endpoint, f.createEndpoint(ctx, name, endpoint, revision, types.AuthTypeIamAuth)
+	return revision, endpoint, f.createEndpoint(ctx, name, endpoint, revision, edgeAuth(p))
 }
 
 func (f *Functions) awaitRevision(ctx context.Context, name, revision string) error {
@@ -206,6 +206,13 @@ func (f *Functions) awaitRevision(ctx context.Context, name, revision string) er
 		return failure.New(failure.ReleaseRefused, "Lambda can't build the release: %s", aws.ToString(found.StateReason)).WithHint("the release didn't go live")
 	}
 	return apierror.Wrap(err, "wait for the release")
+}
+
+func edgeAuth(p compute.Package) types.AuthType {
+	if p.OpenEdge {
+		return types.AuthTypeApplicationManaged
+	}
+	return types.AuthTypeIamAuth
 }
 
 func (f *Functions) createEndpoint(ctx context.Context, name, endpoint, revision string, auth types.AuthType) error {

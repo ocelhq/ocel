@@ -19,6 +19,7 @@ type config struct {
 	Name       string          `json:"name"`
 	Framework  framework.ID    `json:"framework"`
 	Entrypoint string          `json:"entrypoint"`
+	Domains    []string        `json:"domains"`
 }
 
 type providerConfig struct {
@@ -54,7 +55,7 @@ func readConfig(dir string) (config, error) {
 	decoder.DisallowUnknownFields()
 	var cfg config
 	if err := decoder.Decode(&cfg); err != nil {
-		return config{}, failure.New(failure.InvalidConfig, "can't read %s", configFile).WithHint("it takes provider, name, framework and entrypoint").WithCause(err)
+		return config{}, failure.New(failure.InvalidConfig, "can't read %s", configFile).WithHint("it takes provider, name, framework, entrypoint and domains").WithCause(err)
 	}
 	return cfg, nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"regexp"
 	"testing"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
@@ -20,13 +21,17 @@ type viewerRequest struct {
 }
 
 type routed struct {
-	Origin string `json:"origin"`
-	URI    string `json:"uri"`
-	Key    string `json:"key"`
-	Shared bool   `json:"shared"`
-	Status int    `json:"status"`
-	Signed bool   `json:"signed"`
-	Secret string `json:"secret"`
+	Origin        string `json:"origin"`
+	URI           string `json:"uri"`
+	Key           string `json:"key"`
+	Shared        bool   `json:"shared"`
+	Status        int    `json:"status"`
+	Signed        bool   `json:"signed"`
+	Secret        string `json:"secret"`
+	Location      string `json:"location"`
+	Authorization string `json:"authorization"`
+	CacheControl  string `json:"cacheControl"`
+	Edge          string `json:"edge"`
 }
 
 func exampleRelease() Release {
@@ -67,6 +72,12 @@ func route(t *testing.T, r routes, requests ...viewerRequest) []routed {
 		t.Fatal(err)
 	}
 	return answers
+}
+
+func TestTheEdgeUsesOnlySyntaxCloudFrontRuns(t *testing.T) {
+	if found := regexp.MustCompile(`(const|let|var)\s*[{\[]`).FindString(functionSource); found != "" {
+		t.Errorf("CloudFront can't run destructuring: %q", found)
+	}
 }
 
 func TestTheEdgeRoutesARequest(t *testing.T) {
@@ -152,5 +163,54 @@ func TestTheEdgeTellsAReleaseItsSecretInsteadOfSigning(t *testing.T) {
 	}
 	if answers[1].Secret != "" || !answers[1].Signed || answers[2].Secret != "" {
 		t.Errorf("the others: got %+v", answers[1:])
+	}
+}
+
+func TestTheEdgeSendsEveryOtherDomainToTheFirst(t *testing.T) {
+	release := exampleRelease()
+	release.Domains = []string{"example.com", "www.example.com"}
+	answers := route(t, routesOf(release),
+		viewerRequest{URI: "/about", Headers: map[string]string{"host": "www.example.com"}, Querystring: map[string]string{"a": "1%202"}},
+		viewerRequest{URI: "/about", Headers: map[string]string{"host": "example.com"}},
+		viewerRequest{URI: "/about"},
+		viewerRequest{URI: "/", Headers: map[string]string{"host": "www.example.com", "ocel-release": "?"}},
+	)
+	if got := answers[0]; got.Status != 308 || got.Location != "https://example.com/about?a=1%202" || got.CacheControl != "no-store" {
+		t.Errorf("another domain: got %+v", got)
+	}
+	for i, name := range []string{"the first domain", "the distribution's own"} {
+		if got := answers[i+1]; got.Status != 0 || got.Origin != "new.host" {
+			t.Errorf("%s: got %+v", name, got)
+		}
+	}
+	if got := answers[3]; got.Status != 204 {
+		t.Errorf("a check on another domain: got %+v", got)
+	}
+}
+
+func TestTheEdgeAnswersACheckWithItsName(t *testing.T) {
+	r := routesOf(exampleRelease())
+	r.Name = "ocel-shop-production-web"
+	answers := route(t, r, viewerRequest{URI: "/", Headers: map[string]string{"ocel-release": "?"}})
+	if got := answers[0]; got.Status != 204 || got.Edge != "ocel-shop-production-web" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestTheEdgePassesTheViewersAuthorizationToAnOpenRelease(t *testing.T) {
+	release := Release{ID: "new", Releases: map[string]compute.EdgeRelease{"new": {Host: "new.host", Open: true}}, Timeout: 30, Domains: []string{"example.com"}}
+	answers := route(t, routesOf(release), viewerRequest{URI: "/api/orders", Headers: map[string]string{"authorization": "Bearer abc"}})
+	if got := answers[0]; got.Signed || got.Secret != "" || got.Authorization != "Bearer abc" {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestTheEdgeSendsEverythingToTheReleaseOfAnAppThatIsntNextjs(t *testing.T) {
+	release := Release{ID: "new", Releases: map[string]compute.EdgeRelease{"new": {Host: "new.host"}}, Timeout: 30, Domains: []string{"example.com"}}
+	answers := route(t, routesOf(release), viewerRequest{URI: "/"}, viewerRequest{Method: "POST", URI: "/api/orders"}, viewerRequest{URI: "/_next/static/a.js"})
+	for i, got := range answers {
+		if got.Origin != "new.host" || got.Key != "unique" || got.Shared {
+			t.Errorf("request %d: got %+v", i, got)
+		}
 	}
 }

@@ -58,7 +58,7 @@ func (l *log) observe(e progress.Event) {
 		l.write(e.At, info, "+ "+e.Resource.String())
 	case progress.Deleted:
 		l.write(e.At, info, "- "+e.Resource.String())
-	case progress.Warned:
+	case progress.Warned, progress.Asked:
 		l.write(e.At, warning, e.Text)
 	case progress.Noted, progress.Printed:
 		l.write(e.At, debug, e.Text)
