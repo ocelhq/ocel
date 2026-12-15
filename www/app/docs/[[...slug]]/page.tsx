@@ -3,6 +3,9 @@ import components from "fumadocs-ui/mdx";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { Install } from "@/components/install";
+import { PageActions } from "@/components/page-actions";
+import { markdownUrl } from "@/lib/llms";
 import { source } from "@/lib/source";
 
 type Props = PageProps<"/docs/[[...slug]]">;
@@ -13,15 +16,18 @@ async function find(props: Props) {
 }
 
 export default async function Page(props: Props) {
-  const { data } = await find(props);
+  const { url, data } = await find(props);
   const { title, description } = data;
   const { toc, body: Body } = await data.load();
   return (
     <DocsPage toc={toc}>
-      <DocsTitle>{title}</DocsTitle>
+      <div className="flex items-center justify-between gap-4">
+        <DocsTitle>{title}</DocsTitle>
+        <PageActions markdown={markdownUrl(url)} />
+      </div>
       <DocsDescription className="mb-0">{description}</DocsDescription>
       <DocsBody>
-        <Body components={components} />
+        <Body components={{ ...components, Install }} />
       </DocsBody>
     </DocsPage>
   );

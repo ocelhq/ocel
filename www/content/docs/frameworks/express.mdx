@@ -1,0 +1,48 @@
+---
+title: Express
+description: How Ocel deploys an Express app to AWS.
+---
+
+Ocel deploys an Express app as it is, in JavaScript or TypeScript.
+
+```bash
+ocel deploy -p aws
+```
+
+## How it's detected
+
+Your project is an Express app when both are true:
+
+- `package.json` depends on `express`
+- One of these files imports `express`:
+  - `app.{js,cjs,mjs,ts,cts,mts}`
+  - `index.{js,cjs,mjs,ts,cts,mts}`
+  - `server.{js,cjs,mjs,ts,cts,mts}`
+  - `src/app.{js,cjs,mjs,ts,cts,mts}`
+  - `src/index.{js,cjs,mjs,ts,cts,mts}`
+  - `src/server.{js,cjs,mjs,ts,cts,mts}`
+
+## Starting the app
+
+Do one of these in that file:
+
+- Export the app.
+- Call `app.listen()`. Any port works.
+
+```ts title="src/index.ts"
+import express from "express";
+
+const app = express();
+
+app.get("/", (request, response) => {
+  response.send("hello");
+});
+
+app.listen(3000);
+```
+
+## More
+
+- [Limits](/docs/frameworks/node#limits)
+- [Environment variables](/docs#environment-variables)
+- [How Ocel picks the file to run](/docs/frameworks/node#which-file-runs)

@@ -1,0 +1,86 @@
+---
+title: Architecture
+description: How Ocel works, and what it creates in your AWS account.
+---
+
+Ocel calls AWS from your machine with your own credentials, so there's no Ocel server between you and your account. It keeps no state file either: it finds your apps by their names and tags in AWS.
+
+## What a deploy does
+
+1. **Detects the framework** from your `package.json` and your code. If two match, or none does, it stops and says why.
+2. **Builds the app** with your own `build` script, then collects only the files the app uses. Native packages such as `sharp` are swapped for their Linux builds.
+3. **Creates a release** from those files and your [environment variables](/docs#environment-variables). A release never changes after that.
+4. **Checks the release** by sending it a request for `/`. If the app doesn't start, the deploy stops, shows what the app printed, and the old release stays live.
+5. **Promotes the release**, which points your URL at it.
+
+## How a request reaches your app
+
+An Express, Hono, NestJS or other Node.js app has a Lambda function and nothing in front of it:
+
+```text
+visitor → Lambda
+```
+
+A Next.js app has CloudFront in front:
+
+```text
+visitor → CloudFront → S3       files that never change
+                     → Lambda   everything else
+```
+
+Your app is one Lambda function, with all its routes in it. Ocel starts the app the way `node` would and connects its server to the port Lambda uses, so your code doesn't need a Lambda handler.
+
+### The two kinds of function
+
+| | Web function | Standard function |
+| --- | --- | --- |
+| Used in | [Supported regions](https://aws.amazon.com/blogs/aws/announcing-aws-lambda-web-functions-for-fast-consistent-web-app-performance-anywhere/) | Every other region |
+| Largest app | 512 MB | 250 MB |
+| Environment variables | 32 KB in all | 4 KB in all |
+
+An app stays on the kind it was first deployed to.
+
+### Next.js caching
+
+CloudFront keeps the pages that every visitor may share, and your app decides which those are. Pages that depend on the visitor always reach the function.
+
+The pages from your build are in S3, and the function updates them there when they're revalidated. `revalidatePath` and `revalidateTag` clear CloudFront too. The function also optimizes images, and the results are kept in S3 and CloudFront.
+
+## What it creates
+
+These are the names for an app called `shop`:
+
+| In your account | Name | What it's for |
+| --- | --- | --- |
+| IAM role | `ocel-shop-production-shop-us-east-1` | What the app may do in AWS |
+| Lambda function | `ocel-shop-production-shop` | Runs your app |
+| CloudWatch log groups | `/aws/lambda/web/ocel-shop-production-shop`, without `web/` for a standard function | Keep what the app prints for 30 days |
+| CloudFront distribution and function | `ocel-shop-production-shop-us-east-1` | Serve files and cached pages, for Next.js apps |
+
+Names are the project, the environment and the app. A project has one app, so both have the same name. Names longer than 64 characters are shortened and end in a hash.
+
+Your apps also share a few things, which `ocel destroy` leaves in place:
+
+| In your account | Name | What it's for |
+| --- | --- | --- |
+| S3 bucket | `ocel-<account>-<region>` | Holds the releases. One per region |
+| CloudFront cache policy | `ocel-by-key` | For Next.js apps |
+| CloudFront origin access control | `ocel-files` | Lets CloudFront read the bucket, for Next.js apps |
+
+The function, role, log groups, distribution and bucket are tagged with the version of Ocel that last set them up. All but the bucket also have the project, environment, app, repository and directory they came from. The tags start with `ocel:`.
+
+## Releases
+
+Each deploy makes a new release. Ocel keeps the last 10 and deletes older ones at the end of a deploy.
+
+For a Next.js app, each of the last 9 releases keeps its own address behind CloudFront. That's how [skew protection](/docs/frameworks/nextjs#skew-protection) works.
+
+## Permissions
+
+Your app's role lets it write to its own log groups. A Next.js app can also read and write its own folder in the bucket, and clear its own CloudFront distribution. It can't do anything else in your account.
+
+The bucket isn't public. Lambda reads releases from it, and CloudFront reads only static files.
+
+A Next.js app's function answers only CloudFront, so nobody can go around it.
+
+To deploy, your own AWS credentials need to manage Lambda, IAM roles, S3 and CloudWatch Logs, and CloudFront for a Next.js app.

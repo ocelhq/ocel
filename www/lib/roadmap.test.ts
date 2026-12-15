@@ -3,28 +3,63 @@ import { test } from "node:test";
 
 import { toRoadmap } from "./roadmap.ts";
 
-const row = (name: string, stage: string | null, discussion: string | null = null) => ({
+const schema = {
   properties: {
-    Name: { title: [{ plain_text: name }] },
-    Summary: { rich_text: [{ plain_text: "Serve it from " }, { plain_text: "your domain." }] },
+    Area: { select: { options: [{ name: "Deploy" }, { name: "Operate" }, { name: "Launch" }] } },
+    Stage: {
+      status: {
+        options: [
+          { id: "1", name: "Maybe" },
+          { id: "2", name: "Next" },
+          { id: "3", name: "Now" },
+          { id: "4", name: "Shipped" },
+        ],
+        groups: [
+          { name: "To-do", option_ids: ["1", "2"] },
+          { name: "In progress", option_ids: ["3"] },
+          { name: "Complete", option_ids: ["4"] },
+        ],
+      },
+    },
+  },
+};
+
+const row = (name: string, area: string | null, stage: string | null) => ({
+  properties: {
+    Name: { title: [{ plain_text: name.slice(0, 2) }, { plain_text: name.slice(2) }] },
+    Area: { select: area ? { name: area } : null },
     Stage: { status: stage ? { name: stage } : null },
-    Discussion: { url: discussion },
   },
 });
 
-test("rows are grouped by stage, in the order Notion gives them", () => {
-  const roadmap = toRoadmap([row("Domains", "Next", "https://github.com/ocelhq/ocel/issues/1"), row("Logs", "Next")]);
-  assert.deepEqual(roadmap.Next, [
-    { name: "Domains", summary: "Serve it from your domain.", discussion: "https://github.com/ocelhq/ocel/issues/1" },
-    { name: "Logs", summary: "Serve it from your domain.", discussion: undefined },
+test("the columns are Notion's areas in Notion's order, without the empty ones", () => {
+  const rows = [row("Logs", "Operate", "Next"), row("Domains", "Deploy", "Next")];
+  assert.deepEqual(
+    toRoadmap(schema, rows).map(({ area }) => area),
+    ["Deploy", "Operate"],
+  );
+});
+
+test("an item's status is the group its stage is in, completed first", () => {
+  const rows = [
+    row("Rollback", "Deploy", "Maybe"),
+    row("Domains", "Deploy", "Next"),
+    row("Variables", "Deploy", "Now"),
+    row("Destroy", "Deploy", "Shipped"),
+  ];
+  assert.deepEqual(toRoadmap(schema, rows), [
+    {
+      area: "Deploy",
+      items: [
+        { name: "Destroy", status: "Completed" },
+        { name: "Variables", status: "In progress" },
+        { name: "Rollback", status: "Not started" },
+        { name: "Domains", status: "Not started" },
+      ],
+    },
   ]);
 });
 
-test("a row in a stage the page doesn't show is left out", () => {
-  assert.deepEqual(toRoadmap([row("Console", "Maybe"), row("VPC", "Not planned"), row("New", null)]), {
-    Now: [],
-    Next: [],
-    Later: [],
-    Shipped: [],
-  });
+test("an item without an area or a stage is left out", () => {
+  assert.deepEqual(toRoadmap(schema, [row("Console", null, "Next"), row("Console", "Operate", null)]), []);
 });

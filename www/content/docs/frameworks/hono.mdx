@@ -1,0 +1,46 @@
+---
+title: Hono
+description: How Ocel deploys a Hono app to AWS.
+---
+
+Ocel deploys a Hono app as it is, in JavaScript or TypeScript.
+
+```bash
+ocel deploy -p aws
+```
+
+## How it's detected
+
+Your project is a Hono app when both are true:
+
+- `package.json` depends on `hono`
+- One of these files imports `hono`:
+  - `app.{js,cjs,mjs,ts,cts,mts}`
+  - `index.{js,cjs,mjs,ts,cts,mts}`
+  - `server.{js,cjs,mjs,ts,cts,mts}`
+  - `src/app.{js,cjs,mjs,ts,cts,mts}`
+  - `src/index.{js,cjs,mjs,ts,cts,mts}`
+  - `src/server.{js,cjs,mjs,ts,cts,mts}`
+
+## Starting the app
+
+Do one of these in that file:
+
+- Export the app. You don't need an adapter.
+- Call `serve()` from `@hono/node-server`. Any port works.
+
+```ts title="src/index.ts"
+import { Hono } from "hono";
+
+const app = new Hono();
+
+app.get("/", (context) => context.text("hello"));
+
+export default app;
+```
+
+## More
+
+- [Limits](/docs/frameworks/node#limits)
+- [Environment variables](/docs#environment-variables)
+- [How Ocel picks the file to run](/docs/frameworks/node#which-file-runs)

@@ -1,9 +1,9 @@
 ---
-title: Node.js servers
-description: How Ocel deploys Express, Fastify, Hono, Koa and other Node.js servers to AWS.
+title: Node.js
+description: How Ocel deploys any Node.js server to AWS.
 ---
 
-Ocel deploys any app that starts an HTTP server with Node.js, in JavaScript or TypeScript. That covers Express, Fastify, Hono, Koa and the many libraries like them.
+Ocel deploys any app that starts an HTTP server with Node.js, in JavaScript or TypeScript. [Express](/docs/frameworks/express) and [Hono](/docs/frameworks/hono) have their own pages. Fastify, Koa and everything else is covered here.
 
 ```bash
 ocel deploy -p aws
@@ -11,59 +11,63 @@ ocel deploy -p aws
 
 ## How it's detected
 
-Any one of these is enough:
+Your project is a Node.js app when any of these is true:
 
-- `package.json` depends on `express`, `fastify`, `koa` or `hono`, and `app`, `index` or `server` imports it, in the project or in `src`.
-- Your `start:prod` or `start` script runs a file with `node`, `tsx`, `ts-node` or `bun`, such as `node dist/server.js`.
-- There's a file called `server`, or an `app` or `index` that imports `node:http`.
+- It has a server file:
+  - `server.{js,cjs,mjs,ts,cts,mts}`
+  - `src/server.{js,cjs,mjs,ts,cts,mts}`
+- Your `start:prod` or `start` script runs a file with:
+  - `bun`
+  - `node` or `nodemon`
+  - `tsx`, `ts-node` or `ts-node-dev`
+- One of these files imports `fastify`, `koa` or `node:http`:
+  - `app.{js,cjs,mjs,ts,cts,mts}`
+  - `index.{js,cjs,mjs,ts,cts,mts}`
+  - `src/app.{js,cjs,mjs,ts,cts,mts}`
+  - `src/index.{js,cjs,mjs,ts,cts,mts}`
 
-If yours is none of these, add a `start` script.
+If none is, add a `start` script.
 
-## How it finds the file to run
+## Which file runs
 
-Ocel takes the first of these it finds:
+Ocel runs the first of these it finds:
 
 1. `entrypoint` in `ocel.json`
 2. The file that your `start:prod` or `start` script runs
 3. `main` in `package.json`
 4. The `app`, `index` or `server` file that detection found
 
-If you have a `build` script, it runs first. If the file is TypeScript, Ocel compiles it, so you don't need a build script for that.
+If you have a `build` script, it runs first. TypeScript doesn't need one.
 
-The app runs on Node.js 24, whatever your `start` script uses.
+## Starting the app
 
-## What your app needs to do
+Do one of these in that file:
 
-Either start the server or export the app. Both of these work:
+- Start the server. Any port works.
+- Export the app, if it has a `listen` or `fetch` method.
 
 ```ts title="src/index.ts"
 import Fastify from "fastify";
 
 const app = Fastify();
+
 app.get("/", async () => "hello");
 
 await app.listen({ port: 3000 });
 ```
 
-```ts title="src/index.ts"
-import { Hono } from "hono";
-
-const app = new Hono();
-app.get("/", (context) => context.text("hello"));
-
-export default app;
-```
-
-The port doesn't matter. Ocel connects your app to the one Lambda gives it.
-
 ## Monorepos
 
-Run `ocel deploy` in the app's own directory. Packages it uses from elsewhere in the workspace are included.
+- Run `ocel deploy` in the app's own directory.
+- Packages it uses from elsewhere in the workspace are included.
 
 ## Limits
 
 - A request can take 30 seconds.
-- A `public` directory isn't deployed yet, and the deploy warns you when there is one.
-- There's no CloudFront in front of the app, so every request reaches your function.
+- A `public` directory isn't deployed.
+- There's no CloudFront in front of the app.
+- The app runs on Node.js 24, even if your `start` script uses `bun`.
 
-For variables, see [environment variables](/docs#environment-variables).
+## More
+
+- [Environment variables](/docs#environment-variables)

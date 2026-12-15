@@ -11,30 +11,42 @@ ocel deploy -p aws
 
 ## How it's detected
 
-A project is a NestJS app when `package.json` depends on `@nestjs/core` and its entry file imports it. Ocel looks for `main`, `app`, `index` or `server`, in `src` and then in the project.
+Your project is a NestJS app when both are true:
 
-NestJS wins over Express in the same project, so an app that also depends on `express` is still a NestJS app.
+- `package.json` depends on `@nestjs/core`
+- One of these files, in the project or in `src`, imports `@nestjs/core`:
+  - `app.{js,cjs,mjs,ts,cts,mts}`
+  - `main.{js,cjs,mjs,ts,cts,mts}`
+  - `index.{js,cjs,mjs,ts,cts,mts}`
+  - `server.{js,cjs,mjs,ts,cts,mts}`
 
-## How it builds
+## Building the app
 
-Ocel runs the `build` script in your `package.json`, which is `nest build` in a project made with the Nest CLI. It deploys the JavaScript that leaves, because NestJS needs its own compiler for decorators.
+Ocel runs the `build` script in your `package.json` and deploys the JavaScript it writes.
 
-Then it takes the first of these it finds as the file to run:
+## Which file runs
+
+Ocel runs the first of these it finds:
 
 1. `entrypoint` in `ocel.json`, which has to be a compiled file
 2. The file that your `start:prod` or `start` script runs
-3. `dist/main.js`, then `dist/src/main.js`
+3. `dist/main.js`
+4. `dist/src/main.js`
 
-The port you pass to `app.listen()` doesn't matter. Ocel connects your app to the one Lambda gives it.
+Any port in `app.listen()` works.
 
 ## Monorepos
 
-Run `ocel deploy` in the app's own directory. Packages it uses from elsewhere in the workspace are included.
+- Run `ocel deploy` in the app's own directory.
+- Packages it uses from elsewhere in the workspace are included.
 
 ## Limits
 
+- The app runs on Node.js 24.
 - A request can take 30 seconds.
-- A `public` directory isn't deployed yet, and the deploy warns you when there is one.
-- There's no CloudFront in front of a NestJS app, so every request reaches your function.
+- A `public` directory isn't deployed.
+- There's no CloudFront in front of the app.
 
-For variables, see [environment variables](/docs#environment-variables).
+## More
+
+- [Environment variables](/docs#environment-variables)

@@ -5,19 +5,24 @@ description: What Ocel does, and how to deploy your first app.
 
 Ocel is a command-line tool that deploys your app to your own AWS account. Run `ocel deploy` in a project and it works out the framework, builds the app, puts it on AWS Lambda and prints its URL.
 
-It's in alpha. Today it deploys [Next.js](/docs/frameworks/nextjs), [NestJS](/docs/frameworks/nestjs) and [any other Node.js server](/docs/frameworks/node) to production on AWS. It doesn't do custom domains, preview environments or rollbacks yet.
+It's in alpha. [Project status](/docs/status) says what works today and what's coming.
 
 ## Deploy an app
 
-You need Node.js 24 and an AWS account you're signed in to on this machine. Ocel uses the same profile and region as the `aws` command, so `AWS_PROFILE` and `AWS_REGION` apply.
+You need:
+
+- Node.js 24
+- An AWS account you're signed in to on this machine. Ocel uses the same profile and region as the `aws` command, so `AWS_PROFILE` and `AWS_REGION` apply.
+
+Install Ocel. On Windows, use npm.
+
+<Install />
+
+Then deploy your app from its directory:
 
 ```bash
-npm install -g @ocel/cli
-cd my-app
 ocel deploy -p aws
 ```
-
-Ocel runs on macOS, Linux and Windows. To install it without npm on macOS or Linux, run `curl -fsSL https://ocel.dev/install.sh | sh` or `brew install --cask ocelhq/tap/ocel`.
 
 The last line it prints is your app's URL. Run the same command to deploy again, and the URL stays the same.
 
@@ -27,26 +32,9 @@ To leave out `-p aws`, add an `ocel.json` next to your `package.json`:
 { "provider": "aws" }
 ```
 
-## What a deploy does
-
-1. **Detects the framework** from your `package.json` and your code. If two match, or none does, it stops and says why.
-2. **Builds the app** with your own `build` script, then collects only the files the app uses. Native packages such as `sharp` are swapped for their Linux builds.
-3. **Creates a release** and sends it a request. If the app doesn't start, the deploy stops, shows what the app printed, and the old release stays live.
-4. **Promotes the release**, which points your URL at it.
-
 The full log of each deploy is in `.ocel/runs`. Add `--verbose` to see it as it happens.
 
-## What it creates
-
-| In your account | What it's for |
-| --- | --- |
-| Lambda function | Runs your app |
-| CloudFront distribution and function | Serve static files and cached pages, for Next.js apps |
-| IAM role | Lets the app write its own logs and, for Next.js, read and write its own files |
-| CloudWatch log groups | Keep what the app prints for 30 days |
-| S3 bucket | Holds releases. One per region, shared by every app you deploy |
-
-In `us-east-1`, `us-east-2`, `us-west-2`, `ap-northeast-1` and `eu-west-1`, a new app runs on a Lambda web function. Everywhere else it runs on a standard Lambda function.
+[Architecture](/docs/architecture) explains what a deploy does and what it creates in your account.
 
 ## Environment variables
 
@@ -58,12 +46,12 @@ DATABASE_URL=postgres://...
 
 Your app reads them from `process.env`, and your `build` script gets them too. Ocel reads `.env` first, then `.env.production`, which wins where both set the same name.
 
-- `.env.local` and `.env.production.local` stay on your machine. If a variable is only in one of those, the deploy says it was left out.
-- The files win over variables set in your shell.
-- `NODE_ENV` is always `production`, whatever the files say.
+- `NODE_ENV` is always `production`.
 - A change takes effect on the next deploy.
-- AWS sets its own credentials and region, so names such as `AWS_REGION` and `AWS_ACCESS_KEY_ID` are refused.
-- All the variables together can take 32 KB on a web function and 4 KB on a standard one.
+- The files win over variables set in your shell.
+- Names that AWS sets itself, such as `AWS_REGION`, are refused.
+- `.env.local` and `.env.production.local` stay on your machine.
+- All the variables together can take 32 KB or 4 KB, depending on the [kind of function](/docs/architecture#the-two-kinds-of-function) your region has.
 
 <Callout type="warn">
 Ocel stores these as the function's environment variables. Anyone who can read the function's settings in your AWS account can read them.
@@ -75,8 +63,8 @@ Every field is optional.
 
 | Field | What it sets |
 | --- | --- |
-| `provider` | Where to deploy. Only `"aws"` for now |
 | `name` | The project's name. Without it, Ocel uses the name in `package.json`, or the directory's |
+| `provider` | Where to deploy: `"aws"` |
 | `framework` | `"nextjs"`, `"nestjs"`, `"express"`, `"fastify"`, `"koa"`, `"hono"` or `"node"`, when detection gets it wrong |
 | `entrypoint` | The file that starts the server. Next.js apps don't need it |
 
@@ -86,4 +74,14 @@ Every field is optional.
 ocel destroy -p aws
 ```
 
-It lists what it will delete and asks you to type the project's name. This removes the app with its URL, releases and logs, and you can't undo it. The shared S3 bucket stays.
+It lists what it will delete and asks you to type the project's name. This removes the app with its URL, releases and logs, and you can't undo it. What your apps [share](/docs/architecture#what-it-creates) stays.
+
+A coding agent can't run it. It gets the same list, and asks you to run the command yourself.
+
+## Coding agents
+
+Install the Ocel skill, and your agent can deploy for you:
+
+```bash
+npx skills add ocelhq/ocel
+```

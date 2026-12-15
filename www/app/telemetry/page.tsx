@@ -8,12 +8,16 @@ export const metadata: Metadata = { title: "Telemetry", description, alternates:
 
 const commandFields = [
   {
-    name: "command",
-    meaning: "Which command ran, such as deploy",
+    name: "tty",
+    meaning: "Whether the output went to a terminal",
   },
   {
     name: "flags",
     meaning: "The names of the flags you passed, without their values",
+  },
+  {
+    name: "command",
+    meaning: "Which command ran, such as deploy",
   },
   {
     name: "exit_code",
@@ -24,10 +28,6 @@ const commandFields = [
     meaning: "How long it took",
   },
   {
-    name: "tty",
-    meaning: "Whether the output went to a terminal",
-  },
-  {
     name: "panic_function",
     meaning: "If Ocel crashed, the function in Ocel's own code where it did",
   },
@@ -35,16 +35,16 @@ const commandFields = [
 
 const sharedFields = [
   {
+    name: "provider",
+    meaning: "Where the app was going, such as aws",
+  },
+  {
     name: "error_code",
     meaning: "The code in brackets after an error, such as build_failed",
   },
   {
     name: "failed_step",
     meaning: "The step that failed, such as npm run build, without your app's name",
-  },
-  {
-    name: "provider",
-    meaning: "Where the app was going, such as aws",
   },
 ];
 
@@ -54,28 +54,28 @@ const deployFields = [
     meaning: "Whether it worked",
   },
   {
-    name: "project_id",
-    meaning: "A hash of the project's name, made with a key that stays on your machine, so we can't read the name",
+    name: "phase_ms",
+    meaning: "How long building, releasing and promoting took",
   },
   {
     name: "app_count",
     meaning: "How many apps the project has",
   },
   {
+    name: "project_id",
+    meaning: "A hash of the project's name, made with a key that stays on your machine, so we can't read the name",
+  },
+  {
     name: "frameworks",
     meaning: "The frameworks Ocel found, such as nextjs",
   },
   {
-    name: "framework_versions",
-    meaning: "The versions installed, such as nextjs@16.2.1",
+    name: "first_deploy",
+    meaning: "Whether it was the first one from this machine",
   },
   {
     name: "runtime_versions",
     meaning: "The Node.js version the project asks for, such as node@24",
-  },
-  {
-    name: "phase_ms",
-    meaning: "How long building, releasing and promoting took",
   },
   {
     name: "resources_created",
@@ -86,31 +86,31 @@ const deployFields = [
     meaning: "How many of each were deleted",
   },
   {
-    name: "first_deploy",
-    meaning: "Whether it was the first one from this machine",
+    name: "framework_versions",
+    meaning: "The versions installed, such as nextjs@16.2.1",
   },
 ];
 
 const everyEventFields = [
   {
-    name: "cli_version",
-    meaning: "The version of Ocel",
-  },
-  {
     name: "os",
     meaning: "Your operating system",
-  },
-  {
-    name: "arch",
-    meaning: "Your processor type",
   },
   {
     name: "ci",
     meaning: "The CI system it ran in, such as github-actions",
   },
   {
+    name: "arch",
+    meaning: "Your processor type",
+  },
+  {
     name: "agent",
     meaning: "The coding agent that ran it, such as claude-code",
+  },
+  {
+    name: "cli_version",
+    meaning: "The version of Ocel",
   },
   {
     name: "install_method",
@@ -162,7 +162,7 @@ function Fields({ fields }: { fields: { name: string; meaning: string }[] }) {
 
 function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="not-prose my-6 overflow-x-auto border border-border bg-muted p-4 text-[14px] leading-[1.6] text-foreground">
+    <pre className="not-prose my-6 overflow-x-auto border border-fd-border bg-fd-muted p-4 text-[14px] leading-[1.6] text-fd-foreground">
       <code>{children}</code>
     </pre>
   );
@@ -173,7 +173,7 @@ export default function Telemetry() {
     <>
       <SiteHeader />
       <main className={`${container} py-14 md:py-20`}>
-        <h1 className="text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-foreground">
+        <h1 className="text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.05] font-semibold tracking-[-0.04em] text-fd-foreground">
           Telemetry
         </h1>
         <div className="prose mt-6 max-w-[68ch] text-[17px]">
@@ -208,11 +208,8 @@ export default function Telemetry() {
 
           <h2 id="never">What we never collect</h2>
           <p>
-            Error messages, build output, file paths, AWS account IDs, your variables, and the names of your projects
-            and apps.
-          </p>
-          <p>
-            We store events in <a href="https://posthog.com">PostHog</a>, without your location.
+            Error messages, build output, file paths, AWS account IDs, your variables, your location, and the names of
+            your projects and apps.
           </p>
 
           <h2 id="turn-off">How to turn it off</h2>
