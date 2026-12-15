@@ -102,6 +102,10 @@ try {
     if (!before.includes(find)) throw new Error(`patch: ${find} not in ${file}`);
     writeFileSync(path, before.replace(find, replace));
   }
+  for (const [file, text] of Object.entries(spec.append ?? {})) {
+    const path = join(repoDir, file);
+    writeFileSync(path, `${existsSync(path) ? readFileSync(path, "utf8") : ""}\n${text}\n`);
+  }
   if (spec.setup) sh(spec.setup, repoDir);
 
   let install = sh(installCommand(root), root, { allowFail: true });

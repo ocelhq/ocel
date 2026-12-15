@@ -4,22 +4,25 @@
     {
       "os": "ubuntu-latest",
       "cases": [
-        "fastify-cli-hexlet",
-        "fastify-cli-delvedor"
+        "next-t3-turbo-162",
+        "turbo-kitchen-sink-api-turbo",
+        "fastify-codeimage-api-server"
       ]
     },
     {
       "os": "macos-latest",
       "cases": [
-        "fastify-cli-hexlet",
-        "fastify-cli-delvedor"
+        "next-t3-turbo-162",
+        "turbo-kitchen-sink-api-turbo",
+        "fastify-codeimage-api-server"
       ]
     },
     {
       "os": "windows-latest",
       "cases": [
-        "fastify-cli-hexlet",
-        "fastify-cli-delvedor"
+        "next-t3-turbo-162",
+        "turbo-kitchen-sink-api-turbo",
+        "fastify-codeimage-api-server"
       ]
     }
   ]
