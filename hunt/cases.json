@@ -197,7 +197,7 @@
       {
         "file": "examples/kitchen-sink/apps/api/package.json",
         "find": "\"build\": \"tsdown\"",
-        "replace": "\"build\": \"turbo run build --filter=api...\""
+        "replace": "\"prebuild\": \"turbo run build --filter=api^...\",\n    \"build\": \"tsdown\""
       }
     ]
   },
@@ -559,5 +559,30 @@
       "/api/auth/session",
       "/_next/image?url=%2Fpreview.png&w=640&q=75"
     ]
+  },
+  {
+    "id": "turbo-basic-web-space",
+    "framework": "nextjs",
+    "repo": "vercel/turborepo",
+    "sha": "fbe3aff9f0f54425a58be05fe410b199daf20606",
+    "root": "examples/basic",
+    "dir": "examples/basic/apps/web",
+    "probes": [
+      "/"
+    ],
+    "cloneDir": "hunt app"
+  },
+  {
+    "id": "hono-starter-node-space",
+    "framework": "hono",
+    "repo": "honojs/starter",
+    "sha": "7e2c3ed0a71a5ba47c9914288f1238d14d46570f",
+    "dir": "templates/nodejs",
+    "root": "templates/nodejs",
+    "install": "pnpm install",
+    "probes": [
+      "/"
+    ],
+    "cloneDir": "hunt app"
   }
 ]

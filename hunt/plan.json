@@ -4,22 +4,25 @@
     {
       "os": "ubuntu-latest",
       "cases": [
-        "next-chatbot",
-        "next-chatbot-165",
-        "next-t3-turbo-162",
-        "fastify-cli-hexlet-fw"
+        "turbo-kitchen-sink-api-turbo",
+        "turbo-basic-web-space",
+        "hono-starter-node-space"
       ]
     },
     {
       "os": "macos-latest",
       "cases": [
-        "next-chatbot-165"
+        "turbo-kitchen-sink-api-turbo",
+        "turbo-basic-web-space",
+        "hono-starter-node-space"
       ]
     },
     {
       "os": "windows-latest",
       "cases": [
-        "next-chatbot-165"
+        "turbo-kitchen-sink-api-turbo",
+        "turbo-basic-web-space",
+        "hono-starter-node-space"
       ]
     }
   ]

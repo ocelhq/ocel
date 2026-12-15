@@ -9,7 +9,7 @@ const spec = JSON.parse(readFileSync(join(here, "cases.json"), "utf8")).find((c)
 if (!spec) throw new Error(`no case ${caseId}`);
 
 const temp = process.env.RUNNER_TEMP ?? join(here, "..", ".hunt-tmp");
-const repoDir = join(temp, "app");
+const repoDir = join(temp, spec.cloneDir ?? "app");
 const out = join(temp, "out");
 mkdirSync(out, { recursive: true });
 const log = (line) => console.log(`[hunt] ${line}`);
