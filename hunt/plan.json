@@ -4,25 +4,7 @@
     {
       "os": "ubuntu-latest",
       "cases": [
-        "next-t3-turbo-162",
-        "turbo-kitchen-sink-api-turbo",
-        "fastify-codeimage-api-server"
-      ]
-    },
-    {
-      "os": "macos-latest",
-      "cases": [
-        "next-t3-turbo-162",
-        "turbo-kitchen-sink-api-turbo",
-        "fastify-codeimage-api-server"
-      ]
-    },
-    {
-      "os": "windows-latest",
-      "cases": [
-        "next-t3-turbo-162",
-        "turbo-kitchen-sink-api-turbo",
-        "fastify-codeimage-api-server"
+        "fastify-cli-hexlet-fw"
       ]
     }
   ]

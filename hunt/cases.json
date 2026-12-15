@@ -307,6 +307,26 @@
     ]
   },
   {
+    "id": "fastify-cli-hexlet-fw",
+    "framework": "fastify",
+    "repo": "hexlet-boilerplates/fastify-nodejs-application",
+    "sha": "e7074fec67f4090bd8e251692d42ef7c046da0f2",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "env": {
+      "SESSION_KEY": "a8f5f167f44f4964e6c998dee827110ca8f5f167f44f4964e6c998dee827110c"
+    },
+    "probes": [
+      "/",
+      "/users",
+      "/session/new",
+      "/assets/main.css"
+    ],
+    "ocel": {
+      "framework": "fastify"
+    }
+  },
+  {
     "id": "fastify-cli-delvedor",
     "framework": "fastify",
     "repo": "delvedor/fastify-example",
