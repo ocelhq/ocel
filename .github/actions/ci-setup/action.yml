@@ -1,0 +1,41 @@
+name: Set up CI
+description: Restore Go and Node dependencies and prepare the Next.js test apps when needed
+inputs:
+  nextjs:
+    description: Install the Next.js test apps
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: paths
+      shell: bash
+      run: |
+        {
+          echo "modules=$(go env GOMODCACHE)"
+          echo "build=$(go env GOCACHE)"
+          echo "pnpm=$(pnpm store path)"
+          echo "npm=$(npm config get cache)"
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ steps.paths.outputs.modules }}
+          ${{ steps.paths.outputs.build }}
+        key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('mise.toml', 'go.mod', 'go.sum') }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |
+          ${{ steps.paths.outputs.pnpm }}
+          ${{ steps.paths.outputs.npm }}
+        key: node-${{ runner.os }}-${{ runner.arch }}-${{ inputs.nextjs }}-${{ hashFiles('mise.toml', 'pnpm-lock.yaml', 'tests/apps/nextjs*/package-lock.json') }}
+    - if: inputs.nextjs == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        work=$(mktemp -d)
+        git archive HEAD tests/apps/nextjs tests/apps/nextjs-pages tests/apps/nextjs-cache-components | tar -x -C "$work"
+        cd "$work/tests/apps"
+        for app in *; do
+          npm ci --prefix "$app" --prefer-offline --no-audit --no-fund
+        done
+        echo "OCEL_TEST_INSTALLED_APPS=$(node -p 'process.cwd()')" >> "$GITHUB_ENV"
