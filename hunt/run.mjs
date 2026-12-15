@@ -96,6 +96,12 @@ try {
   const appDir = join(repoDir, spec.dir);
 
   for (const [from, to] of spec.copy ?? []) cpSync(join(repoDir, from), join(repoDir, to));
+  for (const { file, find, replace } of spec.patch ?? []) {
+    const path = join(repoDir, file);
+    const before = readFileSync(path, "utf8");
+    if (!before.includes(find)) throw new Error(`patch: ${find} not in ${file}`);
+    writeFileSync(path, before.replace(find, replace));
+  }
   if (spec.setup) sh(spec.setup, appDir);
 
   const install = sh(installCommand(root), root, { allowFail: true });
@@ -110,6 +116,7 @@ try {
   result.ocelJson = config;
 
   let env = spec.envFrom ? readEnvFile(join(appDir, spec.envFrom)) : "";
+  if (!spec.keepEmptyEnv) env = env.split(/\r?\n/).filter((line) => !/^\s*(export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(""|'')?\s*$/.test(line)).join("\n");
   for (const [name, value] of Object.entries(spec.env ?? {})) env += `\n${name}=${value}`;
   if (env.trim()) writeFileSync(join(appDir, ".env.production"), `${env.trim()}\n`);
 
