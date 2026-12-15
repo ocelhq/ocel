@@ -1,4 +1,0 @@
-component: frameworks/nestjs
-kind: Added
-body: 'Deploys NestJS apps with `main.ts` unchanged, alone or in a monorepo.'
-time: 2026-12-14T07:00:08+03:00

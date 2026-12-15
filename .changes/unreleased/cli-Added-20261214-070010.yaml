@@ -1,4 +1,0 @@
-component: cli
-kind: Added
-body: 'A coding agent can''t run `ocel destroy`. It sees what would be deleted, and a person has to run the command.'
-time: 2026-12-14T07:00:10+03:00

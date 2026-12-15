@@ -1,4 +1,0 @@
-component: frameworks/nextjs
-kind: Added
-body: 'Deploys Next.js 16.2 and later, with caching, streaming, image optimization, `proxy.ts` and the edge runtime.'
-time: 2026-12-14T07:00:06+03:00

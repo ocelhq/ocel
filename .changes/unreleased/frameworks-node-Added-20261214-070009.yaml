@@ -1,4 +1,0 @@
-component: frameworks/node
-kind: Added
-body: 'Deploys Express, Fastify, Hono, Koa and any other app that starts a Node.js server, in JavaScript or TypeScript.'
-time: 2026-12-14T07:00:09+03:00
