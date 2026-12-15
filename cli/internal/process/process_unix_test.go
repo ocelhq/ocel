@@ -48,31 +48,34 @@ func isRunning(pid int) bool {
 
 const grandchildScript = `sh -c 'echo $$ > "$PID_FILE"; while :; do sleep 0.1; done' & wait`
 
-func TestCancelStopsTheWholeTree(t *testing.T) {
-	pid, cancel, result := runTree(t, grandchildScript)
-	cancel(errStopped)
-	if err := <-result; !errors.Is(err, errStopped) {
-		t.Errorf("err = %v, want the reason for cancelling", err)
-	}
-	if isRunning(pid) {
-		t.Error("the grandchild is still running")
-	}
+func TestRun(t *testing.T) {
+	t.Run("cancelling stops the whole tree", func(t *testing.T) {
+		pid, cancel, result := runTree(t, grandchildScript)
+		cancel(errStopped)
+		if err := <-result; !errors.Is(err, errStopped) {
+			t.Errorf("err = %v, want the reason for cancelling", err)
+		}
+		if isRunning(pid) {
+			t.Error("the grandchild is still running")
+		}
+	})
+	t.Run("returns the exit error", func(t *testing.T) {
+		var exit *exec.ExitError
+		if err := Run(t.Context(), Command{Args: []string{"sh", "-c", "exit 3"}}); !errors.As(err, &exit) || exit.ExitCode() != 3 {
+			t.Errorf("err = %v, want exit status 3", err)
+		}
+	})
 }
 
-func TestKillAllStopsATreeThatIgnoresSignals(t *testing.T) {
-	pid, _, result := runTree(t, `trap "" TERM INT; `+grandchildScript)
-	KillAll()
-	if err := <-result; err == nil {
-		t.Error("got nil, want an error")
-	}
-	if isRunning(pid) {
-		t.Error("the grandchild is still running")
-	}
-}
-
-func TestRunReturnsTheExitError(t *testing.T) {
-	var exit *exec.ExitError
-	if err := Run(t.Context(), Command{Args: []string{"sh", "-c", "exit 3"}}); !errors.As(err, &exit) || exit.ExitCode() != 3 {
-		t.Errorf("err = %v, want exit status 3", err)
-	}
+func TestKillAll(t *testing.T) {
+	t.Run("stops a tree that ignores signals", func(t *testing.T) {
+		pid, _, result := runTree(t, `trap "" TERM INT; `+grandchildScript)
+		KillAll()
+		if err := <-result; err == nil {
+			t.Error("got nil, want an error")
+		}
+		if isRunning(pid) {
+			t.Error("the grandchild is still running")
+		}
+	})
 }

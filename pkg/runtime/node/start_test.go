@@ -73,57 +73,55 @@ const app = {
 };
 `
 
-func TestAnAppIsServedOnTheGivenAddress(t *testing.T) {
-	const handler = `(req, res) => res.end("hello")`
-	for name, app := range map[string]struct{ file, source string }{
-		"listens on a fixed port":       {"app.js", `import http from "node:http"; http.createServer(` + handler + `).listen(3000)`},
-		"listens on a fixed host":       {"app.js", `import http from "node:http"; http.createServer(` + handler + `).listen(3000, "localhost", () => {})`},
-		"listens after startup work":    {"app.js", `import http from "node:http"; setTimeout(() => http.createServer(` + handler + `).listen(3000), 50)`},
-		"default export":                {"app.js", `export default ` + handler},
-		"export named app":              {"app.js", `export const app = ` + handler},
-		"commonjs export":               {"app.cjs", `module.exports = ` + handler},
-		"commonjs export of itself":     {"app.cjs", `module.exports = ` + handler + `; module.exports.default = module.exports`},
-		"listens only when run alone":   {"app.cjs", `const app = ` + handler + `; if (require.main === module) require("http").createServer(app).listen(3000); module.exports = app`},
-		"exported http server":          {"app.js", `import http from "node:http"; export default http.createServer(` + handler + `)`},
-		"exports, then listens later":   {"app.js", `import http from "node:http"; const app = ` + handler + `; setTimeout(() => http.createServer(app).listen(process.env.PORT), 50); export default app`},
-		"reads its working directory":   {"app.js", `import fs from "node:fs"; export default (req, res) => res.end(fs.readFileSync("views/hello.txt"))`},
-		"exports an app like Koa's":     {"app.js", `import http from "node:http"; export default { listen: (...args) => http.createServer(` + handler + `).listen(...args) }`},
-		"exports an app like Hono's":    {"app.js", `export default { fetch: () => new Response("hello") }`},
-		"exports Fastify":               {"app.js", likeFastify + `export default app`},
-		"exports Fastify, listening":    {"app.js", likeFastify + `app.listen(); export default app`},
-		"exports Fastify, then listens": {"app.js", likeFastify + `setTimeout(() => app.listen(), 100); export default app`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			address, log, _ := startApp(t, app.file, app.source)
-			if got := get(address); got != "hello" {
-				t.Errorf("got %q, want hello; log:\n%s", got, log)
-			}
-		})
-	}
-}
-
-func TestAnAppThatThrowsShowsItsErrorOnce(t *testing.T) {
-	_, log, wait := startApp(t, "app.js", `throw new Error("the database is missing")`)
-	if err := wait(); err == nil {
-		t.Error("the process succeeded")
-	}
-	if strings.Count(log.String(), "the database is missing") != 1 || !strings.Contains(log.String(), "app/app.js:1") || strings.Contains(log.String(), "never") {
-		t.Errorf("got %q", log)
-	}
-}
-
-func TestAnAppThatNeverListensSaysSo(t *testing.T) {
-	_, log, wait := startApp(t, "app.js", `export const unrelated = 1`)
-	if err := wait(); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(log.String(), "app/app.js neither called listen() nor exported an app") {
-		t.Errorf("got %q", log)
-	}
-}
-
-func TestAnAppThatAnswersWebRequests(t *testing.T) {
-	address, log, _ := startApp(t, "app.js", `
+func TestStart(t *testing.T) {
+	t.Run("serves an app on the given address", func(t *testing.T) {
+		const handler = `(req, res) => res.end("hello")`
+		for name, app := range map[string]struct{ file, source string }{
+			"listens on a fixed port":       {"app.js", `import http from "node:http"; http.createServer(` + handler + `).listen(3000)`},
+			"listens on a fixed host":       {"app.js", `import http from "node:http"; http.createServer(` + handler + `).listen(3000, "localhost", () => {})`},
+			"listens after startup work":    {"app.js", `import http from "node:http"; setTimeout(() => http.createServer(` + handler + `).listen(3000), 50)`},
+			"default export":                {"app.js", `export default ` + handler},
+			"export named app":              {"app.js", `export const app = ` + handler},
+			"commonjs export":               {"app.cjs", `module.exports = ` + handler},
+			"commonjs export of itself":     {"app.cjs", `module.exports = ` + handler + `; module.exports.default = module.exports`},
+			"listens only when run alone":   {"app.cjs", `const app = ` + handler + `; if (require.main === module) require("http").createServer(app).listen(3000); module.exports = app`},
+			"exported http server":          {"app.js", `import http from "node:http"; export default http.createServer(` + handler + `)`},
+			"exports, then listens later":   {"app.js", `import http from "node:http"; const app = ` + handler + `; setTimeout(() => http.createServer(app).listen(process.env.PORT), 50); export default app`},
+			"reads its working directory":   {"app.js", `import fs from "node:fs"; export default (req, res) => res.end(fs.readFileSync("views/hello.txt"))`},
+			"exports an app like Koa's":     {"app.js", `import http from "node:http"; export default { listen: (...args) => http.createServer(` + handler + `).listen(...args) }`},
+			"exports an app like Hono's":    {"app.js", `export default { fetch: () => new Response("hello") }`},
+			"exports Fastify":               {"app.js", likeFastify + `export default app`},
+			"exports Fastify, listening":    {"app.js", likeFastify + `app.listen(); export default app`},
+			"exports Fastify, then listens": {"app.js", likeFastify + `setTimeout(() => app.listen(), 100); export default app`},
+		} {
+			t.Run(name, func(t *testing.T) {
+				address, log, _ := startApp(t, app.file, app.source)
+				if got := get(address); got != "hello" {
+					t.Errorf("got %q, want hello; log:\n%s", got, log)
+				}
+			})
+		}
+	})
+	t.Run("an app that throws shows its error once", func(t *testing.T) {
+		_, log, wait := startApp(t, "app.js", `throw new Error("the database is missing")`)
+		if err := wait(); err == nil {
+			t.Error("the process succeeded")
+		}
+		if strings.Count(log.String(), "the database is missing") != 1 || !strings.Contains(log.String(), "app/app.js:1") || strings.Contains(log.String(), "never") {
+			t.Errorf("got %q", log)
+		}
+	})
+	t.Run("an app that never listens says so", func(t *testing.T) {
+		_, log, wait := startApp(t, "app.js", `export const unrelated = 1`)
+		if err := wait(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(log.String(), "app/app.js neither called listen() nor exported an app") {
+			t.Errorf("got %q", log)
+		}
+	})
+	t.Run("an app that answers web requests", func(t *testing.T) {
+		address, log, _ := startApp(t, "app.js", `
 export default {
   async fetch(request) {
     const { pathname, search } = new URL(request.url);
@@ -142,50 +140,51 @@ export default {
     return new Response(request.method + " " + pathname + search);
   },
 };`)
-	get(address)
-	send := func(method, path, body string) *http.Response {
-		t.Helper()
-		request, err := http.NewRequestWithContext(t.Context(), method, "http://"+address+path, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
+		get(address)
+		send := func(method, path, body string) *http.Response {
+			t.Helper()
+			request, err := http.NewRequestWithContext(t.Context(), method, "http://"+address+path, strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("X-Sent", "yes")
+			response, err := http.DefaultClient.Do(request)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, log)
+			}
+			t.Cleanup(func() { response.Body.Close() })
+			return response
 		}
-		request.Header.Set("X-Sent", "yes")
-		response, err := http.DefaultClient.Do(request)
-		if err != nil {
-			t.Fatalf("%v\n%s", err, log)
+		read := func(response *http.Response) string {
+			raw, _ := io.ReadAll(response.Body)
+			return string(raw)
 		}
-		t.Cleanup(func() { response.Body.Close() })
-		return response
-	}
-	read := func(response *http.Response) string {
-		raw, _ := io.ReadAll(response.Body)
-		return string(raw)
-	}
 
-	if got := read(send("GET", "//a%2Fb?q=1&q=2", "")); got != "GET //a%2Fb?q=1&q=2" {
-		t.Errorf("the address arrived as %q", got)
-	}
-	large := strings.Repeat("x", 3<<20)
-	if echo := send("POST", "/echo", large); echo.StatusCode != http.StatusCreated || echo.Header.Get("X-Sent") != "yes" || read(echo) != large {
-		t.Errorf("/echo answered %s %v", echo.Status, echo.Header)
-	}
-	if cookies := send("GET", "/cookies", ""); cookies.StatusCode != http.StatusNoContent || len(cookies.Header.Values("Set-Cookie")) != 2 {
-		t.Errorf("/cookies answered %s %v", cookies.Status, cookies.Header)
-	}
-	if broken := send("GET", "/broken", ""); broken.StatusCode != http.StatusInternalServerError || strings.Contains(read(broken), "database") {
-		t.Errorf("/broken answered %s", broken.Status)
-	}
-	if !eventuallyLogged(log, "the database is missing") {
-		t.Errorf("the error never reached the log:\n%s", log)
-	}
-	stream, first := send("GET", "/stream", ""), make([]byte, len("first"))
-	if _, err := io.ReadFull(stream.Body, first); err != nil || string(first) != "first" {
-		t.Errorf("/stream began with %q, %v", first, err)
-	}
-	stream.Body.Close()
-	if !eventuallyLogged(log, "the visitor left") {
-		t.Error("the app never learnt that the visitor left")
-	}
+		if got := read(send("GET", "//a%2Fb?q=1&q=2", "")); got != "GET //a%2Fb?q=1&q=2" {
+			t.Errorf("the address arrived as %q", got)
+		}
+		large := strings.Repeat("x", 3<<20)
+		if echo := send("POST", "/echo", large); echo.StatusCode != http.StatusCreated || echo.Header.Get("X-Sent") != "yes" || read(echo) != large {
+			t.Errorf("/echo answered %s %v", echo.Status, echo.Header)
+		}
+		if cookies := send("GET", "/cookies", ""); cookies.StatusCode != http.StatusNoContent || len(cookies.Header.Values("Set-Cookie")) != 2 {
+			t.Errorf("/cookies answered %s %v", cookies.Status, cookies.Header)
+		}
+		if broken := send("GET", "/broken", ""); broken.StatusCode != http.StatusInternalServerError || strings.Contains(read(broken), "database") {
+			t.Errorf("/broken answered %s", broken.Status)
+		}
+		if !eventuallyLogged(log, "the database is missing") {
+			t.Errorf("the error never reached the log:\n%s", log)
+		}
+		stream, first := send("GET", "/stream", ""), make([]byte, len("first"))
+		if _, err := io.ReadFull(stream.Body, first); err != nil || string(first) != "first" {
+			t.Errorf("/stream began with %q, %v", first, err)
+		}
+		stream.Body.Close()
+		if !eventuallyLogged(log, "the visitor left") {
+			t.Error("the app never learnt that the visitor left")
+		}
+	})
 }
 
 func eventuallyLogged(log *bytes.Buffer, text string) bool {

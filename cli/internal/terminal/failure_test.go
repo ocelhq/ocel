@@ -11,7 +11,7 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 )
 
-func TestFail(t *testing.T) {
+func TestScreen_Fail(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
 		log  string

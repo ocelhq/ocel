@@ -13,7 +13,7 @@ func productionProject(name string) provider.ProjectID {
 	return provider.ProjectID{Name: name, Environment: "production"}
 }
 
-func TestIdentifyNamesTheProjectAndItsApp(t *testing.T) {
+func TestProjectName(t *testing.T) {
 	for name, tc := range map[string]struct {
 		config string
 		want   Project
@@ -48,41 +48,45 @@ func TestIdentifyNamesTheProjectAndItsApp(t *testing.T) {
 	}
 }
 
-func TestIdentifyRejectsConfig(t *testing.T) {
-	for name, tc := range map[string]struct{ config, err string }{
-		"unknown framework":       {`{"provider": "aws", "framework": "expressjs"}`, `unknown framework "expressjs"`},
-		"unknown key":             {`{"provider": "aws", "runtime": "node"}`, "unknown field"},
-		"a name without a letter": {`{"provider": "aws", "name": "--"}`, "no letters or digits"},
-		"a provider in an array":  {`{"provider": ["aws"]}`, `"provider" must be a name`},
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir := expressApp(t)
-			write(t, dir, configFile, tc.config)
-			p, err := Identify(Options{Dir: dir})
-			if err == nil {
-				err = p.ChooseBuilders([]provider.Compute{provider.Serverless})
-			}
-			if err == nil || !strings.Contains(err.Error(), tc.err) {
-				t.Fatalf("err = %v, want one containing %q", err, tc.err)
-			}
-		})
-	}
+func TestReadConfig(t *testing.T) {
+	t.Run("rejects", func(t *testing.T) {
+		for name, tc := range map[string]struct{ config, err string }{
+			"unknown framework":       {`{"provider": "aws", "framework": "expressjs"}`, `unknown framework "expressjs"`},
+			"unknown key":             {`{"provider": "aws", "runtime": "node"}`, "unknown field"},
+			"a name without a letter": {`{"provider": "aws", "name": "--"}`, "no letters or digits"},
+			"a provider in an array":  {`{"provider": ["aws"]}`, `"provider" must be a name`},
+		} {
+			t.Run(name, func(t *testing.T) {
+				dir := expressApp(t)
+				write(t, dir, configFile, tc.config)
+				p, err := Identify(Options{Dir: dir})
+				if err == nil {
+					err = p.ChooseBuilders([]provider.Compute{provider.Serverless})
+				}
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("err = %v, want one containing %q", err, tc.err)
+				}
+			})
+		}
+	})
 }
 
-func TestComputeIsChosenBeforeTheFramework(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, "Dockerfile", "FROM scratch")
-	for compute, want := range map[provider.Compute]failure.Code{
-		provider.Serverless: failure.FrameworkNotFound,
-		provider.Container:  failure.ComputeUnsupported,
-	} {
-		p, err := Identify(Options{Dir: dir})
-		if err != nil {
-			t.Fatal(err)
+func TestProject_ChooseBuilders(t *testing.T) {
+	t.Run("chooses compute before the framework", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "Dockerfile", "FROM scratch")
+		for compute, want := range map[provider.Compute]failure.Code{
+			provider.Serverless: failure.FrameworkNotFound,
+			provider.Container:  failure.ComputeUnsupported,
+		} {
+			p, err := Identify(Options{Dir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var known *failure.Error
+			if err := p.ChooseBuilders([]provider.Compute{compute}); !errors.As(err, &known) || known.Code != want {
+				t.Errorf("%s: err = %v, want code %s", compute, err, want)
+			}
 		}
-		var known *failure.Error
-		if err := p.ChooseBuilders([]provider.Compute{compute}); !errors.As(err, &known) || known.Code != want {
-			t.Errorf("%s: err = %v, want code %s", compute, err, want)
-		}
-	}
+	})
 }

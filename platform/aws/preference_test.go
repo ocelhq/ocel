@@ -21,7 +21,7 @@ func (f deployedOrNot) Exists(context.Context, provider.AppID) (bool, error) {
 	return f.exists, nil
 }
 
-func TestChooseKind(t *testing.T) {
+func TestProvider_chooseKind(t *testing.T) {
 	const withWebFunctions, without = "us-east-1", "eu-central-1"
 	for name, tc := range map[string]struct {
 		preference preference
@@ -56,15 +56,19 @@ func TestChooseKind(t *testing.T) {
 	}
 }
 
-func TestAComputeAWSHasNoServiceForIsRefused(t *testing.T) {
-	var known *failure.Error
-	if _, err := (&Provider{}).CreateRelease(t.Context(), provider.Build{Compute: provider.Container}); !errors.As(err, &known) || known.Code != failure.ComputeUnsupported {
-		t.Errorf("err = %v, want code %s", err, failure.ComputeUnsupported)
-	}
+func TestProvider_CreateRelease(t *testing.T) {
+	t.Run("refuses a compute AWS has no service for", func(t *testing.T) {
+		var known *failure.Error
+		if _, err := (&Provider{}).CreateRelease(t.Context(), provider.Build{Compute: provider.Container}); !errors.As(err, &known) || known.Code != failure.ComputeUnsupported {
+			t.Errorf("err = %v, want code %s", err, failure.ComputeUnsupported)
+		}
+	})
 }
 
-func TestReadPreferenceRefusesATypo(t *testing.T) {
-	if _, err := readPreference("yes"); err == nil {
-		t.Error("got nil, want an error")
-	}
+func TestReadPreference(t *testing.T) {
+	t.Run("refuses a typo", func(t *testing.T) {
+		if _, err := readPreference("yes"); err == nil {
+			t.Error("got nil, want an error")
+		}
+	})
 }

@@ -11,32 +11,34 @@ import (
 
 const module = "github.com/ocelhq/ocel/"
 
-func TestImportsGoOneWay(t *testing.T) {
-	cmd := exec.Command("go", "list", "-json=ImportPath,Imports,TestImports,XTestImports", module+"...")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := 0
-	for decoder := json.NewDecoder(strings.NewReader(string(out))); ; seen++ {
-		var found struct {
-			ImportPath                         string
-			Imports, TestImports, XTestImports []string
-		}
-		if err := decoder.Decode(&found); err == io.EOF {
-			break
-		} else if err != nil {
+func TestImports(t *testing.T) {
+	t.Run("go one way", func(t *testing.T) {
+		cmd := exec.Command("go", "list", "-json=ImportPath,Imports,TestImports,XTestImports", module+"...")
+		out, err := cmd.Output()
+		if err != nil {
 			t.Fatal(err)
 		}
-		for _, imported := range slices.Concat(found.Imports, found.TestImports, found.XTestImports) {
-			if why := refuseImport(found.ImportPath, imported); why != "" {
-				t.Errorf("%s imports %s: %s", found.ImportPath, imported, why)
+		seen := 0
+		for decoder := json.NewDecoder(strings.NewReader(string(out))); ; seen++ {
+			var found struct {
+				ImportPath                         string
+				Imports, TestImports, XTestImports []string
+			}
+			if err := decoder.Decode(&found); err == io.EOF {
+				break
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			for _, imported := range slices.Concat(found.Imports, found.TestImports, found.XTestImports) {
+				if why := refuseImport(found.ImportPath, imported); why != "" {
+					t.Errorf("%s imports %s: %s", found.ImportPath, imported, why)
+				}
 			}
 		}
-	}
-	if seen == 0 {
-		t.Fatal("go list found no packages")
-	}
+		if seen == 0 {
+			t.Fatal("go list found no packages")
+		}
+	})
 }
 
 func refuseImport(from, to string) string {

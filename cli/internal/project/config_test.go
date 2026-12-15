@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestResolveProviderSources(t *testing.T) {
+func TestResolveProvider(t *testing.T) {
 	const aws = `{"provider": {"aws": {"region": "eu-west-1"}}}`
 	const gcp = `{"provider": {"gcp": {"project": "x"}}}`
 	for name, tc := range map[string]struct {

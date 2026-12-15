@@ -129,102 +129,106 @@ func (z zone) answer(asked dnsmessage.Message) dnsmessage.Message {
 	return reply
 }
 
-func TestADomainsZoneAndNameserversAreFound(t *testing.T) {
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net", "ns2.host.net"}, cnames: map[string]string{"www.example.com": "d1.cloudfront.net"}})
-	resolver := Resolver{Servers: []string{address}}
-	for _, domain := range []string{"example.com", "www.example.com", "a.b.example.com"} {
-		found, err := resolver.Zone(t.Context(), domain)
+func TestResolver_Zone(t *testing.T) {
+	t.Run("finds a domain's zone and nameservers", func(t *testing.T) {
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net", "ns2.host.net"}, cnames: map[string]string{"www.example.com": "d1.cloudfront.net"}})
+		resolver := Resolver{Servers: []string{address}}
+		for _, domain := range []string{"example.com", "www.example.com", "a.b.example.com"} {
+			found, err := resolver.Zone(t.Context(), domain)
+			if err != nil {
+				t.Fatalf("%s: %v", domain, err)
+			}
+			if found.Apex != "example.com" || !slices.Equal(found.Nameservers, []string{"ns1.host.net", "ns2.host.net"}) {
+				t.Errorf("%s: got %+v", domain, found)
+			}
+		}
+	})
+	t.Run("a domain nobody answers for has no zone", func(t *testing.T) {
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}})
+		if found, err := (Resolver{Servers: []string{address}}).Zone(t.Context(), "example.org"); err == nil {
+			t.Errorf("got %+v, want an error", found)
+		}
+	})
+	t.Run("the next resolver answers when one is down", func(t *testing.T) {
+		down, err := net.ListenPacket("udp", "127.0.0.1:0")
 		if err != nil {
-			t.Fatalf("%s: %v", domain, err)
+			t.Fatal(err)
 		}
-		if found.Apex != "example.com" || !slices.Equal(found.Nameservers, []string{"ns1.host.net", "ns2.host.net"}) {
-			t.Errorf("%s: got %+v", domain, found)
+		downAddress := down.LocalAddr().String()
+		down.Close()
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}})
+		found, err := (Resolver{Servers: []string{downAddress, address}}).Zone(t.Context(), "example.com")
+		if err != nil || found.Apex != "example.com" {
+			t.Errorf("got %+v, %v", found, err)
 		}
-	}
+	})
+	t.Run("asks again over TCP when the answer is truncated", func(t *testing.T) {
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net", "ns2.host.net"}, truncated: true})
+		found, err := (Resolver{Servers: []string{address}}).Zone(t.Context(), "example.com")
+		if err != nil || !slices.Equal(found.Nameservers, []string{"ns1.host.net", "ns2.host.net"}) {
+			t.Errorf("got %+v, %v", found, err)
+		}
+	})
 }
 
-func TestADomainNobodyAnswersForHasNoZone(t *testing.T) {
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}})
-	if found, err := (Resolver{Servers: []string{address}}).Zone(t.Context(), "example.org"); err == nil {
-		t.Errorf("got %+v, want an error", found)
-	}
+func TestResolver_CNAME(t *testing.T) {
+	t.Run("finds where a record points", func(t *testing.T) {
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, cnames: map[string]string{"www.example.com": "D1.cloudfront.net"}})
+		resolver := Resolver{Servers: []string{address}}
+		if target, err := resolver.CNAME(t.Context(), "www.example.com"); err != nil || target != "d1.cloudfront.net" {
+			t.Errorf("www: got %q, %v", target, err)
+		}
+		if target, err := resolver.CNAME(t.Context(), "shop.example.com"); err != nil || target != "" {
+			t.Errorf("shop: got %q, %v", target, err)
+		}
+	})
 }
 
-func TestTheNextResolverAnswersWhenOneIsDown(t *testing.T) {
-	down, err := net.ListenPacket("udp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	downAddress := down.LocalAddr().String()
-	down.Close()
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}})
-	found, err := (Resolver{Servers: []string{downAddress, address}}).Zone(t.Context(), "example.com")
-	if err != nil || found.Apex != "example.com" {
-		t.Errorf("got %+v, %v", found, err)
-	}
+func TestResolver_Client(t *testing.T) {
+	t.Run("finds a server through the resolver", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Ocel-Release", r.Host)
+		}))
+		defer server.Close()
+		_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"shop.example.com": "127.0.0.1"}})
+		response, err := Resolver{Servers: []string{address}}.Client().Get("http://shop.example.com:" + port + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if got := response.Header.Get("Ocel-Release"); got != "shop.example.com:"+port {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("asks the next server when one doesn't answer", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		defer server.Close()
+		_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"shop.example.com": "127.0.0.1"}})
+		response, err := Resolver{Servers: []string{silentServer(t), address}}.Client().Get("http://shop.example.com:" + port + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+	})
 }
 
-func TestARecordIsFoundWhereItPoints(t *testing.T) {
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, cnames: map[string]string{"www.example.com": "D1.cloudfront.net"}})
-	resolver := Resolver{Servers: []string{address}}
-	if target, err := resolver.CNAME(t.Context(), "www.example.com"); err != nil || target != "d1.cloudfront.net" {
-		t.Errorf("www: got %q, %v", target, err)
-	}
-	if target, err := resolver.CNAME(t.Context(), "shop.example.com"); err != nil || target != "" {
-		t.Errorf("shop: got %q, %v", target, err)
-	}
-}
-
-func TestTheClientFindsAServerThroughTheResolver(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Ocel-Release", r.Host)
-	}))
-	defer server.Close()
-	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"shop.example.com": "127.0.0.1"}})
-	response, err := Resolver{Servers: []string{address}}.Client().Get("http://shop.example.com:" + port + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if got := response.Header.Get("Ocel-Release"); got != "shop.example.com:"+port {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestAClientAtADomainAsksItsServerForAnotherName(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Ocel-Release", r.Host)
-	}))
-	defer server.Close()
-	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"example.com": "127.0.0.1"}})
-	response, err := Resolver{Servers: []string{address}}.ClientAt("example.com").Get("http://d1.cloudfront.test:" + port + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if got := response.Header.Get("Ocel-Release"); got != "d1.cloudfront.test:"+port {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestATruncatedAnswerIsAskedAgainOverTCP(t *testing.T) {
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net", "ns2.host.net"}, truncated: true})
-	found, err := (Resolver{Servers: []string{address}}).Zone(t.Context(), "example.com")
-	if err != nil || !slices.Equal(found.Nameservers, []string{"ns1.host.net", "ns2.host.net"}) {
-		t.Errorf("got %+v, %v", found, err)
-	}
-}
-
-func TestTheClientAsksTheNextServerWhenOneDoesntAnswer(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	defer server.Close()
-	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
-	address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"shop.example.com": "127.0.0.1"}})
-	response, err := Resolver{Servers: []string{silentServer(t), address}}.Client().Get("http://shop.example.com:" + port + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
+func TestResolver_ClientAt(t *testing.T) {
+	t.Run("asks the domain's server for another name", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Ocel-Release", r.Host)
+		}))
+		defer server.Close()
+		_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+		address := serveZone(t, zone{apex: "example.com", nameservers: []string{"ns1.host.net"}, addresses: map[string]string{"example.com": "127.0.0.1"}})
+		response, err := Resolver{Servers: []string{address}}.ClientAt("example.com").Get("http://d1.cloudfront.test:" + port + "/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if got := response.Header.Get("Ocel-Release"); got != "d1.cloudfront.test:"+port {
+			t.Errorf("got %q", got)
+		}
+	})
 }
