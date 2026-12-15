@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { Install } from "@/components/install";
 import { PageActions } from "@/components/page-actions";
+import { Terminal } from "@/components/terminal-output";
 import { markdownUrl } from "@/lib/llms";
 import { source } from "@/lib/source";
 
@@ -27,7 +28,7 @@ export default async function Page(props: Props) {
       </div>
       <DocsDescription className="mb-0">{description}</DocsDescription>
       <DocsBody>
-        <Body components={{ ...components, Install }} />
+        <Body components={{ ...components, Install, Terminal }} />
       </DocsBody>
     </DocsPage>
   );

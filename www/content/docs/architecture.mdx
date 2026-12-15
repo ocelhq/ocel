@@ -1,5 +1,6 @@
 ---
 title: Architecture
+icon: architecture
 description: How Ocel works, and what it creates in your AWS account.
 ---
 
@@ -21,7 +22,7 @@ An Express, Hono, NestJS or other Node.js app has a Lambda function and nothing 
 visitor → Lambda
 ```
 
-A Next.js app has CloudFront in front:
+A Next.js app, or any app with a [custom domain](/docs/domains), has CloudFront in front:
 
 ```text
 visitor → CloudFront → S3       files that never change
@@ -55,7 +56,8 @@ These are the names for an app called `shop`:
 | IAM role | `ocel-shop-production-shop-us-east-1` | What the app may do in AWS |
 | Lambda function | `ocel-shop-production-shop` | Runs your app |
 | CloudWatch log groups | `/aws/lambda/web/ocel-shop-production-shop`, without `web/` for a standard function | Keep what the app prints for 30 days |
-| CloudFront distribution and function | `ocel-shop-production-shop-us-east-1` | Serve files and cached pages, for Next.js apps |
+| CloudFront distribution and function | `ocel-shop-production-shop-us-east-1` | Serve files and cached pages, for Next.js apps and apps with a custom domain |
+| ACM certificate | Your domains | HTTPS for your [custom domains](/docs/domains), in `us-east-1` |
 
 Names are the project, the environment and the app. A project has one app, so both have the same name. Names longer than 64 characters are shortened and end in a hash.
 
@@ -83,4 +85,4 @@ The bucket isn't public. Lambda reads releases from it, and CloudFront reads onl
 
 A Next.js app's function answers only CloudFront, so nobody can go around it.
 
-To deploy, your own AWS credentials need to manage Lambda, IAM roles, S3 and CloudWatch Logs, and CloudFront for a Next.js app.
+To deploy, your own AWS credentials need to manage Lambda, IAM roles, S3 and CloudWatch Logs. They also need CloudFront for a Next.js app or a [custom domain](/docs/domains), and ACM and Route 53 for a custom domain.

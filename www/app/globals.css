@@ -59,3 +59,12 @@
 #nd-docs-layout {
   --fd-layout-width: 100vw;
 }
+
+[style*="--callout-color"] {
+  border-inline-start: 3px solid color-mix(in oklab, var(--callout-color) 50%, transparent);
+  padding-inline-start: 0.75rem;
+
+  > [role="none"] {
+    display: none;
+  }
+}

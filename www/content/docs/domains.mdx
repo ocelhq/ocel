@@ -1,0 +1,130 @@
+---
+title: Custom domains
+icon: domains
+description: Serve your app on your own domain, with its DNS on Route 53, Cloudflare or anywhere else.
+---
+
+Add your domains to `ocel.json` and deploy:
+
+```json title="ocel.json"
+{
+  "provider": "aws",
+  "domains": ["example.com", "www.example.com"]
+}
+```
+
+The first domain is your app's address. The others redirect to it, keeping the path: `www.example.com/pricing` goes to `example.com/pricing`.
+
+## Where your DNS is
+
+Ocel finds your DNS host from your domain's nameservers:
+
+| Your DNS is on | What Ocel does |
+| --- | --- |
+| Route 53, in the account you deploy to | Adds the records itself |
+| Cloudflare | Adds the records itself, with an API token |
+| Anywhere else | Prints the records for you to add, and waits |
+
+### Route 53
+
+Nothing to set up, as long as the hosted zone is in the account you deploy to. A zone in another account is treated like [any other DNS host](#anywhere-else).
+
+### Cloudflare
+
+Create a token from the **Edit zone DNS** template on [Cloudflare's API tokens page](https://dash.cloudflare.com/profile/api-tokens), for your domain's zone, and set it where you run `ocel deploy`:
+
+```bash
+export CLOUDFLARE_API_TOKEN=...
+```
+
+Ocel reads it from your shell, never from `.env` files, so your app never sees it.
+
+<Callout type="warn">
+Keep Cloudflare's proxy off on these records. With it on, Cloudflare caches pages in front of CloudFront, and visitors can get pages from before a deploy.
+</Callout>
+
+### Anywhere else
+
+The deploy prints the records to add:
+
+```terminal
+Releasing app "web"
+! Add these records to example.com at its DNS host:
+  CNAME  _3f9c2a1b7d4e8f6a0b5c9d2e1f7a4b8c.example.com      _8e1d4b7a2c9f.wzccmgtwzk.acm-validations.aws
+  CNAME  _5a7e9c1d3b2f4a6e8c0d1b3f5a7e9c1d.www.example.com  _2b6f9d3a7e1c.wzccmgtwzk.acm-validations.aws
+  ALIAS  example.com                                        dczlgbhuybag4.cloudfront.net
+  CNAME  www.example.com                                    dczlgbhuybag4.cloudfront.net
+  For example.com itself, the host has to offer ALIAS, ANAME or CNAME flattening.
+```
+
+The records starting with `_` prove to Amazon the domain is yours. The others point it at CloudFront.
+
+Add them and leave the deploy running. It waits up to 30 minutes for the certificate, then up to 30 minutes for each domain to reach the app, checking through public DNS. If you stop it, deploy again: it only prints the records it can't find yet.
+
+<Callout type="warn">
+Keep the `_` records after the certificate is issued. Amazon needs them to renew it.
+</Callout>
+
+## Apex domains
+
+An apex domain, such as `example.com`, can't have a CNAME record, which CloudFront needs. Whether it works depends on your DNS host:
+
+- **Route 53**: works. Ocel adds an alias record.
+- **Cloudflare**: works, on every plan, through CNAME flattening.
+- **Hosts with ALIAS, ANAME or CNAME flattening**: works. Add the record Ocel prints as that type.
+- **Any other host**: doesn't work, and the deploy times out. Move the DNS to Route 53 or Cloudflare, or use `www.example.com` and have your registrar redirect the apex.
+
+## Moving a domain to Ocel
+
+Ocel only changes DNS records it created. If your domain points somewhere else, the deploy stops before visitors see any change and names the record in the way:
+
+```terminal
+✗ Releasing app "web"  22.5s
+
+Error: shop.example.com already has an A record for 192.0.2.1 at Cloudflare (domain_taken)
+Hint: remove the record ocel didn't add, or take the domain out of ocel.json, then deploy again
+```
+
+Delete that record and deploy again straight away.
+
+<Callout type="warn">
+The domain is down until that deploy adds Ocel's record: a few minutes, plus however long DNS caches the old one.
+</Callout>
+
+A domain another CloudFront distribution serves, in any AWS account, is refused too. Remove it from that distribution first.
+
+## Removing a domain
+
+Take it out of `domains` and deploy. Ocel deletes its records and the certificate it no longer needs:
+
+```terminal
+✓ Promoting app "web"  3m19s
+  - cloudflare:dns:Record  old.example.com
+  - cloudflare:dns:Record  _7f478c220d80811ed785f1520e6d7fa6.old.example.com
+  - aws:acm:Certificate    example.com, old.example.com
+```
+
+A removed domain keeps serving the app until the new release is live, so redirects to it keep working. `ocel destroy` does the same for every domain.
+
+<Callout type="info">
+Moved your DNS to another provider? Delete the records Ocel created at the old one. Ocel only looks where your nameservers point now.
+</Callout>
+
+## What it creates
+
+A Lambda function's URL can't take a custom domain, so an app with one always has CloudFront in front. For an app that isn't Next.js, CloudFront passes every request through as it came, `Authorization` header included, and caches nothing.
+
+| What | What it's for |
+| --- | --- |
+| An ACM certificate in `us-east-1`, for all the app's domains | HTTPS. Amazon renews it |
+| A DNS record per domain | Points the domain at CloudFront |
+| A validation record per domain | Proves to Amazon that the domain is yours |
+| A TXT record next to each record, on Route 53 | Marks the record as Ocel's. On Cloudflare, a comment does this |
+
+## Limits
+
+- Up to 10 domains per app, the most one ACM certificate holds by default.
+- No wildcard domains, such as `*.example.com` yet.
+- Changing domains adds a few minutes to that deploy.
+
+Your AWS credentials also need access to CloudFront, ACM and, if your DNS is there, Route 53.
