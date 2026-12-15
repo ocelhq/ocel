@@ -1,9 +1,8 @@
 {
   "mode": "deploy",
-  "cases": "all",
-  "os": [
-    "ubuntu-latest",
-    "macos-latest",
-    "windows-latest"
+  "runs": [
+    { "os": "windows-latest", "cases": "all" },
+    { "os": "ubuntu-latest", "cases": ["nest-cli-monorepo","express-hackathon-reqesm","fastify-demo-reqesm","hono-openapi","hono-starter-bun","hono-starter-lambda","hono-starter-node","next-t3-turbo","next-saas-starter"] },
+    { "os": "macos-latest", "cases": ["nest-cli-monorepo","express-hackathon-reqesm","fastify-demo-reqesm","hono-openapi","hono-starter-bun","hono-starter-lambda","hono-starter-node","next-t3-turbo","next-saas-starter"] }
   ]
 }

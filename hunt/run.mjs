@@ -102,7 +102,7 @@ try {
     if (!before.includes(find)) throw new Error(`patch: ${find} not in ${file}`);
     writeFileSync(path, before.replace(find, replace));
   }
-  if (spec.setup) sh(spec.setup, appDir);
+  if (spec.setup) sh(spec.setup, repoDir);
 
   const install = sh(installCommand(root), root, { allowFail: true });
   result.steps.install = { command: installCommand(root), status: install.status, seconds: install.seconds };

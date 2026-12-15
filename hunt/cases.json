@@ -64,7 +64,8 @@
       "/",
       "/health",
       "/api"
-    ]
+    ],
+    "install": "npm install --legacy-peer-deps"
   },
   {
     "id": "express-realworld-nx",
@@ -94,6 +95,23 @@
       "/css/main.css",
       "/js/main.js"
     ]
+  },
+  {
+    "id": "express-hackathon-reqesm",
+    "framework": "express",
+    "repo": "sahat/hackathon-starter",
+    "sha": "dc4f140da8794d23487d16234253db56ebcc2384",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "probes": [
+      "/",
+      "/login",
+      "/css/main.css",
+      "/js/main.js"
+    ],
+    "env": {
+      "NODE_OPTIONS": "--experimental-require-module"
+    }
   },
   {
     "id": "express-boilerplate-yarn",
@@ -162,6 +180,24 @@
     "keepEmptyEnv": false
   },
   {
+    "id": "fastify-demo-reqesm",
+    "framework": "fastify",
+    "repo": "fastify/demo",
+    "sha": "d4ee38fa6bac369cddda762110b90829381ed7da",
+    "dir": ".",
+    "envFrom": ".env.example",
+    "probes": [
+      "/",
+      "/api",
+      "/api/tasks",
+      "/documentation"
+    ],
+    "keepEmptyEnv": false,
+    "env": {
+      "NODE_OPTIONS": "--experimental-require-module"
+    }
+  },
+  {
     "id": "fastify-codeimage-api",
     "framework": "fastify",
     "repo": "riccardoperra/codeimage",
@@ -220,15 +256,39 @@
     ]
   },
   {
-    "id": "hono-bun",
+    "id": "hono-starter-bun",
     "framework": "hono",
-    "repo": "honojs/examples",
-    "sha": "3b0b62875a0e1265763fea1c6388866d5697ef81",
-    "dir": "bun",
+    "repo": "honojs/starter",
+    "sha": "7e2c3ed0a71a5ba47c9914288f1238d14d46570f",
+    "dir": "templates/bun",
+    "root": "templates/bun",
     "install": "bun install",
     "probes": [
-      "/",
-      "/hello"
+      "/"
+    ]
+  },
+  {
+    "id": "hono-starter-lambda",
+    "framework": "hono",
+    "repo": "honojs/starter",
+    "sha": "7e2c3ed0a71a5ba47c9914288f1238d14d46570f",
+    "dir": "templates/aws-lambda",
+    "root": "templates/aws-lambda",
+    "install": "pnpm install",
+    "probes": [
+      "/"
+    ]
+  },
+  {
+    "id": "hono-starter-node",
+    "framework": "hono",
+    "repo": "honojs/starter",
+    "sha": "7e2c3ed0a71a5ba47c9914288f1238d14d46570f",
+    "dir": "templates/nodejs",
+    "root": "templates/nodejs",
+    "install": "pnpm install",
+    "probes": [
+      "/"
     ]
   },
   {
