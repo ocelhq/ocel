@@ -104,7 +104,16 @@ try {
   }
   if (spec.setup) sh(spec.setup, repoDir);
 
-  const install = sh(installCommand(root), root, { allowFail: true });
+  let install = sh(installCommand(root), root, { allowFail: true });
+  if (install.status !== 0 && existsSync(join(root, "pnpm-lock.yaml")) && !spec.install) {
+    Object.assign(process.env, {
+      npm_config_dangerously_allow_all_builds: "true",
+      pnpm_config_dangerously_allow_all_builds: "true",
+      npm_config_strict_dep_builds: "false",
+      pnpm_config_strict_dep_builds: "false",
+    });
+    install = sh(installCommand(root), root, { allowFail: true });
+  }
   result.steps.install = { command: installCommand(root), status: install.status, seconds: install.seconds };
   save();
   if (install.status !== 0) throw new Error("install failed");

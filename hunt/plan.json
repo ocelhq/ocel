@@ -1,8 +1,41 @@
 {
   "mode": "deploy",
   "runs": [
-    { "os": "windows-latest", "cases": "all" },
-    { "os": "ubuntu-latest", "cases": ["nest-cli-monorepo","express-hackathon-reqesm","fastify-demo-reqesm","hono-openapi","hono-starter-bun","hono-starter-lambda","hono-starter-node","next-t3-turbo","next-saas-starter"] },
-    { "os": "macos-latest", "cases": ["nest-cli-monorepo","express-hackathon-reqesm","fastify-demo-reqesm","hono-openapi","hono-starter-bun","hono-starter-lambda","hono-starter-node","next-t3-turbo","next-saas-starter"] }
+    {
+      "os": "ubuntu-latest",
+      "cases": [
+        "nest-prisma-arm64",
+        "nest-brocoders",
+        "nest-cli-monorepo-app",
+        "nest-cli-monorepo-root",
+        "hono-openapi",
+        "next-t3-turbo",
+        "next-chatbot"
+      ]
+    },
+    {
+      "os": "macos-latest",
+      "cases": [
+        "nest-prisma-arm64",
+        "nest-brocoders",
+        "nest-cli-monorepo-app",
+        "nest-cli-monorepo-root",
+        "hono-openapi",
+        "next-t3-turbo",
+        "next-chatbot"
+      ]
+    },
+    {
+      "os": "windows-latest",
+      "cases": [
+        "nest-prisma-arm64",
+        "nest-brocoders",
+        "nest-cli-monorepo-app",
+        "nest-cli-monorepo-root",
+        "hono-openapi",
+        "next-t3-turbo",
+        "next-chatbot"
+      ]
+    }
   ]
 }

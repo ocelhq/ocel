@@ -16,10 +16,6 @@ concurrency:
 env:
   OCEL_TELEMETRY: "0"
   DO_NOT_TRACK: "1"
-  npm_config_dangerously_allow_all_builds: "true"
-  pnpm_config_dangerously_allow_all_builds: "true"
-  npm_config_strict_dep_builds: "false"
-  pnpm_config_strict_dep_builds: "false"
 
 jobs:
   plan:
