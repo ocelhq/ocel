@@ -4,37 +4,22 @@
     {
       "os": "ubuntu-latest",
       "cases": [
-        "nest-prisma-arm64",
-        "nest-brocoders",
-        "nest-cli-monorepo-app",
-        "nest-cli-monorepo-root",
-        "hono-openapi",
-        "next-t3-turbo",
-        "next-chatbot"
+        "fastify-cli-hexlet",
+        "fastify-cli-delvedor"
       ]
     },
     {
       "os": "macos-latest",
       "cases": [
-        "nest-prisma-arm64",
-        "nest-brocoders",
-        "nest-cli-monorepo-app",
-        "nest-cli-monorepo-root",
-        "hono-openapi",
-        "next-t3-turbo",
-        "next-chatbot"
+        "fastify-cli-hexlet",
+        "fastify-cli-delvedor"
       ]
     },
     {
       "os": "windows-latest",
       "cases": [
-        "nest-prisma-arm64",
-        "nest-brocoders",
-        "nest-cli-monorepo-app",
-        "nest-cli-monorepo-root",
-        "hono-openapi",
-        "next-t3-turbo",
-        "next-chatbot"
+        "fastify-cli-hexlet",
+        "fastify-cli-delvedor"
       ]
     }
   ]
