@@ -169,26 +169,111 @@ func segment(name string) map[string]string {
 	return map[string]string{"rsc": "1", "next-router-prefetch": "1", "next-router-segment-prefetch": name}
 }
 
-func TestNextjsAppAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs", "{}")
-	compareAnswers(t, nextjsRequests, reference, ours, buildID)
-	t.Run("a server action without javascript", func(t *testing.T) {
-		wantSameResponse(t, submitAction(t, ours), submitAction(t, reference), nil)
-	})
-	t.Run("a page that streams", func(t *testing.T) { wantStreamed(t, ours) })
-	t.Run("a page for a browser that decompresses", func(t *testing.T) {
-		gzip := map[string]string{"accept-encoding": "gzip"}
-		for path, want := range map[string]string{"/time": "gzip", "/robots.txt": "", "/stream": "gzip"} {
-			if got := send(t, ours, request{path: path, headers: gzip}).headers["Content-Encoding"]; strings.Join(got, "") != want {
-				t.Errorf("%s is encoded as %q, want %q", path, got, want)
+func TestNextjs(t *testing.T) {
+	t.Run("an app answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs", "{}")
+		compareAnswers(t, nextjsRequests, reference, ours, buildID)
+		t.Run("a server action without javascript", func(t *testing.T) {
+			wantSameResponse(t, submitAction(t, ours), submitAction(t, reference), nil)
+		})
+		t.Run("a page that streams", func(t *testing.T) { wantStreamed(t, ours) })
+		t.Run("a page for a browser that decompresses", func(t *testing.T) {
+			gzip := map[string]string{"accept-encoding": "gzip"}
+			for path, want := range map[string]string{"/time": "gzip", "/robots.txt": "", "/stream": "gzip"} {
+				if got := send(t, ours, request{path: path, headers: gzip}).headers["Content-Encoding"]; strings.Join(got, "") != want {
+					t.Errorf("%s is encoded as %q, want %q", path, got, want)
+				}
 			}
+		})
+		t.Run("work after the answer", func(t *testing.T) {
+			send(t, ours, request{path: "/api/after"})
+			time.Sleep(time.Second)
+			if got := send(t, ours, request{path: "/api/after"}).body; got != `{"finished":1}` {
+				t.Errorf("got %s, want the first request's work finished", got)
+			}
+		})
+	})
+	t.Run("an app with cache components answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs-cache-components", "{}")
+		compareAnswers(t, cacheComponentsRequests, reference, ours, buildID)
+	})
+	t.Run("an app with only the pages router answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
+		compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
+	})
+	t.Run("an app with only the pages router under a base path answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"basePath": "/shop"}`)
+		requests := map[string]request{}
+		for name, req := range pagesNextjsRequests {
+			req.path = strings.Replace("/shop"+req.path, "/shop/?", "/shop?", 1)
+			requests[name] = req
+		}
+		compareAnswers(t, requests, reference, ours, buildID)
+	})
+	t.Run("a proxy that skips normalizing answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"skipProxyUrlNormalize": true}`)
+		compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
+	})
+	t.Run("an app built with webpack answers as Next.js does", func(t *testing.T) {
+		t.Setenv("IS_WEBPACK_TEST", "1")
+		reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
+		compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
+	})
+	t.Run("an app that keeps trailing slashes answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"skipTrailingSlashRedirect": true}`)
+		compareAnswers(t, map[string]request{
+			"a rewrite":                             {path: "/articles/hello"},
+			"a rewrite with a slash":                {path: "/articles/hello/"},
+			"a rewrite of an address with a slash":  {path: "/slashed/hello/"},
+			"that address without the slash":        {path: "/slashed/hello"},
+			"a redirect of an address with a slash": {path: "/old-slashed/hello/"},
+			"that redirect without the slash":       {path: "/old-slashed/hello"},
+		}, reference, ours, buildID)
+	})
+	t.Run("an app with a base path and languages answers as Next.js does", func(t *testing.T) {
+		reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
+		compareAnswers(t, movedNextjsRequests, reference, ours, buildID)
+	})
+	t.Run("refuses", func(t *testing.T) {
+		cases := map[string]struct{ config, message, hint string }{
+			"a static export":       {`{"output": "export"}`, `this app sets output: "export", and static exports aren't supported yet`, `remove output: "export" from the Next.js config`},
+			"its own cache handler": {`{"cacheHandler": "MODULE"}`, "this app sets cacheHandler, and ocel brings its own cache", "remove cacheHandler from the Next.js config"},
+			"its own adapter":       {`{"adapterPath": "MODULE"}`, "the build script didn't build this app for ocel", `make sure it runs "next build", and remove adapterPath from the Next.js config`},
+		}
+		appDir := installNextjsApp(t, "nextjs")
+		module := filepath.Join(t.TempDir(), "module.mjs")
+		if err := writeFile(module, []byte(`export default { name: "its own" };`)); err != nil {
+			t.Fatal(err)
+		}
+		for name, c := range cases {
+			t.Run(name, func(t *testing.T) {
+				quoted, _ := json.Marshal(module)
+				t.Setenv("NEXTJS_TEST_CONFIG", strings.Replace(c.config, `"MODULE"`, string(quoted), 1))
+				_, _, _, err := buildIn(t, appDir, Nextjs())
+				wantFailure(t, err, c.message, c.hint)
+			})
 		}
 	})
-	t.Run("work after the answer", func(t *testing.T) {
-		send(t, ours, request{path: "/api/after"})
-		time.Sleep(time.Second)
-		if got := send(t, ours, request{path: "/api/after"}).body; got != `{"finished":1}` {
-			t.Errorf("got %s, want the first request's work finished", got)
+	t.Run("refuses before building", func(t *testing.T) {
+		cases := map[string]struct{ version, scripts, message, hint string }{
+			"an old version":  {"16.1.9", `{"build": "next build"}`, "Next.js 16.1.9 is too old; ocel needs 16.2 or newer", "upgrade it with npx next upgrade"},
+			"no build script": {"16.2.0", `{}`, `package.json has no "build" script`, `add "build": "next build" to its scripts`},
+		}
+		for name, c := range cases {
+			t.Run(name, func(t *testing.T) {
+				dir := t.TempDir()
+				for path, content := range map[string]string{
+					"package.json":                   `{"scripts": ` + c.scripts + `, "dependencies": {"next": "` + c.version + `"}}`,
+					"package-lock.json":              "{}",
+					"node_modules/next/package.json": `{"version": "` + c.version + `"}`,
+				} {
+					if err := writeFile(filepath.Join(dir, path), []byte(content)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				_, _, _, err := buildIn(t, dir, Nextjs())
+				wantFailure(t, err, c.message, c.hint)
+			})
 		}
 	})
 }
@@ -276,11 +361,6 @@ var cacheComponentsRequests = map[string]request{
 	"a page that isn't found":                             {path: "/nothing"},
 }
 
-func TestNextjsAppWithCacheComponentsAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs-cache-components", "{}")
-	compareAnswers(t, cacheComponentsRequests, reference, ours, buildID)
-}
-
 var pagesNextjsRequests = map[string]request{
 	"the front page":                      {path: "/?a=1", differs: staticPageDiffers},
 	"the front page's data":               {path: "/_next/data/BUILD/index.json", headers: data, differs: []string{"Content-Type", "X-Powered-By", "body"}},
@@ -304,49 +384,6 @@ var pagesNextjsRequests = map[string]request{
 }
 
 var staticPageDiffers = []string{"Accept-Ranges", "Cache-Control", "X-Powered-By"}
-
-func TestNextjsAppWithOnlyThePagesRouterAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
-	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
-}
-
-func TestNextjsAppWithOnlyThePagesRouterUnderABasePathAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"basePath": "/shop"}`)
-	requests := map[string]request{}
-	for name, req := range pagesNextjsRequests {
-		req.path = strings.Replace("/shop"+req.path, "/shop/?", "/shop?", 1)
-		requests[name] = req
-	}
-	compareAnswers(t, requests, reference, ours, buildID)
-}
-
-func TestNextjsProxyThatSkipsNormalizingAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", `{"skipProxyUrlNormalize": true}`)
-	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
-}
-
-func TestNextjsAppBuiltWithWebpackAnswersAsNextjsDoes(t *testing.T) {
-	t.Setenv("IS_WEBPACK_TEST", "1")
-	reference, ours, buildID := serveNextjsApp(t, "nextjs-pages", "{}")
-	compareAnswers(t, pagesNextjsRequests, reference, ours, buildID)
-}
-
-func TestNextjsAppThatKeepsTrailingSlashesAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"skipTrailingSlashRedirect": true}`)
-	compareAnswers(t, map[string]request{
-		"a rewrite":                             {path: "/articles/hello"},
-		"a rewrite with a slash":                {path: "/articles/hello/"},
-		"a rewrite of an address with a slash":  {path: "/slashed/hello/"},
-		"that address without the slash":        {path: "/slashed/hello"},
-		"a redirect of an address with a slash": {path: "/old-slashed/hello/"},
-		"that redirect without the slash":       {path: "/old-slashed/hello"},
-	}, reference, ours, buildID)
-}
-
-func TestNextjsAppWithABasePathAndLanguagesAnswersAsNextjsDoes(t *testing.T) {
-	reference, ours, buildID := serveNextjsApp(t, "nextjs", `{"basePath": "/shop", "trailingSlash": true, "i18n": {"locales": ["en", "fr"], "defaultLocale": "en"}}`)
-	compareAnswers(t, movedNextjsRequests, reference, ours, buildID)
-}
 
 func serveNextjsApp(t *testing.T, app, config string) (reference, ours, buildID string) {
 	t.Helper()
@@ -454,50 +491,6 @@ func wantStreamed(t *testing.T, address string) {
 	}
 	if slowAt-waitingAt < 500*time.Millisecond {
 		t.Errorf("the fallback came at %s and the slow part at %s, want them a second apart", waitingAt, slowAt)
-	}
-}
-
-func TestNextjsRefuses(t *testing.T) {
-	cases := map[string]struct{ config, message, hint string }{
-		"a static export":       {`{"output": "export"}`, `this app sets output: "export", and static exports aren't supported yet`, `remove output: "export" from the Next.js config`},
-		"its own cache handler": {`{"cacheHandler": "MODULE"}`, "this app sets cacheHandler, and ocel brings its own cache", "remove cacheHandler from the Next.js config"},
-		"its own adapter":       {`{"adapterPath": "MODULE"}`, "the build script didn't build this app for ocel", `make sure it runs "next build", and remove adapterPath from the Next.js config`},
-	}
-	appDir := installNextjsApp(t, "nextjs")
-	module := filepath.Join(t.TempDir(), "module.mjs")
-	if err := writeFile(module, []byte(`export default { name: "its own" };`)); err != nil {
-		t.Fatal(err)
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			quoted, _ := json.Marshal(module)
-			t.Setenv("NEXTJS_TEST_CONFIG", strings.Replace(c.config, `"MODULE"`, string(quoted), 1))
-			_, _, _, err := buildIn(t, appDir, Nextjs())
-			wantFailure(t, err, c.message, c.hint)
-		})
-	}
-}
-
-func TestNextjsRefusesBeforeBuilding(t *testing.T) {
-	cases := map[string]struct{ version, scripts, message, hint string }{
-		"an old version":  {"16.1.9", `{"build": "next build"}`, "Next.js 16.1.9 is too old; ocel needs 16.2 or newer", "upgrade it with npx next upgrade"},
-		"no build script": {"16.2.0", `{}`, `package.json has no "build" script`, `add "build": "next build" to its scripts`},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			for path, content := range map[string]string{
-				"package.json":                   `{"scripts": ` + c.scripts + `, "dependencies": {"next": "` + c.version + `"}}`,
-				"package-lock.json":              "{}",
-				"node_modules/next/package.json": `{"version": "` + c.version + `"}`,
-			} {
-				if err := writeFile(filepath.Join(dir, path), []byte(content)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			_, _, _, err := buildIn(t, dir, Nextjs())
-			wantFailure(t, err, c.message, c.hint)
-		})
 	}
 }
 

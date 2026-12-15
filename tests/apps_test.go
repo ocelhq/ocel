@@ -21,46 +21,48 @@ import (
 	"github.com/ocelhq/ocel/platform/aws/awstest"
 )
 
-func TestAppsDeployToAWS(t *testing.T) {
-	ocel, err := filepath.Abs("../bin/ocel")
-	if err != nil {
-		t.Fatal(err)
-	}
-	awstest.DeleteBucketIfCreatedHere(t)
+func TestDeploy(t *testing.T) {
+	t.Run("apps deploy to AWS", func(t *testing.T) {
+		ocel, err := filepath.Abs("../bin/ocel")
+		if err != nil {
+			t.Fatal(err)
+		}
+		awstest.DeleteBucketIfCreatedHere(t)
 
-	for _, app := range []struct {
-		name, dir, message string
-		install            []string
-		also               func(t *testing.T, url string)
-	}{
-		{name: "express", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
-		{name: "hono", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
-		{name: "nest", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
-		{name: "monorepo", dir: "apps/api", message: "packages/greeting/message.ts", install: []string{"pnpm", "install", "--frozen-lockfile"}, also: servesAnImage},
-	} {
-		t.Run(app.name, func(t *testing.T) {
-			root := filepath.Join(t.TempDir(), app.name)
-			if err := os.CopyFS(root, os.DirFS(filepath.Join("apps", app.name))); err != nil {
-				t.Fatal(err)
-			}
-			dir := filepath.Join(root, app.dir)
-			useNewProject(t, dir, app.name)
-			run(t, root, app.install...)
+		for _, app := range []struct {
+			name, dir, message string
+			install            []string
+			also               func(t *testing.T, url string)
+		}{
+			{name: "express", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
+			{name: "hono", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
+			{name: "nest", dir: ".", message: "src/message.ts", install: []string{"npm", "ci"}},
+			{name: "monorepo", dir: "apps/api", message: "packages/greeting/message.ts", install: []string{"pnpm", "install", "--frozen-lockfile"}, also: servesAnImage},
+		} {
+			t.Run(app.name, func(t *testing.T) {
+				root := filepath.Join(t.TempDir(), app.name)
+				if err := os.CopyFS(root, os.DirFS(filepath.Join("apps", app.name))); err != nil {
+					t.Fatal(err)
+				}
+				dir := filepath.Join(root, app.dir)
+				useNewProject(t, dir, app.name)
+				run(t, root, app.install...)
 
-			url := run(t, dir, ocel, "deploy")
-			wantBody(t, url+"/", "one")
-			servesHTTP(t, url)
-			if app.also != nil {
-				app.also(t, url)
-			}
+				url := run(t, dir, ocel, "deploy")
+				wantBody(t, url+"/", "one")
+				servesHTTP(t, url)
+				if app.also != nil {
+					app.also(t, url)
+				}
 
-			write(t, filepath.Join(root, app.message), `export const message: string = "two";`)
-			if again := run(t, dir, ocel, "deploy"); again != url {
-				t.Errorf("the URL moved from %s to %s", url, again)
-			}
-			wantBody(t, url+"/", "two")
-		})
-	}
+				write(t, filepath.Join(root, app.message), `export const message: string = "two";`)
+				if again := run(t, dir, ocel, "deploy"); again != url {
+					t.Errorf("the URL moved from %s to %s", url, again)
+				}
+				wantBody(t, url+"/", "two")
+			})
+		}
+	})
 }
 
 func useNewProject(t *testing.T, dir, app string) {

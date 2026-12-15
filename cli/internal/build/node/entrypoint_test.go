@@ -36,7 +36,7 @@ func (tc entrypointCase) check(t *testing.T, find func(source.Dir) (entrypoint, 
 	}
 }
 
-func TestServerEntrypoint(t *testing.T) {
+func TestFindServerEntrypoint(t *testing.T) {
 	const imports = `import express from "express"`
 	for name, tc := range map[string]entrypointCase{
 		"only the file that imports express":   {files: files{"src/app.ts": imports, "src/server.ts": `import "./app"`}, file: "src/app.ts"},
@@ -63,7 +63,7 @@ func TestServerEntrypoint(t *testing.T) {
 	}
 }
 
-func TestNestEntrypoint(t *testing.T) {
+func TestFindNestEntrypoint(t *testing.T) {
 	for name, tc := range map[string]entrypointCase{
 		"what start:prod runs":   {files: files{"package.json": `{"scripts": {"start": "nest start", "start:prod": "node dist/apps/api/main"}}`, "dist/apps/api/main.js": ""}, file: "dist/apps/api/main.js"},
 		"the default output":     {files: files{"dist/main.js": ""}, file: "dist/main.js"},

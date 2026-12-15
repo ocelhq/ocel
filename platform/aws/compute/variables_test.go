@@ -36,15 +36,17 @@ func TestCheckVariables(t *testing.T) {
 	}
 }
 
-func TestAnAppsVariablesNeverReplaceOcelsOwn(t *testing.T) {
-	p := Package{
-		Build:       provider.Build{Variables: map[string]string{"NODE_ENV": "development", "OCEL_BUCKET": "theirs", "WRAPPER": "theirs", "GREETING": "hello"}},
-		Environment: map[string]string{"OCEL_BUCKET": "ours"},
-	}
-	got := p.Variables(map[string]string{"WRAPPER": "ours"})
-	for name, want := range map[string]string{"NODE_ENV": "production", "OCEL_BUCKET": "ours", "WRAPPER": "ours", "GREETING": "hello"} {
-		if got[name] != want {
-			t.Errorf("%s is %q, want %q", name, got[name], want)
+func TestPackage_Variables(t *testing.T) {
+	t.Run("an app's variables never replace Ocel's own", func(t *testing.T) {
+		p := Package{
+			Build:       provider.Build{Variables: map[string]string{"NODE_ENV": "development", "OCEL_BUCKET": "theirs", "WRAPPER": "theirs", "GREETING": "hello"}},
+			Environment: map[string]string{"OCEL_BUCKET": "ours"},
 		}
-	}
+		got := p.Variables(map[string]string{"WRAPPER": "ours"})
+		for name, want := range map[string]string{"NODE_ENV": "production", "OCEL_BUCKET": "ours", "WRAPPER": "ours", "GREETING": "hello"} {
+			if got[name] != want {
+				t.Errorf("%s is %q, want %q", name, got[name], want)
+			}
+		}
+	})
 }

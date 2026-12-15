@@ -21,18 +21,20 @@ var (
 	scriptInPage  = regexp.MustCompile(`/_next/static/[^"]+\.js[^"]*`)
 )
 
-func TestNextjsAppDeploysToAWS(t *testing.T) {
-	ocel, err := filepath.Abs("../bin/ocel")
-	if err != nil {
-		t.Fatal(err)
-	}
-	awstest.DeleteBucketIfCreatedHere(t)
-	for name, prefersWeb := range map[string]string{"on a web function": "on", "on a Lambda function": "off"} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("OCEL_PREFER_LAMBDA_WEB_FUNCTIONS", prefersWeb)
-			deploysNextjs(t, ocel)
-		})
-	}
+func TestDeploy_nextjs(t *testing.T) {
+	t.Run("a Next.js app deploys to AWS", func(t *testing.T) {
+		ocel, err := filepath.Abs("../bin/ocel")
+		if err != nil {
+			t.Fatal(err)
+		}
+		awstest.DeleteBucketIfCreatedHere(t)
+		for name, prefersWeb := range map[string]string{"on a web function": "on", "on a Lambda function": "off"} {
+			t.Run(name, func(t *testing.T) {
+				t.Setenv("OCEL_PREFER_LAMBDA_WEB_FUNCTIONS", prefersWeb)
+				deploysNextjs(t, ocel)
+			})
+		}
+	})
 }
 
 func deploysNextjs(t *testing.T, ocel string) {
