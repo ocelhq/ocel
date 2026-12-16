@@ -1,0 +1,4 @@
+component: cli
+kind: Breaking
+body: Ocel deploys variables only from `.env.production` next to the app's `package.json`. It ignores `.env` and local files.
+time: 2026-12-16T04:07:14.35613279+03:00

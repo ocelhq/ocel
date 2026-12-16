@@ -60,20 +60,20 @@ Make sure the selected manager (npm, pnpm, Yarn or Bun) is on your `PATH`. Ocel 
 
 ## Environment variables
 
-Put them in `.env.production`, next to your `package.json`:
+Ocel deploys variables only from `.env.production` next to the app's `package.json`.
 
 ```bash title=".env.production"
 DATABASE_URL=postgres://...
 ```
 
-Your app reads them from `process.env`, and your `build` script gets them too. Ocel reads `.env` first, then `.env.production`, which wins where both set the same name.
+Your app reads them from `process.env`. Ocel ignores `.env`, `.env.local`, `.env.production.local` and files in parent directories.
+
+Your `build` script inherits your shell environment, with values from `.env.production` taking precedence. A framework or build script can still read other files and include their values in the build output.
 
 - `NODE_ENV` is always `production`.
 - A change takes effect on the next deploy.
-- The files win over variables set in your shell.
 - Ocel stops before the build if a variable has an empty value, such as `FOO=`. Set a value or remove the variable.
 - Names that AWS sets itself, such as `AWS_REGION`, are refused.
-- `.env.local` and `.env.production.local` stay on your machine.
 - All the variables together can take 32 KB or 4 KB, depending on the [kind of function](/docs/architecture#the-two-kinds-of-function) your region has.
 
 <Callout type="warn">

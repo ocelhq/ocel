@@ -66,4 +66,6 @@ When you deploy while someone has your app open, their tab still runs the old co
 
 ## Environment variables
 
-Ocel reads `.env` and `.env.production` the way Next.js does, `NEXT_PUBLIC_` variables included. [Environment variables](/docs#environment-variables) has the rest.
+Ocel uses Next.js to expand references such as `$HOST` within the app's [`.env.production`](/docs#environment-variables). Only variables from that file go into the function's environment.
+
+`next build` can also read `.env` and local files. Next.js can include `NEXT_PUBLIC_` values in the JavaScript it sends to browsers. Keep secrets out of those variables.
