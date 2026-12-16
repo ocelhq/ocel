@@ -151,7 +151,7 @@ func readVariables(ctx context.Context, app project.App) (map[string]string, err
 	if len(empty) > 0 {
 		slices.Sort(empty)
 		return nil, failure.New(failure.VariablesRefused, "%s has empty environment variables: %s", app.ID, strings.Join(empty, ", ")).
-			WithHint("Set these variables or remove them from the app's .env files.")
+			WithHint("Set these variables or remove them from .env.production.")
 	}
 	return variables, nil
 }

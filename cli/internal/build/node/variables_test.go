@@ -45,52 +45,57 @@ func (read variablesReader) from(t *testing.T, dir string) (variables map[string
 }
 
 func TestVariables(t *testing.T) {
-	t.Run("an app's variables come from its env files", func(t *testing.T) {
+	t.Run("only the app's production file supplies variables", func(t *testing.T) {
 		app := files{".env": "BOTH=shared\nONLY_SHARED=shared", ".env.production": productionFile, ".env.staging": "STAGING=1"}
 		got, log := variablesReader(Variables).from(t, writeFiles(t, app))
 		want := map[string]string{
-			"BOTH": "production", "ONLY_SHARED": "shared", "PLAIN": "pa$word", "QUOTED": "two\nlines",
+			"BOTH": "production", "PLAIN": "pa$word", "QUOTED": "two\nlines",
 			"LITERAL": `a "quoted" #value`, "EMPTY": "", "URL": "https://${HOST}/v1", "HOST": "api.example",
 		}
 		if !maps.Equal(got, want) {
 			t.Errorf("got  %q\nwant %q", got, want)
 		}
-		if want := "variables: BOTH, EMPTY, HOST, LITERAL, ONLY_SHARED, PLAIN, QUOTED, URL\n"; log != want {
+		if want := "variables: BOTH, EMPTY, HOST, LITERAL, PLAIN, QUOTED, URL\n"; log != want {
 			t.Errorf("the log is %q, want %q", log, want)
 		}
 	})
-	t.Run("an app without env files has no variables", func(t *testing.T) {
-		got, log := variablesReader(Variables).from(t, writeFiles(t, files{".env.staging": "STAGING=1"}))
-		if len(got) != 0 || log != "" {
-			t.Errorf("got %q and the log %q", got, log)
+	t.Run("both readers silently ignore other files when the app has no production file", func(t *testing.T) {
+		dir := writeFiles(t, files{
+			".env":                      "ONLY_SHARED=shared",
+			".env.local":                "ONLY_LOCAL=secret",
+			".env.production.local":     "ALSO_LOCAL=secret",
+			".env.staging":              "STAGING=1",
+			".env.example":              "FOO=",
+			"workspace/.env.production": "ROOT=secret",
+			"workspace/apps/api/.env":   "DATABASE_URL=local",
+		})
+		for _, read := range []variablesReader{Variables, NextjsVariables} {
+			for _, app := range []string{dir, filepath.Join(dir, "workspace/apps/api")} {
+				got, log := read.from(t, app)
+				if len(got) != 0 || log != "" {
+					t.Errorf("got %q and the log %q", got, log)
+				}
+			}
 		}
 	})
-	t.Run("local env files stay local", func(t *testing.T) {
-		got, log := variablesReader(Variables).from(t, writeFiles(t, files{
-			".env":                  "BOTH=shared",
-			".env.local":            "BOTH=local\nONLY_LOCAL=secret\nNODE_ENV=development",
-			".env.production.local": "ALSO_LOCAL=secret",
-		}))
-		if want := map[string]string{"BOTH": "shared"}; !maps.Equal(got, want) {
-			t.Errorf("got %q, want %q", got, want)
-		}
-		if want := "not deployed: ALSO_LOCAL, ONLY_LOCAL are only in .local files"; !strings.Contains(log, want) || strings.Contains(log, "secret") {
-			t.Errorf("the log is %q, want %q", log, want)
-		}
-	})
-	t.Run("the build script sees the app's variables", func(t *testing.T) {
+	t.Run("the build script gets production values and ignores the base file", func(t *testing.T) {
 		app := files{
-			"package.json": `{"scripts": {"build": "node build.js"}}`,
-			"build.js":     `require("fs").writeFileSync("index.js", "require('express'); console.log(" + JSON.stringify(process.env.BOTH) + ")")`,
+			".env":            "BOTH=local\nLOCAL_ONLY=local",
+			".env.production": "BOTH=production",
+			"package.json":    `{"scripts": {"build": "node build.js"}}`,
+			"build.js": `const value = process.env.BOTH + "/" + process.env.LOCAL_ONLY;
+require("fs").writeFileSync("index.js", "require('express'); console.log(" + JSON.stringify(value) + ")")`,
 		}
 		maps.Copy(app, installedExpress)
-		t.Setenv("BOTH", "shell")
-		functionDir, function, log, err := buildWith(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}), map[string]string{"BOTH": "production"})
+		dir := writeFiles(t, app)
+		t.Setenv("LOCAL_ONLY", "shell")
+		variables, _ := variablesReader(Variables).from(t, dir)
+		functionDir, function, log, err := buildWith(t, dir, ServerUsing("express", []string{"index.js"}), variables)
 		if err != nil {
 			t.Fatalf("%v\n%s", err, log)
 		}
-		if got := runHandler(t, functionDir, function); got != "production" {
-			t.Errorf("the build saw %q, want production", got)
+		if got := runHandler(t, functionDir, function); got != "production/shell" {
+			t.Errorf("the build saw %q, want production/shell", got)
 		}
 	})
 	t.Run("env files are not in the function", func(t *testing.T) {
@@ -113,10 +118,11 @@ func TestVariables(t *testing.T) {
 }
 
 func TestNextjsVariables(t *testing.T) {
-	t.Run("are what Next.js reads", func(t *testing.T) {
+	t.Run("Next.js expands variables using only the production file", func(t *testing.T) {
 		dir := writeFiles(t, files{
-			".env":            "BOTH=shared\nONLY_SHARED=$BOTH\nFROM_PRODUCTION=$HOST",
-			".env.production": productionFile + `ESCAPED=pa\$word`,
+			".env.production": productionFile + `FROM_SHELL=$ONLY_SHELL
+FROM_LOCAL=$ONLY_LOCAL
+ESCAPED=pa\$word`,
 		})
 		if err := os.Symlink(filepath.Join(installNextjsApp(t, "nextjs"), "node_modules"), filepath.Join(dir, "node_modules")); err != nil {
 			t.Fatal(err)
@@ -134,10 +140,15 @@ func TestNextjsVariables(t *testing.T) {
 		}
 		delete(want, modeVariable)
 
-		if err := os.WriteFile(filepath.Join(dir, ".env.local"), []byte("BOTH=local"), 0o600); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{".env", ".env.local", ".env.production.local"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("BOTH=local\nONLY_LOCAL=secret"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
-		got, _ := variablesReader(NextjsVariables).from(t, dir)
+		got, log := variablesReader(NextjsVariables).from(t, dir)
+		if strings.Contains(log, "ONLY_LOCAL") {
+			t.Errorf("the log mentions a local variable: %q", log)
+		}
 		if !maps.Equal(got, want) || got["URL"] != "https://api.example/v1" {
 			t.Errorf("got  %q\nwant %q", got, want)
 		}

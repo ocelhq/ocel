@@ -44,7 +44,7 @@ func CheckVariables(build provider.Build, maxKilobytes int) error {
 	}
 	if len(refused) > 0 {
 		return failure.New(failure.VariablesRefused, "%s can't set %s on AWS", build.App, strings.Join(refused, ", ")).
-			WithHint("rename or remove it in the app's .env files: AWS sets its own credentials and region, and takes only names of letters, digits and _")
+			WithHint("Rename or remove these variables in .env.production. AWS reserves its credentials and region. Start names with a letter followed by letters, digits or underscores.")
 	}
 
 	raw, err := json.Marshal(build.Variables)
@@ -53,7 +53,7 @@ func CheckVariables(build provider.Build, maxKilobytes int) error {
 	}
 	if size := len(raw) + bytesForOcelsOwn; size > maxKilobytes*kilobyte {
 		return failure.New(failure.VariablesRefused, "the variables of %s take %.1f KB, and its Lambda function takes at most %d KB", build.App, float64(size)/kilobyte, maxKilobytes).
-			WithHint("shorten or remove some in the app's .env files")
+			WithHint("shorten or remove some in the app's .env.production file")
 	}
 	return nil
 }

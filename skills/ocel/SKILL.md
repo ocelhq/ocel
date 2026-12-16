@@ -41,7 +41,7 @@ aws logs tail <log group> --since 10m
 
 The app's own log group is the one that doesn't end in `.local`.
 
-If it works locally and fails deployed, look for a variable that is only in `.env.local`, which stays on the user's machine. A deployed app gets `.env`, then `.env.production` over it. Tell the user which name is missing and let them fill in the value. It takes effect on the next deploy.
+If the app works locally and fails after deployment, check the variable names in `.env.production` next to the app's `package.json`. Ocel deploys variables only from that file. Tell the user which names are missing and let them supply the values before the next deploy.
 
 Fix the app in its code and deploy again. To go back to an earlier version, deploy its commit. Use `aws` to read: Ocel owns what it created, and the next deploy can undo a change made there.
 

@@ -56,6 +56,21 @@ func enterExpressApp(t *testing.T) {
 }
 
 func TestDeploy(t *testing.T) {
+	t.Run("only empty values from the production file stop the deploy", func(t *testing.T) {
+		useOnlyTheFakeProvider(t)
+		enterExpressApp(t)
+		if err := os.WriteFile(".env", []byte("LOCAL_ONLY="), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(".env.production", []byte("ZZZ=\nFOO=\"\"\nTOKEN=private"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, exitCode := runOcel(t, "deploy", "-p", "fake")
+		want := `app "api" has empty environment variables: FOO, ZZZ (variables_refused)`
+		if exitCode == 0 || !strings.Contains(stderr, want) || !strings.Contains(stderr, "remove them from .env.production") || strings.Contains(stderr, "private") || strings.Contains(stderr, "LOCAL_ONLY") {
+			t.Fatalf("exit %d\n%s", exitCode, stderr)
+		}
+	})
 	t.Run("prints only the URL to stdout", func(t *testing.T) {
 		for _, flag := range []string{"--provider", "-p"} {
 			t.Run(flag, func(t *testing.T) {

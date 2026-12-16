@@ -37,7 +37,7 @@ Create a token from the **Edit zone DNS** template on [Cloudflare's API tokens p
 export CLOUDFLARE_API_TOKEN=...
 ```
 
-Ocel reads it from your shell, never from `.env` files, so your app never sees it.
+Ocel reads the token from your shell to update DNS. Your build script inherits the shell environment. Keep the token out of `.env.production` so Ocel leaves it out of the function's environment.
 
 <Callout type="warn">
 Keep Cloudflare's proxy off on these records. With it on, Cloudflare caches pages in front of CloudFront, and visitors can get pages from before a deploy.
