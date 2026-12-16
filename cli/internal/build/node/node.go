@@ -49,12 +49,12 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 	if l.name != "" {
 		needed = append(needed, l.name)
 	}
-	root, err := findWorkspace(in.AppDir, needed...)
+	ws, err := findWorkspace(in.AppDir, needed...)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
 	if dir.Package.Scripts["build"] != "" {
-		if err := runBuildScript(ctx, in); err != nil {
+		if err := runBuildScript(ctx, in, ws.manager); err != nil {
 			return buildoutput.Output{}, err
 		}
 	}
@@ -75,7 +75,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		}
 	}
 
-	files, err := trace(ctx, root, in.AppDir, program)
+	files, err := trace(ctx, ws.root, in.AppDir, program)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
@@ -84,10 +84,10 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	if err := installPrebuilt(ctx, in.AppDir, root, in.FunctionDir, missing); err != nil {
+	if err := installPrebuilt(ctx, in.AppDir, ws.root, in.FunctionDir, missing); err != nil {
 		return buildoutput.Output{}, err
 	}
-	return writeFunction(root, in.AppDir, in.FunctionDir, program, files)
+	return writeFunction(ws.root, in.AppDir, in.FunctionDir, program, files)
 }
 
 func (l library) entrypoint(dir source.Dir, configured string) (entrypoint, error) {

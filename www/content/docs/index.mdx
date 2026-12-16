@@ -50,6 +50,14 @@ The full log of each deploy is in `.ocel/runs`. Add `--verbose` to see it as it 
 
 [Architecture](/docs/architecture) explains what a deploy does and what it creates in your account.
 
+## Package managers
+
+Run `ocel deploy` from the app's directory, even in a monorepo. Ocel runs your `build` script there.
+
+Ocel checks `packageManager` in the app's `package.json` first, then in the workspace's. It stops looking at the nearest lockfile or repository root. Without a declaration, Ocel uses the lockfile to choose a manager, or npm if there's no lockfile.
+
+Make sure the selected manager (npm, pnpm, Yarn or Bun) is on your `PATH`. Ocel leaves version selection to that tool.
+
 ## Environment variables
 
 Put them in `.env.production`, next to your `package.json`:

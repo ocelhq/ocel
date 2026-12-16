@@ -1,0 +1,4 @@
+component: cli
+kind: Fixed
+body: Ocel now runs your `build` script with the package manager specified by your app or workspace, including pnpm, Yarn and Bun.
+time: 2026-12-16T03:35:37.043474084+03:00
