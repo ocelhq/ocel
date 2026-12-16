@@ -13,10 +13,31 @@ const isInside = (dir: string) => (path: string) => path === dir || path.startsW
 const isPublic = isInside(resolve(appDir, "public"));
 const isIgnored = isInside(ignored);
 const isEnvFile = (path: string) => /[\\/]\.env(\.[^\\/]*)?$/.test(path);
+const privateNames = new Set([
+  ".git",
+  ".hg",
+  ".svn",
+  ".git-credentials",
+  ".netrc",
+  "_netrc",
+  ".npmrc",
+  ".pnpmrc",
+  "bunfig.toml",
+  ".bunfig.toml",
+]);
+const isPrivate = (relative: string) =>
+  relative
+    .toLowerCase()
+    .split(sep)
+    .some((name) => privateNames.has(name) || name.startsWith(".yarnrc"));
+
+const appGlob = resolve(appDir, "**", "*");
+let appRootTraced = false;
 
 const ignore = (relative: string) => {
   const path = resolve(base, relative);
-  if (isIgnored(path)) return true;
+  if (path === appGlob) appRootTraced = true;
+  if (isIgnored(path) || isPrivate(relative)) return true;
   if (path.includes(`${sep}node_modules${sep}`)) return false;
   return isPublic(path) || isEnvFile(path);
 };
@@ -30,4 +51,11 @@ if (compiled !== undefined) {
 }
 
 const { fileList } = await nodeFileTrace([file], options);
-process.stdout.write(JSON.stringify([...fileList].map((path) => resolve(base, path)).sort()));
+const paths = [...fileList];
+const privateFile = paths.find(isPrivate);
+if (privateFile) {
+  console.error(`Cannot deploy private file ${privateFile}. Choose a different entrypoint.`);
+  process.exit(1);
+}
+const files = paths.map((path) => resolve(base, path)).sort();
+process.stdout.write(JSON.stringify({ files, appRootTraced }));

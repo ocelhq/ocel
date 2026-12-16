@@ -57,5 +57,15 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 		return nil, failure.New(failure.BuildFailed, "can't find the files %s uses", p.file).WithHint(buildHint).WithOutput(log.String()).WithCause(err)
 	}
 
-	return files, json.Unmarshal(output.Bytes(), &files)
+	var result struct {
+		Files         []string `json:"files"`
+		AppRootTraced bool     `json:"appRootTraced"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
+		return nil, err
+	}
+	if result.AppRootTraced {
+		progress.Warn(ctx, "the trace covers the entire app directory. Use a fixed subdirectory for dynamic paths to avoid deploying unrelated files")
+	}
+	return result.Files, nil
 }
