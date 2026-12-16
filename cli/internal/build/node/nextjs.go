@@ -46,7 +46,8 @@ type nextjsRefusal struct {
 func Nextjs() build.Builder { return buildNextjs }
 
 func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error) {
-	if _, err := findWorkspace(in.AppDir, "next"); err != nil {
+	ws, err := findWorkspace(in.AppDir, "next")
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
 	dir, err := source.Read(in.AppDir)
@@ -56,7 +57,7 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err := checkNextjsCanBuild(dir, in.Entrypoint); err != nil {
 		return buildoutput.Output{}, err
 	}
-	built, err := runNextjsBuild(ctx, in)
+	built, err := runNextjsBuild(ctx, in, ws.manager)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
@@ -109,7 +110,7 @@ func isNextjsSupported(version string) bool {
 	return major > oldestNextjsMajor || major == oldestNextjsMajor && minor >= oldestNextjsMinor
 }
 
-func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
+func runNextjsBuild(ctx context.Context, in build.Input, manager string) (nextjsBuild, error) {
 	script, err := nextjsadapter.Script()
 	if err != nil {
 		return nextjsBuild{}, err
@@ -124,7 +125,7 @@ func runNextjsBuild(ctx context.Context, in build.Input) (nextjsBuild, error) {
 		return nextjsBuild{}, err
 	}
 
-	if err := runBuildScript(ctx, in, "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir, "NEXT_DEPLOYMENT_ID="+in.Release); err != nil {
+	if err := runBuildScript(ctx, in, manager, "NEXT_ADAPTER_PATH="+adapter, "OCEL_NEXTJS_BUILD_DIR="+dir, "OCEL_NEXTJS_CACHE_DIR="+in.CacheDir, "NEXT_DEPLOYMENT_ID="+in.Release); err != nil {
 		var refusal nextjsRefusal
 		if readJSON(filepath.Join(dir, "refusal.json"), &refusal) == nil {
 			return nextjsBuild{}, failure.New(failure.FrameworkUnsupported, "%s", refusal.Message).WithHint("%s", refusal.Hint)

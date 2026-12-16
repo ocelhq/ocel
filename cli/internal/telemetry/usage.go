@@ -132,6 +132,10 @@ func (u *Usage) failedStep(c Command) string {
 }
 
 func nameWithoutValues(step *progress.Step) string {
+	switch step.Name {
+	case "npm run build", "pnpm run build", "yarn run build", "bun run build":
+		return step.Name
+	}
 	name, _, _ := strings.Cut(step.Format, "%")
 	return strings.TrimSpace(name)
 }
