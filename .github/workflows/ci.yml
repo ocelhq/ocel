@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+     types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
 
@@ -14,6 +15,7 @@ permissions:
 
 jobs:
   check:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,6 +25,7 @@ jobs:
       - run: mise run check
 
   windows:
+    if: github.event.action != 'closed'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +39,7 @@ jobs:
       - run: pnpm run test
 
   package:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,6 +58,7 @@ jobs:
             dist/metadata.json
 
   install:
+    if: github.event.action != 'closed'
     needs: package
     strategy:
       fail-fast: false
