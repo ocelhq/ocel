@@ -63,6 +63,35 @@ func newApp(name, responds string) project.App {
 }
 
 func TestRun(t *testing.T) {
+	t.Run("empty values stop the build and the error names only those variables in order", func(t *testing.T) {
+		app := newApp("web", "")
+		app.Framework.Variables = func(context.Context, string, string) (map[string]string, error) {
+			return map[string]string{"ZZZ": "", "TOKEN": "private", "FOO": ""}, nil
+		}
+		app.Builder = func(context.Context, build.Input) (buildoutput.Output, error) {
+			t.Fatal("the builder ran")
+			return buildoutput.Output{}, nil
+		}
+		err := newDeployment().run(t, app)
+		var refusal *failure.Error
+		if !errors.As(err, &refusal) || refusal.Code != failure.VariablesRefused || refusal.Message != `app "web" has empty environment variables: FOO, ZZZ` {
+			t.Fatalf("got %v, want a refusal naming only FOO and ZZZ", err)
+		}
+		if refusal.Hint == "" {
+			t.Error("missing hint for empty variables")
+		}
+	})
+	t.Run("a space, zero and false reach the app unchanged", func(t *testing.T) {
+		d := newDeployment()
+		app := newApp("web", "$SPACE/$ZERO/$FLAG")
+		app.Framework.Variables = func(context.Context, string, string) (map[string]string, error) {
+			return map[string]string{"SPACE": " ", "ZERO": "0", "FLAG": "false"}, nil
+		}
+		if err := d.run(t, app); err != nil {
+			t.Fatal(err)
+		}
+		d.wantLive(t, "web", " /0/false")
+	})
 	t.Run("makes every app live", func(t *testing.T) {
 		d := newDeployment()
 		if err := d.run(t, newApp("web", "web 1"), newApp("api", "api 1")); err != nil {
