@@ -11,9 +11,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 	"github.com/ocelhq/ocel/pkg/provider"
 	"github.com/ocelhq/ocel/pkg/resource"
+	"github.com/ocelhq/ocel/pkg/tracing"
 	"github.com/ocelhq/ocel/platform/aws/account"
 	"github.com/ocelhq/ocel/platform/aws/apierror"
 	"github.com/ocelhq/ocel/platform/aws/compute"
@@ -130,9 +132,50 @@ func (e *Edges) Promote(ctx context.Context, app provider.AppID, distribution Di
 	if err := e.publish(ctx, naming.Edge(app, e.account.Region), release); err != nil {
 		return err
 	}
-	return compute.AwaitSwitchover(ctx, distribution.URL, switchoverTime, func(header http.Header) bool {
-		return header.Get(compute.ReleaseHeader) == release.ID
+	return awaitRelease(ctx, distribution.URL, release.ID, switchoverTime)
+}
+
+func awaitRelease(ctx context.Context, url, id string, timeout time.Duration) (err error) {
+	ctx, end := progress.Start(ctx, "switching over")
+	defer end(&err)
+	wait, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err = compute.AwaitRelease(wait, url, func(header http.Header) bool {
+		return header.Get(compute.ReleaseHeader) == id
 	})
+	if err == nil {
+		err = awaitRoute(wait, url)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return failure.New(failure.PlatformUnavailable, "CloudFront didn't serve the new release at %s within %s", url, timeout).WithHint("try again in a minute").WithCause(err)
+	}
+	return nil
+}
+
+func awaitRoute(ctx context.Context, url string) error {
+	previousReady := false
+	for {
+		request, err := http.NewRequestWithContext(ctx, http.MethodHead, url+"/", nil)
+		if err != nil {
+			return err
+		}
+		request.Close = true
+		response, err := tracing.RoundTrip(request)
+		ready := err == nil && response.StatusCode < http.StatusInternalServerError
+		if err == nil {
+			response.Body.Close()
+		}
+		if ready && previousReady {
+			return nil
+		}
+		previousReady = ready
+		if err := compute.Sleep(ctx, compute.PollInterval); err != nil {
+			return err
+		}
+	}
 }
 
 func (e *Edges) awaitDeployed(ctx context.Context, id string) (err error) {

@@ -2,6 +2,7 @@ package compute
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -35,8 +36,18 @@ func RetryUntilRoleIsReady(ctx context.Context, create func() error) error {
 func AwaitSwitchover(ctx context.Context, url string, timeout time.Duration, isNewRelease func(http.Header) bool) (err error) {
 	ctx, end := progress.Start(ctx, "switching over")
 	defer end(&err)
+	wait, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	err = AwaitRelease(wait, url, isNewRelease)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return nil
+	}
+	return err
+}
+
+func AwaitRelease(ctx context.Context, url string, isNewRelease func(http.Header) bool) error {
 	answers := 0
-	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); {
+	for {
 		header, err := head(ctx, url)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -52,7 +63,6 @@ func AwaitSwitchover(ctx context.Context, url string, timeout time.Duration, isN
 			return err
 		}
 	}
-	return nil
 }
 
 func head(ctx context.Context, url string) (http.Header, error) {
