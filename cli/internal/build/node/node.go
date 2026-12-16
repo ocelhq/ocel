@@ -80,7 +80,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		return buildoutput.Output{}, err
 	}
 	warnAboutWhatIsLeftOut(ctx, dir)
-	files, missing, err := swapForLinuxArm64(files)
+	files, missing, err := swapForLinuxArm64(ctx, files)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}

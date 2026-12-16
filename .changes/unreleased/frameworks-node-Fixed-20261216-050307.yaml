@@ -1,0 +1,4 @@
+component: frameworks/node
+kind: Fixed
+body: Node.js and Next.js builds now include Linux arm64 binaries for packages such as libsql and the Next.js image optimizer when building on macOS or Windows. Ocel skips macOS-only packages such as fsevents, and the packages only they use.
+time: 2026-12-16T05:03:07+03:00

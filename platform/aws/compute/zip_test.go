@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -13,6 +14,30 @@ import (
 )
 
 func TestPackage_Zip(t *testing.T) {
+	t.Run("a bundled worker remains executable on Lambda", func(t *testing.T) {
+		dir := buildoutputtest.Write(t, "")
+		worker := filepath.Join(buildoutput.FunctionDir(dir), "worker")
+		if err := os.WriteFile(worker, []byte("worker"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "function.zip")
+		p := Package{Build: provider.Build{Dir: dir}, Function: buildoutput.Function{Runtime: buildoutput.RuntimeNode24, Handler: "index.js"}}
+		if err := p.Zip(path, 1); err != nil {
+			t.Fatal(err)
+		}
+		archive, err := zip.OpenReader(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer archive.Close()
+		info, err := fs.Stat(archive, "worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode()&0o111 == 0 {
+			t.Errorf("worker mode %v", info.Mode())
+		}
+	})
 	t.Run("holds the links of the function", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "function.zip")
 		p := Package{

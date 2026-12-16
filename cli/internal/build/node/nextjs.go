@@ -61,7 +61,7 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	files, missing, err := swapForLinuxArm64(built.Files)
+	files, missing, err := swapForLinuxArm64(ctx, built.Files)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}

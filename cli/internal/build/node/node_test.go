@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -323,6 +324,50 @@ func TestServerUsing(t *testing.T) {
 			t.Errorf("the log does not say public/ is left out:\n%s", log)
 		}
 	})
+	t.Run("libsql resolves its Linux package in the isolated function without a traced addon", func(t *testing.T) {
+		app := files{
+			".npmrc":                           "registry=" + serveRegistry(t, map[string]string{"@libsql/linux-arm64-gnu": "1.0.0"}),
+			"index.js":                         `require("express"); console.log(require("libsql"))`,
+			"node_modules/libsql/package.json": `{"main":"index.js","optionalDependencies":{"@libsql/darwin-arm64":"1.0.0","@libsql/linux-arm64-gnu":"1.0.0"}}`,
+			"node_modules/libsql/index.js":     `module.exports = require("node:fs").readFileSync(require.resolve("@libsql/linux-arm64-gnu/lib/binary"),"utf8")`,
+		}
+		maps.Copy(app, installedExpress)
+		t.Setenv("npm_config_cache", t.TempDir())
+		dir, function, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, function); got != "arm64" {
+			t.Errorf("got %q, want arm64", got)
+		}
+	})
+	t.Run("a worker without a native addon is replaced with an executable Linux worker", func(t *testing.T) {
+		const target = "@next/safe-image-optimization-linux-arm64-gnu"
+		app := files{
+			".npmrc":   "registry=" + serveRegistry(t, map[string]string{target: "1.0.0"}),
+			"index.js": `require("express"); require("@next/safe-image-optimization")`,
+			"node_modules/@next/safe-image-optimization/package.json":              `{"main":"index.js","optionalDependencies":{"@next/safe-image-optimization-darwin-arm64":"1.0.0","@next/safe-image-optimization-linux-arm64-gnu":"1.0.0"}}`,
+			"node_modules/@next/safe-image-optimization/index.js":                  `require("@next/safe-image-optimization-darwin-arm64")`,
+			"node_modules/@next/safe-image-optimization-darwin-arm64/package.json": `{"main":"worker"}`,
+			"node_modules/@next/safe-image-optimization-darwin-arm64/worker":       "",
+		}
+		maps.Copy(app, installedExpress)
+		t.Setenv("npm_config_cache", t.TempDir())
+		dir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		info, err := os.Stat(filepath.Join(dir, "node_modules/@next/safe-image-optimization/node_modules", target, "lib/binary"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+			t.Errorf("worker mode %v", info.Mode())
+		}
+		if _, err := os.Stat(filepath.Join(dir, "node_modules/@next/safe-image-optimization-darwin-arm64")); !os.IsNotExist(err) {
+			t.Errorf("host worker directory: %v", err)
+		}
+	})
 	t.Run("prebuilt native code is swapped for Linux arm64", func(t *testing.T) {
 		app := files{
 			".npmrc":                          "registry=" + serveRegistry(t, map[string]string{"@img/sharp-linux-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}),
@@ -392,7 +437,11 @@ func serveRegistry(t *testing.T, packages map[string]string) string {
 		zipped := gzip.NewWriter(w)
 		archive := tar.NewWriter(zipped)
 		for path, content := range map[string]string{"package/package.json": manifest, "package/lib/binary": "arm64"} {
-			if err := archive.WriteHeader(&tar.Header{Name: path, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+			mode := int64(0o644)
+			if path == "package/lib/binary" {
+				mode = 0o755
+			}
+			if err := archive.WriteHeader(&tar.Header{Name: path, Mode: mode, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
 				t.Error(err)
 			}
 			if _, err := archive.Write([]byte(content)); err != nil {

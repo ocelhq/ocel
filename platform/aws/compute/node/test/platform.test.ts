@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
@@ -63,7 +64,10 @@ test("cached pages are cleared by tag", async (t) => {
 });
 
 test("the function is told when the work it left running is done", async (t) => {
-  const socketPath = join(mkdtempSync(join(tmpdir(), "ocel-")), "background");
+  const socketPath =
+    process.platform === "win32"
+      ? `\\\\.\\pipe\\ocel-${randomUUID()}`
+      : join(mkdtempSync(join(tmpdir(), "ocel-")), "background");
   const { waitUntil, server } = trackWork(socketPath);
   t.after(() => server.close());
   const told = () => new Promise<void>((resolve) => get({ socketPath }, (res) => res.resume().on("end", resolve)));
