@@ -201,6 +201,64 @@ func TestServerUsing(t *testing.T) {
 			t.Errorf("the function holds the run log")
 		}
 	})
+	t.Run("a dynamic path that traces the whole app warns once and leaves out private files", func(t *testing.T) {
+		app := files{
+			"package.json":            `{"type":"module"}`,
+			"index.js":                `import "express"; import "./plugins/uploads.js"`,
+			"plugins/uploads.js":      `import path from "node:path"; export function dir(config) { return path.join(import.meta.dirname, "..", config.uploads, config.tasks) }`,
+			"uploads/tasks/image.png": "image",
+			".gitignore":              "",
+			".github/data.json":       "{}",
+		}
+		private := []string{
+			".git/HEAD", ".hg/store/data", ".svn/entries", ".git-credentials", ".netrc", "_netrc",
+			".npmrc", ".pnpmrc", ".yarnrc", ".yarnrc.yml", "bunfig.toml", ".bunfig.toml",
+			"nested/.git", "nested/.NPMRC", "nested/.yarnrc.local",
+		}
+		for _, name := range private {
+			app[name] = "private"
+		}
+		maps.Copy(app, installedExpress)
+		functionDir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		for _, name := range private {
+			if _, err := os.Lstat(filepath.Join(functionDir, name)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s is in the function", name)
+			}
+		}
+		for _, name := range []string{"uploads/tasks/image.png", ".gitignore", ".github/data.json"} {
+			if _, err := os.Stat(filepath.Join(functionDir, name)); err != nil {
+				t.Error(err)
+			}
+		}
+		if strings.Count(log, "entire app directory") != 1 {
+			t.Errorf("expected one warning about the entire app directory:\n%s", log)
+		}
+	})
+	t.Run("tracing a dependency directory keeps its assets without credentials or an app-wide warning", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"apps/api/index.js":                    `require("express")`,
+			"node_modules/express/package.json":    `{"main":"index.js"}`,
+			"node_modules/express/index.js":        `require("node:fs").readdirSync(__dirname)`,
+			"node_modules/express/.npmrc":          "private",
+			"node_modules/express/public/icon.png": "icon",
+		})
+		functionDir, _, log, err := buildIn(t, filepath.Join(root, "apps/api"), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if _, err := os.Stat(filepath.Join(functionDir, "node_modules/express/public/icon.png")); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Lstat(filepath.Join(functionDir, "node_modules/express/.npmrc")); !errors.Is(err, fs.ErrNotExist) {
+			t.Error("the dependency's .npmrc is in the function")
+		}
+		if strings.Contains(log, "entire app directory") {
+			t.Errorf("unexpected warning about the entire app directory:\n%s", log)
+		}
+	})
 	t.Run("static files are left out with a warning", func(t *testing.T) {
 		app := files{
 			"index.js":          `const path = require("path"); const fs = require("fs"); require("express"); fs.existsSync(path.join(__dirname, "public")); console.log("ok")`,
@@ -318,6 +376,9 @@ func TestBuilder_Build(t *testing.T) {
 			},
 			"a failing build script": {
 				files{"package.json": `{"scripts": {"build": "exit 1"}}`, "node_modules/express/package.json": "{}"}, ServerUsing("express", nil), failure.BuildFailed, buildHint,
+			},
+			"the entrypoint is inside Git metadata": {
+				files{"package.json": `{"main":".git/server.js"}`, ".git/server.js": ""}, Server(nil), failure.BuildFailed, buildHint,
 			},
 			"typescript that does not parse": {
 				files{"index.ts": `import "express"; const = 1`, "node_modules/express/package.json": "{}"}, ServerUsing("express", []string{"index.ts"}), failure.BuildFailed, buildHint,

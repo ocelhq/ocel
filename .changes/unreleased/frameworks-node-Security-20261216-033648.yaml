@@ -1,0 +1,4 @@
+component: frameworks/node
+kind: Security
+body: Node.js builds exclude version control metadata and common credential files such as `.npmrc` and `.yarnrc.yml`. Ocel warns when tracing covers the entire app directory.
+time: 2026-12-16T03:36:48.351730548+03:00
