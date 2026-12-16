@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -137,7 +138,22 @@ func readVariables(ctx context.Context, app project.App) (map[string]string, err
 	if app.Framework.Variables == nil {
 		return nil, nil
 	}
-	return app.Framework.Variables(ctx, app.Dir, app.ID.Project.Environment)
+	variables, err := app.Framework.Variables(ctx, app.Dir, app.ID.Project.Environment)
+	if err != nil {
+		return nil, err
+	}
+	var empty []string
+	for name, value := range variables {
+		if value == "" {
+			empty = append(empty, name)
+		}
+	}
+	if len(empty) > 0 {
+		slices.Sort(empty)
+		return nil, failure.New(failure.VariablesRefused, "%s has empty environment variables: %s", app.ID, strings.Join(empty, ", ")).
+			WithHint("Set these variables or remove them from the app's .env files.")
+	}
+	return variables, nil
 }
 
 func newReleaseID() string {

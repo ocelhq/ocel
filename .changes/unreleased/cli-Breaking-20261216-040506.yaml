@@ -1,0 +1,4 @@
+component: cli
+kind: Breaking
+body: Ocel stops before the build and lists every environment variable with an empty value, including on Lambda Event Functions.
+time: 2026-12-16T04:05:06.288053178+03:00

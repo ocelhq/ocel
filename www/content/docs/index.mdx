@@ -63,6 +63,7 @@ Your app reads them from `process.env`, and your `build` script gets them too. O
 - `NODE_ENV` is always `production`.
 - A change takes effect on the next deploy.
 - The files win over variables set in your shell.
+- Ocel stops before the build if a variable has an empty value, such as `FOO=`. Set a value or remove the variable.
 - Names that AWS sets itself, such as `AWS_REGION`, are refused.
 - `.env.local` and `.env.production.local` stay on your machine.
 - All the variables together can take 32 KB or 4 KB, depending on the [kind of function](/docs/architecture#the-two-kinds-of-function) your region has.
