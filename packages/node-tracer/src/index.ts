@@ -1,6 +1,6 @@
 import type { Stats } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { json } from "node:stream/consumers";
 
 import { type NodeFileTraceOptions, nodeFileTrace } from "@vercel/nft";
@@ -32,13 +32,15 @@ const isPrivate = (relative: string) =>
     .some((name) => privateNames.has(name) || name.startsWith(".yarnrc"));
 
 const appGlob = resolve(appDir, "**", "*");
+const toolingConfig = /^(eslint|prettier|jest|vitest)\.config\.[cm]?[jt]s$/;
 let appRootTraced = false;
 
-const ignore = (relative: string) => {
-  const path = resolve(base, relative);
+const ignore = (name: string) => {
+  const path = resolve(base, name);
   if (path === appGlob) appRootTraced = true;
-  if (isIgnored(path) || isPrivate(relative)) return true;
+  if (isIgnored(path) || isPrivate(name)) return true;
   if (path.includes(`${sep}node_modules${sep}`)) return false;
+  if (appRootTraced && toolingConfig.test(relative(appDir, path))) return true;
   return isPublic(path) || isEnvFile(path);
 };
 

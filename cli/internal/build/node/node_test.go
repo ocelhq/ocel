@@ -237,6 +237,53 @@ func TestServerUsing(t *testing.T) {
 			t.Errorf("expected one warning about the entire app directory:\n%s", log)
 		}
 	})
+	t.Run("a whole-app scan skips root tooling configs and keeps runtime assets", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"apps/api/index.js":                 `require("express"); require("./plugins/uploads"); exports.load = name => require("./" + name)`,
+			"apps/api/plugins/uploads.js":       `const path = require("node:path"); exports.dir = config => path.join(__dirname, "..", config.uploads, config.tasks)`,
+			"apps/api/eslint.config.js":         `require("lint-only")`,
+			"apps/api/vitest.config.ts":         `import "lint-only"`,
+			"apps/api/prettier.config.mjs":      `import "lint-only"`,
+			"apps/api/jest.config.cjs":          `require("lint-only")`,
+			"apps/api/migrations/001.sql":       strings.Repeat("select 1;\n", 10_000),
+			"apps/api/views/eslint.config.js":   "",
+			"apps/api/app.config.js":            "",
+			"node_modules/express/package.json": `{"main":"index.js"}`,
+			"node_modules/express/index.js":     "",
+			"node_modules/lint-only/index.js":   "",
+		})
+		functionDir, _, log, err := buildIn(t, filepath.Join(root, "apps/api"), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		for _, name := range []string{"apps/api/eslint.config.js", "apps/api/vitest.config.ts", "apps/api/prettier.config.mjs", "apps/api/jest.config.cjs", "node_modules/lint-only"} {
+			if _, err := os.Stat(filepath.Join(functionDir, name)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s is in the function", name)
+			}
+		}
+		for _, name := range []string{"apps/api/migrations/001.sql", "apps/api/views/eslint.config.js", "apps/api/app.config.js"} {
+			if _, err := os.Stat(filepath.Join(functionDir, name)); err != nil {
+				t.Error(err)
+			}
+		}
+		if !strings.Contains(log, "entire app directory (7 files, 0.1 MB)") || strings.Count(log, "entire app directory") != 1 {
+			t.Errorf("expected one warning with the trace size:\n%s", log)
+		}
+	})
+	t.Run("without a whole-app scan an imported tooling config is available at runtime", func(t *testing.T) {
+		app := files{
+			"index.js":        `require("express"); console.log(require("./jest.config.cjs"))`,
+			"jest.config.cjs": `module.exports = "loaded"`,
+		}
+		maps.Copy(app, installedExpress)
+		functionDir, function, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, functionDir, function); got != "loaded" {
+			t.Errorf("got %q, want loaded", got)
+		}
+	})
 	t.Run("tracing a dependency directory keeps its assets without credentials or an app-wide warning", func(t *testing.T) {
 		root := writeFiles(t, files{
 			"apps/api/index.js":                    `require("express")`,
