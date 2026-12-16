@@ -1,0 +1,4 @@
+component: frameworks/node
+kind: Changed
+body: When tracing covers the entire app directory, Ocel skips ESLint, Prettier, Jest and Vitest config files at the app root and reports the file count and total size.
+time: 2026-12-16T04:22:42.087219875+03:00

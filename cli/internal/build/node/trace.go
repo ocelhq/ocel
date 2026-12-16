@@ -65,7 +65,20 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 		return nil, err
 	}
 	if result.AppRootTraced {
-		progress.Warn(ctx, "the trace covers the entire app directory. Use a fixed subdirectory for dynamic paths to avoid deploying unrelated files")
+		progress.Warn(ctx, "the trace covers the entire app directory (%d files, %.1f MB). Use a fixed subdirectory for dynamic paths to avoid deploying unrelated files",
+			len(result.Files), float64(traceSize(result.Files, p))/1e6)
 	}
 	return result.Files, nil
+}
+
+func traceSize(files []string, p program) int64 {
+	var size int64
+	for _, file := range files {
+		if file == p.file && p.compiled != nil {
+			size += int64(len(p.compiled))
+		} else if info, err := os.Lstat(file); err == nil && info.Mode().IsRegular() {
+			size += info.Size()
+		}
+	}
+	return size
 }
