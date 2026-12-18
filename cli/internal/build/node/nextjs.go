@@ -61,14 +61,14 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	files, missing, err := swapForLinuxArm64(built.Files)
+	external, err := runtimePackages(dir)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	if err := installPrebuilt(ctx, in.AppDir, built.Root, in.FunctionDir, missing); err != nil {
+	built.Files, err = external.prepare(ctx, in, built.Files)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	built.Files = files
 	return writeNextjs(in, built)
 }
 

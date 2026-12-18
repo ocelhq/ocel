@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -323,34 +324,96 @@ func TestServerUsing(t *testing.T) {
 			t.Errorf("the log does not say public/ is left out:\n%s", log)
 		}
 	})
-	t.Run("prebuilt native code is swapped for Linux arm64", func(t *testing.T) {
-		app := files{
-			".npmrc":                          "registry=" + serveRegistry(t, map[string]string{"@img/sharp-linux-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}),
-			"index.js":                        `require("express"); require("sharp")`,
-			"node_modules/sharp/package.json": `{"main": "index.js", "optionalDependencies": {"@img/sharp-darwin-x64": "1.2.3", "@img/sharp-libvips-darwin-x64": "4.5.6", "@img/sharp-linux-arm64": "1.2.3", "@img/sharp-linuxmusl-arm64": "1.2.3", "@img/sharp-libvips-linux-arm64": "4.5.6"}}`,
-			"node_modules/sharp/index.js":     `require("@img/sharp-darwin-x64"); require("@img/sharp-libvips-darwin-x64"); require("@img/colour")`,
-			"node_modules/@img/sharp-darwin-x64/package.json":         `{"main": "sharp.node"}`,
-			"node_modules/@img/sharp-darwin-x64/sharp.node":           "not elf",
-			"node_modules/@img/sharp-libvips-darwin-x64/package.json": `{"main": "index.js"}`,
-			"node_modules/@img/sharp-libvips-darwin-x64/index.js":     "",
-			"node_modules/@img/colour/package.json":                   `{"main": "index.js"}`,
-			"node_modules/@img/colour/index.js":                       "",
+	t.Run("a missing optional import can fall back at runtime", func(t *testing.T) {
+		for _, entry := range []string{"index.js", "index.ts"} {
+			app := files{entry: `try { require("optional-driver") } catch { console.log("fallback") }`, "package.json": fmt.Sprintf(`{"main":%q}`, entry)}
+			dir, fn, log, err := buildIn(t, writeFiles(t, app), Server(nil))
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", entry, err, log)
+			}
+			if got := runHandler(t, dir, fn); got != "fallback" {
+				t.Errorf("%s: got %q", entry, got)
+			}
 		}
-		maps.Copy(app, installedExpress)
-		t.Setenv("npm_config_cache", t.TempDir())
-		functionDir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+	})
+	t.Run("an ESM-only dependency runs in a CommonJS bundle without node_modules", func(t *testing.T) {
+		app := files{
+			"index.ts":                          `import express from "express";console.log(express())`,
+			"node_modules/express/package.json": `{"type":"module","exports":"./index.js"}`,
+			"node_modules/express/index.js":     `export default () => "bundled"`,
+		}
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.ts"}))
 		if err != nil {
 			t.Fatalf("%v\n%s", err, log)
 		}
-		for path, want := range map[string]bool{
-			"node_modules/sharp/node_modules/@img/sharp-linux-arm64/lib/binary":         true,
-			"node_modules/sharp/node_modules/@img/sharp-libvips-linux-arm64/lib/binary": true,
-			"node_modules/@img/colour/index.js":                                         true,
-			"node_modules/@img/sharp-darwin-x64/sharp.node":                             false,
-			"node_modules/@img/sharp-libvips-darwin-x64/index.js":                       false,
-		} {
-			if _, err := os.Stat(filepath.Join(functionDir, path)); (err == nil) != want {
-				t.Errorf("%s is in the function: %t, want %t", path, err == nil, want)
+		if _, err := os.Stat(filepath.Join(dir, "node_modules")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("unexpected node_modules: %v", err)
+		}
+		if got := runHandler(t, dir, fn); got != "bundled" {
+			t.Error(got)
+		}
+	})
+	t.Run("the bundle uses the external version its importer resolved and includes a dynamic transport", func(t *testing.T) {
+		t.Setenv("npm_config_cache", t.TempDir())
+		app := files{
+			".npmrc":                           "registry=" + serveRegistry(t, map[string]string{"libsql": "1.2.3", "@libsql/linux-arm64-gnu": "1.2.3", "@tools/transport": "2.0.0"}),
+			"package.json":                     `{"type":"module","ocel":{"external":["@tools/transport"]}}`,
+			"index.ts":                         `import client from "client";const target = process.env.TRANSPORT || "@tools/transport"; console.log(client(), require(target))`,
+			"node_modules/client/package.json": `{"main":"index.js"}`,
+			"node_modules/client/index.js":     `module.exports = () => require("libsql")`,
+			"node_modules/client/node_modules/libsql/package.json": `{"name":"libsql","version":"1.2.3","main":"index.js"}`,
+			"node_modules/client/node_modules/libsql/index.js":     `throw Error("host loader")`,
+			"node_modules/libsql/package.json":                     `{"name":"libsql","version":"2.0.0"}`,
+			"node_modules/@tools/transport/package.json":           `{"name":"@tools/transport","version":"2.0.0"}`,
+		}
+		appDir := writeFiles(t, app)
+		for _, cached := range []bool{false, true} {
+			if cached {
+				t.Setenv("npm_config_cache", t.TempDir())
+				t.Setenv("npm_config_offline", "true")
+			}
+			dir, fn, log, err := buildIn(t, appDir, ServerUsing("client", []string{"index.ts"}))
+			if err != nil {
+				t.Fatalf("cached=%t: %v\n%s", cached, err, log)
+			}
+			if got := runHandler(t, dir, fn); got != "arm64 2.0.0" {
+				t.Errorf("got %s", got)
+			}
+			for _, file := range []string{"node_modules/client", "node_modules/.package-lock.json", ".npmrc"} {
+				if _, err := os.Stat(filepath.Join(dir, file)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("unexpected %s: %v", file, err)
+				}
+			}
+		}
+	})
+	t.Run("a traced worker is installed for Linux and keeps its execute bit", func(t *testing.T) {
+		const name = "@next/safe-image-optimization"
+		const worker = name + "-linux-arm64-gnu"
+		t.Setenv("npm_config_cache", t.TempDir())
+		app := files{
+			".npmrc":                                 "registry=" + serveRegistry(t, map[string]string{name: "1.2.3", worker: "1.2.3"}),
+			"index.js":                               `require("express");require("@next/safe-image-optimization");try{require("fsevents")}catch{}`,
+			"node_modules/" + name + "/package.json": `{"name":"@next/safe-image-optimization","main":"index.js","version":"1.2.3"}`,
+			"node_modules/" + name + "/index.js":     `require("@next/safe-image-optimization-win32-x64-msvc")`,
+			"node_modules/" + name + "-win32-x64-msvc/index.js": "",
+			"node_modules/fsevents/package.json":                `{"main":"fsevents.node"}`,
+			"node_modules/fsevents/fsevents.node":               "macOS",
+		}
+		maps.Copy(app, installedExpress)
+		dir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		info, err := os.Stat(filepath.Join(dir, "node_modules", name, "node_modules", worker, "lib/binary"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+			t.Errorf("worker mode %v", info.Mode())
+		}
+		for _, host := range []string{"fsevents", name + "-win32-x64-msvc"} {
+			if _, err := os.Stat(filepath.Join(dir, "node_modules", host)); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("unexpected %s: %v", host, err)
 			}
 		}
 	})
@@ -384,15 +447,30 @@ func serveRegistry(t *testing.T, packages map[string]string) string {
 			http.NotFound(w, r)
 			return
 		}
-		manifest := fmt.Sprintf(`{"name": %q, "version": %q, "dist": {"tarball": "%s/%s.tgz"}}`, name, version, registry.URL, name)
+		var extra string
+		code := fmt.Sprintf("module.exports = %q", version)
+		switch name {
+		case "libsql", "@next/safe-image-optimization":
+			target := map[string]string{"libsql": "@libsql/linux-arm64-gnu", "@next/safe-image-optimization": "@next/safe-image-optimization-linux-arm64-gnu"}[name]
+			extra = fmt.Sprintf(`,"optionalDependencies":{%q:%q}`, target, version)
+			code = fmt.Sprintf("module.exports = require(%q)", target)
+		case "@libsql/linux-arm64-gnu", "@next/safe-image-optimization-linux-arm64-gnu":
+			extra = `,"os":["linux"],"cpu":["arm64"],"libc":["glibc"]`
+			code = `module.exports = "arm64"`
+		}
+		manifest := fmt.Sprintf(`{"name": %q, "version": %q, "scripts":{"install":"exit 1"},"dist": {"tarball": "%s/%s.tgz"}%s}`, name, version, registry.URL, name, extra)
 		if !isArchive {
 			fmt.Fprintf(w, `{"name": %q, "dist-tags": {"latest": %q}, "versions": {%q: %s}}`, name, version, version, manifest)
 			return
 		}
 		zipped := gzip.NewWriter(w)
 		archive := tar.NewWriter(zipped)
-		for path, content := range map[string]string{"package/package.json": manifest, "package/lib/binary": "arm64"} {
-			if err := archive.WriteHeader(&tar.Header{Name: path, Mode: 0o644, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
+		for path, content := range map[string]string{"package/package.json": manifest, "package/index.js": code, "package/lib/binary": "arm64"} {
+			mode := int64(0o644)
+			if path == "package/lib/binary" {
+				mode = 0o755
+			}
+			if err := archive.WriteHeader(&tar.Header{Name: path, Mode: mode, Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
 				t.Error(err)
 			}
 			if _, err := archive.Write([]byte(content)); err != nil {
@@ -433,11 +511,28 @@ func TestBuilder_Build(t *testing.T) {
 			"nest typescript nobody compiled": {
 				files{"package.json": `{"scripts": {"start": "ts-node src/main.ts"}}`, "src/main.ts": "", "node_modules/@nestjs/core/package.json": "{}"}, Nest(), failure.EntrypointNotFound, "add a \"build\" script",
 			},
-			"native code compiled on this machine": {
+			"an unknown native addon in built JavaScript": {
+				files{"index.js": `require("./native.node")`, "native.node": "invalid", "package.json": `{"main":"index.js"}`}, Server(nil), failure.NativeModuleIncompatible, "add the package",
+			},
+			"a missing static import": {
+				files{"index.ts": `import {render} from "@react-email/components";console.log(render())`, "package.json": `{"main":"index.ts"}`}, Server(nil), failure.BuildFailed, "install missing packages",
+			},
+			"a workspace package that has not been built": {
+				files{"package.json": `{"main":"dist/main.cjs","dependencies":{"@repo/logger":"workspace:*"}}`, "dist/main.cjs": `require("@repo/logger")`, "node_modules/@repo/logger/package.json": `{"main":"dist/index.js"}`}, Server(nil), failure.BuildFailed, "install missing packages",
+			},
+			"two importers that need different versions of a runtime package": {
 				files{
-					"index.js": `require("express"); require("bcrypt")`, "node_modules/express/package.json": "{}",
-					"node_modules/bcrypt/package.json": `{"main": "build/Release/bcrypt.node"}`, "node_modules/bcrypt/build/Release/bcrypt.node": "not elf",
-				}, ServerUsing("express", []string{"index.js"}), failure.NativeModuleIncompatible, "bcrypt was compiled on this machine",
+					"package.json":                                        `{"main":"index.js"}`,
+					"index.js":                                            `require("bcrypt");require("other")`,
+					"node_modules/bcrypt/package.json":                    `{"name":"bcrypt","version":"6.0.0"}`,
+					"node_modules/bcrypt/index.js":                        "",
+					"node_modules/other/index.js":                         `require("bcrypt")`,
+					"node_modules/other/node_modules/bcrypt/package.json": `{"name":"bcrypt","version":"6.1.0"}`,
+					"node_modules/other/node_modules/bcrypt/index.js":     "",
+				}, Server(nil), failure.NativeModuleIncompatible, "use the same external package version",
+			},
+			"an invalid external name": {
+				files{"package.json": `{"main":"index.ts","ocel":{"external":["../secret"]}}`, "index.ts": ""}, Server(nil), failure.InvalidConfig, "use package names",
 			},
 		} {
 			t.Run(name, func(t *testing.T) {

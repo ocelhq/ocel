@@ -1,0 +1,4 @@
+component: frameworks/node
+kind: Changed
+body: Ocel bundles TypeScript dependencies by default and installs runtime packages such as sharp, bcrypt and libsql for Linux arm64. List additional packages in `ocel.external` in your app's `package.json`. Missing required imports now fail the build.
+time: 2026-12-18T03:25:00+03:00

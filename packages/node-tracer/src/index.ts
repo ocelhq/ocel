@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { json } from "node:stream/consumers";
 
-import { type NodeFileTraceOptions, nodeFileTrace } from "@vercel/nft";
+import { type NodeFileTraceOptions, nodeFileTrace, resolve as resolveDependency } from "@vercel/nft";
 
 type Request = { base: string; appDir: string; ignored: string; file: string; compiled?: string };
 
@@ -39,12 +39,25 @@ const ignore = (name: string) => {
   const path = resolve(base, name);
   if (path === appGlob) appRootTraced = true;
   if (isIgnored(path) || isPrivate(name)) return true;
-  if (path.includes(`${sep}node_modules${sep}`)) return false;
+  if (path.includes(`${sep}node_modules${sep}`)) return compiled !== undefined;
   if (appRootTraced && toolingConfig.test(relative(appDir, path))) return true;
   return isPublic(path) || isEnvFile(path);
 };
 
-const options: NodeFileTraceOptions = { base, processCwd: appDir, ignore };
+let validate = false;
+const options: NodeFileTraceOptions = {
+  base,
+  processCwd: appDir,
+  ignore,
+  async resolve(id, parent, job, cjs) {
+    try {
+      return await resolveDependency(id, parent, job, cjs);
+    } catch (error) {
+      if (compiled === undefined && !parent.includes(`${sep}node_modules${sep}`)) validate = true;
+      throw error;
+    }
+  },
+};
 if (compiled !== undefined) {
   const source = Buffer.from(compiled, "base64").toString();
   const compiledStats = { isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false } as Stats;
@@ -60,4 +73,4 @@ if (privateFile) {
   process.exit(1);
 }
 const files = paths.map((path) => resolve(base, path)).sort();
-process.stdout.write(JSON.stringify({ files, appRootTraced }));
+process.stdout.write(JSON.stringify({ files, appRootTraced, validate }));
