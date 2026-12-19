@@ -93,10 +93,15 @@ func TestNextjs_cache(t *testing.T) {
 		}
 		for app, tags := range cases {
 			appDir, functionDir, function := buildNextjsApp(t, app, "{}")
-			ours := serveFunction(t, appDir, functionDir, function, newStorage(t, appDir))
+			storage := newStorage(t, appDir)
+			ours := serveFunction(t, appDir, functionDir, function, storage)
 			for path, tag := range tags {
 				t.Run(path, func(t *testing.T) {
+					stored := storedFetches(storage)
 					before := numberOn(t, ours, path)
+					if path == "/cached/fetch" {
+						awaitStoredFetch(storage, stored)
+					}
 					revalidate(t, ours, request{method: "POST", path: "/api/revalidate?later&tag=" + tag})
 					if got := numberOn(t, ours, path); got != before {
 						t.Errorf("got %s right away, want the stale %s", got, before)

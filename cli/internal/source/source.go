@@ -18,6 +18,9 @@ type Dir struct {
 }
 
 type PackageJSON struct {
+	Ocel struct {
+		External []string `json:"external"`
+	} `json:"ocel"`
 	Name            string            `json:"name"`
 	Main            string            `json:"main"`
 	Scripts         map[string]string `json:"scripts"`

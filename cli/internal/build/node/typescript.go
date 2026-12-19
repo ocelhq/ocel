@@ -3,7 +3,9 @@ package node
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/evanw/esbuild/pkg/api"
 
@@ -13,65 +15,102 @@ import (
 type program struct {
 	file     string
 	compiled []byte
+	external []string
 }
 
 var typeScriptExtension = regexp.MustCompile(`\.([cm]?)ts$`)
 
 func isTypeScript(file string) bool { return typeScriptExtension.MatchString(file) }
 
-func compile(appDir, entrypoint string) (program, error) {
+func compile(appDir, entrypoint string, external externals) (program, error) {
+	bundle := external != nil
 	file := filepath.Join(appDir, entrypoint)
+	format := moduleFormat(appDir, entrypoint)
+	var banner, define map[string]string
+	if bundle && format == api.FormatESModule {
+		banner = map[string]string{"js": `const require = globalThis.process.getBuiltinModule("node:module").createRequire(import.meta.url);`}
+		define = map[string]string{"__dirname": "import.meta.dirname", "__filename": "import.meta.filename"}
+	}
+	resolved := map[string]string{}
 	result := api.Build(api.BuildOptions{
 		AbsWorkingDir: appDir,
 		EntryPoints:   []string{file},
 		Outfile:       typeScriptExtension.ReplaceAllString(file, ".${1}js"),
 		Bundle:        true,
 		Platform:      api.PlatformNode,
-		Format:        moduleFormat(appDir, entrypoint),
+		Format:        format,
+		Banner:        banner,
+		Define:        define,
 		Engines:       []api.Engine{{Name: api.EngineNode, Version: "24"}},
-		Plugins:       []api.Plugin{externalizePackages(appDir)},
+		Plugins:       []api.Plugin{resolvePackages(external, resolved)},
 		LogLevel:      api.LogLevelSilent,
 	})
 	if len(result.Errors) > 0 {
 		messages := api.FormatMessages(result.Errors, api.FormatMessagesOptions{})
-		return program{}, failure.New(failure.BuildFailed, "can't compile %s", entrypoint).WithHint(buildHint).WithOutput(strings.Join(messages, ""))
+		hint := buildHint
+		if strings.HasPrefix(result.Errors[0].Text, "Could not resolve") {
+			hint = "install missing packages and build workspace dependencies first"
+		}
+		return program{}, failure.New(failure.BuildFailed, "can't compile %s", entrypoint).WithHint("%s", hint).WithOutput(strings.Join(messages, ""))
 	}
-	return program{file: result.OutputFiles[0].Path, compiled: result.OutputFiles[0].Contents}, nil
+	if !bundle {
+		return program{file: file}, nil
+	}
+	for manifest, name := range resolved {
+		if err := external.add(name, manifest); err != nil {
+			return program{}, err
+		}
+	}
+	return program{
+		file:     result.OutputFiles[0].Path,
+		compiled: result.OutputFiles[0].Contents,
+		external: external.excludedFromBundleTrace(),
+	}, nil
 }
 
 func moduleFormat(appDir, entrypoint string) api.Format {
-	switch {
-	case strings.HasSuffix(entrypoint, ".mts"):
+	switch filepath.Ext(entrypoint) {
+	case ".mts", ".mjs":
 		return api.FormatESModule
-	case strings.HasSuffix(entrypoint, ".cts"):
-		return api.FormatCommonJS
-	case nearestPackageIsModule(filepath.Dir(filepath.Join(appDir, entrypoint))):
-		return api.FormatESModule
-	default:
+	case ".cts", ".cjs":
 		return api.FormatCommonJS
 	}
+	if nearestPackageIsModule(filepath.Dir(filepath.Join(appDir, entrypoint))) {
+		return api.FormatESModule
+	}
+	return api.FormatCommonJS
 }
 
-func externalizePackages(appDir string) api.Plugin {
+func resolvePackages(external externals, resolved map[string]string) api.Plugin {
+	bundle := external != nil
 	type resolving struct{}
-
-	return api.Plugin{Name: "externalize-packages", Setup: func(b api.PluginBuild) {
+	var mu sync.Mutex
+	return api.Plugin{Name: "runtime-packages", Setup: func(b api.PluginBuild) {
 		b.OnResolve(api.OnResolveOptions{Filter: `^[^./]`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 			if _, ok := args.PluginData.(resolving); ok || args.Kind == api.ResolveEntryPoint {
 				return api.OnResolveResult{}, nil
 			}
-			resolve := func(from string) api.ResolveResult {
-				return b.Resolve(args.Path, api.ResolveOptions{Importer: args.Importer, ResolveDir: from, Kind: args.Kind, PluginData: resolving{}})
+			name := packageName.FindString(args.Path)
+			if bundle && slices.Contains(macOSOnly, name) && strings.Contains(filepath.ToSlash(args.Importer), nodeModules) {
+				return api.OnResolveResult{Path: args.Path, External: true}, nil
 			}
-			found := resolve(args.ResolveDir)
+			found := b.Resolve(args.Path, api.ResolveOptions{Importer: args.Importer, ResolveDir: args.ResolveDir, Kind: args.Kind, PluginData: resolving{}})
 			if len(found.Errors) > 0 || found.External {
-				return api.OnResolveResult{Path: args.Path, External: true}, nil
+				return api.OnResolveResult{}, nil
 			}
-			installed := strings.Contains(filepath.ToSlash(found.Path), "/node_modules/")
-			if installed && resolve(appDir).Path == found.Path {
-				return api.OnResolveResult{Path: args.Path, External: true}, nil
+			owner, root := owningPackage(found.Path)
+			if owner == "" {
+				return api.OnResolveResult{}, nil
 			}
-			return api.OnResolveResult{Path: found.Path, Namespace: found.Namespace}, nil
+			if bundle {
+				if owner != name || (!external.includes(name) && filepath.Ext(found.Path) != ".node") {
+					return api.OnResolveResult{}, nil
+				}
+				mu.Lock()
+				resolved[filepath.Join(root, "package.json")] = name
+				mu.Unlock()
+			}
+			return api.OnResolveResult{Path: args.Path, External: true}, nil
 		})
 	}}
 }

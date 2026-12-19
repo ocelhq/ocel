@@ -694,3 +694,56 @@ func wantSameResponse(t *testing.T, got, want response, differs []string) {
 func excerpt(body string, at int) string {
 	return body[max(at-100, 0):min(at+300, len(body))]
 }
+
+func TestExternals_NextjsFiles(t *testing.T) {
+	t.Run("Next keeps shared route assets and JavaScript packages while npm replaces native bindings", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/driver/package.json":         `{"name":"driver","version":"1.0.0","dependencies":{"binding-loader":"2.0.0","shared":"3.0.0"}}`,
+			"node_modules/binding-loader/package.json": `{"name":"binding-loader","version":"2.0.0"}`,
+		})
+		paths := func(names ...string) []string {
+			for i, name := range names {
+				names[i] = filepath.Join(root, name)
+			}
+			return names
+		}
+		assets := paths(".next/server/route.js", "node_modules/shared/index.js", "node_modules/pino/index.js", "template.txt")
+		host := paths("node_modules/driver/index.js", "node_modules/driver/node_modules/nested/host.node",
+			"node_modules/binding-loader/index.js", "node_modules/binding-loader/host.node")
+		packages := externals{"driver": "1.0.0"}
+		got, err := packages.nextjsFiles(slices.Concat(assets, host))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, assets) || !maps.Equal(packages, externals{"driver": "1.0.0", "binding-loader": "2.0.0"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+	t.Run("Next drops incompatible packages and keeps shared optional dependencies", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/sharp/package.json":          `{"name":"sharp","version":"0.35.6","optionalDependencies":{"shared":"1","@vendor/binary":"1"}}`,
+			"node_modules/@vendor/binary/package.json": `{"os":["linux"],"cpu":["x64"]}`,
+			"node_modules/libvips/package.json":        `{"os":"darwin","cpu":["arm64"]}`,
+			"node_modules/worker/package.json":         `{"os":["linux"],"cpu":["arm64"],"libc":["musl"]}`,
+			"node_modules/shared/package.json":         `{"os":["!win32"],"cpu":["arm64","x64"],"libc":"glibc"}`,
+			"node_modules/unrelated/package.json":      `{"os":["any"],"cpu":["arm64","!arm64"]}`,
+		})
+		shared := filepath.Join(root, "node_modules/shared/index.js")
+		asset := filepath.Join(root, "node_modules/portable/template.txt")
+		packages := externals{}
+		got, err := packages.nextjsFiles([]string{
+			filepath.Join(root, "node_modules/@vendor/binary/lib/sharp.node"),
+			filepath.Join(root, "node_modules/libvips/lib/libvips.dylib"),
+			filepath.Join(root, "node_modules/worker/bin/start"),
+			filepath.Join(root, "node_modules/unrelated/index.js"),
+			filepath.Join(root, "node_modules/sharp/lib/index.js"),
+			shared, asset,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []string{shared, asset}) || !maps.Equal(packages, externals{"sharp": "0.35.6"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+}

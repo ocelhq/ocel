@@ -61,15 +61,68 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	files, missing, err := swapForLinuxArm64(built.Files)
+	external, err := configuredExternals(dir)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	if err := installPrebuilt(ctx, in.AppDir, built.Root, in.FunctionDir, missing); err != nil {
+	built.Files, err = external.nextjsFiles(built.Files)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	built.Files = files
+	if err := install(ctx, in, external); err != nil {
+		return buildoutput.Output{}, err
+	}
 	return writeNextjs(in, built)
+}
+
+func (e externals) nextjsFiles(files []string) ([]string, error) {
+	compatible := map[string]bool{"": true}
+	kept := files[:0]
+	for _, file := range files {
+		_, root := owningPackage(file)
+		if _, seen := compatible[root]; !seen {
+			var pkg struct{ OS, CPU, Libc platformList }
+			if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
+			compatible[root] = pkg.OS.allows("linux") && pkg.CPU.allows("arm64") && pkg.Libc.allows("glibc")
+		}
+		if compatible[root] {
+			kept = append(kept, file)
+		}
+	}
+	return e.filterTrace(kept, nativeExternals)
+}
+
+type platformList []string
+
+func (p *platformList) UnmarshalJSON(data []byte) error {
+	if data[0] == '"' {
+		var value string
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		*p = platformList{value}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(p))
+}
+
+func (p platformList) allows(target string) bool {
+	if len(p) == 1 && p[0] == "any" {
+		return true
+	}
+	restricted, matched := false, false
+	for _, value := range p {
+		if value == "!"+target {
+			return false
+		}
+		if !strings.HasPrefix(value, "!") {
+			restricted = true
+			matched = matched || value == target
+		}
+	}
+	return !restricted || matched
 }
 
 func checkNextjsCanBuild(dir source.Dir, entrypoint string) error {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/cli/internal/process"
@@ -13,6 +14,8 @@ import (
 	"github.com/ocelhq/ocel/pkg/failure"
 	"github.com/ocelhq/ocel/pkg/progress"
 )
+
+var privateName = regexp.MustCompile(`^(?:\.git|\.hg|\.svn|\.git-credentials|\.netrc|_netrc|\.npmrc|\.pnpmrc|\.?bunfig\.toml|\.yarnrc.*|\.env(?:\..*)?)$`)
 
 func trace(ctx context.Context, root, appDir string, p program) (files []string, err error) {
 	ctx, end := progress.Start(ctx, "tracing files")
@@ -36,12 +39,14 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 	}
 
 	input, err := json.Marshal(struct {
-		Base     string `json:"base"`
-		AppDir   string `json:"appDir"`
-		Ignored  string `json:"ignored"`
-		File     string `json:"file"`
-		Compiled []byte `json:"compiled,omitempty"`
-	}{root, appDir, dotocel.Path(appDir), p.file, p.compiled})
+		Base        string   `json:"base"`
+		AppDir      string   `json:"appDir"`
+		Ignored     string   `json:"ignored"`
+		File        string   `json:"file"`
+		Compiled    []byte   `json:"compiled,omitempty"`
+		External    []string `json:"external,omitempty"`
+		PrivateName string   `json:"privateName"`
+	}{root, appDir, dotocel.Path(appDir), p.file, p.compiled, p.external, privateName.String()})
 	if err != nil {
 		return nil, err
 	}
@@ -60,9 +65,15 @@ func trace(ctx context.Context, root, appDir string, p program) (files []string,
 	var result struct {
 		Files         []string `json:"files"`
 		AppRootTraced bool     `json:"appRootTraced"`
+		Validate      bool     `json:"validate"`
 	}
 	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
 		return nil, err
+	}
+	if result.Validate {
+		if _, err := compile(appDir, relative(appDir, p.file), nil); err != nil {
+			return nil, err
+		}
 	}
 	if result.AppRootTraced {
 		progress.Warn(ctx, "the trace covers the entire app directory (%d files, %.1f MB). Use a fixed subdirectory for dynamic paths to avoid deploying unrelated files",
