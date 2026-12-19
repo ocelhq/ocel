@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ocelhq/ocel/pkg/buildoutput"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 func writeFunction(root, appDir, functionDir string, p program, files []string) (buildoutput.Output, error) {
@@ -43,6 +44,9 @@ func nodeFunction(handler, workingDirectory string) buildoutput.Function {
 func copyFiles(files []string, root, to string) (links map[string]string, err error) {
 	links = map[string]string{}
 	for _, file := range files {
+		if filepath.Ext(file) == ".node" {
+			return nil, failure.New(failure.NativeModuleIncompatible, "can't package %s for linux arm64", filepath.Base(file)).WithHint("add the package that loads it to ocel.external in package.json")
+		}
 		info, err := os.Lstat(file)
 		if err != nil {
 			return nil, err

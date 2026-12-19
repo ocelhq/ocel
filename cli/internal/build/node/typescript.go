@@ -3,6 +3,7 @@ package node
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -14,22 +15,23 @@ import (
 type program struct {
 	file     string
 	compiled []byte
+	external []string
 }
 
 var typeScriptExtension = regexp.MustCompile(`\.([cm]?)ts$`)
 
 func isTypeScript(file string) bool { return typeScriptExtension.MatchString(file) }
 
-func compile(appDir, entrypoint string, external *externals) (program, error) {
+func compile(appDir, entrypoint string, external externals) (program, error) {
 	bundle := external != nil
 	file := filepath.Join(appDir, entrypoint)
 	format := moduleFormat(appDir, entrypoint)
-	var banner map[string]string
+	var banner, define map[string]string
 	if bundle && format == api.FormatESModule {
-		banner = map[string]string{"js": `import { createRequire as __ocelRequire } from "node:module";
-import { fileURLToPath as __ocelPath } from "node:url";
-const require = __ocelRequire(import.meta.url), __filename = __ocelPath(import.meta.url), __dirname = __ocelPath(new URL(".", import.meta.url));`}
+		banner = map[string]string{"js": `const require = globalThis.process.getBuiltinModule("node:module").createRequire(import.meta.url);`}
+		define = map[string]string{"__dirname": "import.meta.dirname", "__filename": "import.meta.filename"}
 	}
+	resolved := map[string]string{}
 	result := api.Build(api.BuildOptions{
 		AbsWorkingDir: appDir,
 		EntryPoints:   []string{file},
@@ -38,8 +40,9 @@ const require = __ocelRequire(import.meta.url), __filename = __ocelPath(import.m
 		Platform:      api.PlatformNode,
 		Format:        format,
 		Banner:        banner,
+		Define:        define,
 		Engines:       []api.Engine{{Name: api.EngineNode, Version: "24"}},
-		Plugins:       []api.Plugin{resolvePackages(external)},
+		Plugins:       []api.Plugin{resolvePackages(external, resolved)},
 		LogLevel:      api.LogLevelSilent,
 	})
 	if len(result.Errors) > 0 {
@@ -53,7 +56,16 @@ const require = __ocelRequire(import.meta.url), __filename = __ocelPath(import.m
 	if !bundle {
 		return program{file: file}, nil
 	}
-	return program{file: result.OutputFiles[0].Path, compiled: result.OutputFiles[0].Contents}, nil
+	for manifest, name := range resolved {
+		if err := external.add(name, manifest); err != nil {
+			return program{}, err
+		}
+	}
+	return program{
+		file:     result.OutputFiles[0].Path,
+		compiled: result.OutputFiles[0].Contents,
+		external: external.excludedFromBundleTrace(),
+	}, nil
 }
 
 func moduleFormat(appDir, entrypoint string) api.Format {
@@ -69,7 +81,7 @@ func moduleFormat(appDir, entrypoint string) api.Format {
 	return api.FormatCommonJS
 }
 
-func resolvePackages(external *externals) api.Plugin {
+func resolvePackages(external externals, resolved map[string]string) api.Plugin {
 	bundle := external != nil
 	type resolving struct{}
 	var mu sync.Mutex
@@ -79,24 +91,24 @@ func resolvePackages(external *externals) api.Plugin {
 				return api.OnResolveResult{}, nil
 			}
 			name := packageName.FindString(args.Path)
-			if bundle && name == "fsevents" && strings.Contains(filepath.ToSlash(args.Importer), "/node_modules/") {
+			if bundle && slices.Contains(macOSOnly, name) && strings.Contains(filepath.ToSlash(args.Importer), nodeModules) {
 				return api.OnResolveResult{Path: args.Path, External: true}, nil
-			}
-			if bundle && !external.names[name] {
-				return api.OnResolveResult{}, nil
 			}
 			found := b.Resolve(args.Path, api.ResolveOptions{Importer: args.Importer, ResolveDir: args.ResolveDir, Kind: args.Kind, PluginData: resolving{}})
 			if len(found.Errors) > 0 || found.External {
 				return api.OnResolveResult{}, nil
 			}
-			if bundle {
-				mu.Lock()
-				defer mu.Unlock()
-				if err := external.add(name, args.ResolveDir); err != nil {
-					return api.OnResolveResult{}, err
-				}
-			} else if !strings.Contains(filepath.ToSlash(found.Path), "/node_modules/") {
+			owner, root := owningPackage(found.Path)
+			if owner == "" {
 				return api.OnResolveResult{}, nil
+			}
+			if bundle {
+				if owner != name || (!external.includes(name) && filepath.Ext(found.Path) != ".node") {
+					return api.OnResolveResult{}, nil
+				}
+				mu.Lock()
+				resolved[filepath.Join(root, "package.json")] = name
+				mu.Unlock()
 			}
 			return api.OnResolveResult{Path: args.Path, External: true}, nil
 		})

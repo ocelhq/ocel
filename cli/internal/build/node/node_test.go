@@ -353,6 +353,72 @@ func TestServerUsing(t *testing.T) {
 			t.Error(got)
 		}
 	})
+	t.Run("a TypeScript bundle keeps a template read from node_modules", func(t *testing.T) {
+		app := files{
+			"index.ts": `import express from "express"; import fs from "node:fs"; import path from "node:path";
+				console.log(express(), fs.readFileSync(path.join(process.cwd(), "node_modules/views/page.txt"), "utf8"),
+					fs.readFileSync(path.join(__dirname, "node_modules", "views", "layout.txt"), "utf8"))`,
+			"node_modules/views/page.txt":   "template",
+			"node_modules/views/layout.txt": "layout",
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.ts"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "express template layout" {
+			t.Error(got)
+		}
+	})
+	t.Run("a bundled server can read a dependency asset by its resolved path", func(t *testing.T) {
+		for _, entry := range []string{"index.cts", "index.mts"} {
+			app := files{
+				entry: `import express from "express"; import fs from "node:fs";
+					console.log(express(), fs.readFileSync(require.resolve("asset-pkg/template.txt"), "utf8"))`,
+				"node_modules/asset-pkg/template.txt": "template",
+			}
+			maps.Copy(app, installedExpress)
+			dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{entry}))
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", entry, err, log)
+			}
+			if got := runHandler(t, dir, fn); got != "express template" {
+				t.Errorf("%s: got %q", entry, got)
+			}
+		}
+	})
+	t.Run("ES modules can declare their own CommonJS globals and helper names", func(t *testing.T) {
+		app := files{
+			"index.mts": `import express from "express";
+				const __dirname = "dir", __filename = "file", require = () => "app";
+				const __ocelRequire = "require", __ocelPath = "path";
+				console.log(express(), __dirname, __filename, require(), __ocelRequire, __ocelPath)`,
+			"node_modules/express/package.json": `{"main":"index.js"}`,
+			"node_modules/express/index.js":     `module.exports = () => require("node:path").relative(__dirname, __filename)`,
+		}
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.mts"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "index.mjs dir file app require path" {
+			t.Error(got)
+		}
+	})
+	t.Run("a local TypeScript alias named after an external package stays bundled", func(t *testing.T) {
+		app := files{
+			"index.ts":      `import express from "express"; import logger from "pino"; console.log(express(), logger)`,
+			"tsconfig.json": `{"compilerOptions":{"paths":{"pino":["./logger.ts"]}}}`,
+			"logger.ts":     `export default "local"`,
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.ts"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "express local" {
+			t.Error(got)
+		}
+	})
 	t.Run("the bundle uses the external version its importer resolved and includes a dynamic transport", func(t *testing.T) {
 		t.Setenv("npm_config_cache", t.TempDir())
 		app := files{
@@ -386,6 +452,48 @@ func TestServerUsing(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a traced external leaves out its hoisted native loader and keeps the app's own imports", func(t *testing.T) {
+		t.Setenv("npm_config_cache", t.TempDir())
+		app := files{
+			".npmrc":                                   "registry=" + serveRegistry(t, map[string]string{"my-native": "1.2.3"}),
+			"package.json":                             `{"ocel":{"external":["my-native"]}}`,
+			"index.js":                                 `require("express"); console.log(require("my-native"), require("shared"))`,
+			"node_modules/my-native/package.json":      `{"name":"my-native","version":"1.2.3"}`,
+			"node_modules/my-native/index.js":          `require("binding-loader"); require("shared")`,
+			"node_modules/binding-loader/index.js":     `require("./binding.node")`,
+			"node_modules/binding-loader/binding.node": "host",
+			"node_modules/shared/index.js":             `module.exports = "shared"`,
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "node_modules/binding-loader")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("unexpected host loader: %v", err)
+		}
+		if got := runHandler(t, dir, fn); got != "1.2.3 shared" {
+			t.Error(got)
+		}
+	})
+	t.Run("a directly imported Linux arm64 binding is available to the server", func(t *testing.T) {
+		t.Setenv("npm_config_cache", t.TempDir())
+		const name = "@node-rs/bcrypt-linux-arm64-gnu"
+		app := files{
+			".npmrc":                                 "registry=" + serveRegistry(t, map[string]string{name: "1.2.3"}),
+			"index.js":                               `require("express"); console.log(require("@node-rs/bcrypt-linux-arm64-gnu"))`,
+			"node_modules/" + name + "/package.json": `{"name":"@node-rs/bcrypt-linux-arm64-gnu","version":"1.2.3","main":"binding.node"}`,
+			"node_modules/" + name + "/binding.node": "host",
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "1.2.3" {
+			t.Error(got)
+		}
+	})
 	t.Run("a traced worker is installed for Linux and keeps its execute bit", func(t *testing.T) {
 		const name = "@next/safe-image-optimization"
 		const worker = name + "-linux-arm64-gnu"
@@ -394,10 +502,12 @@ func TestServerUsing(t *testing.T) {
 			".npmrc":                                 "registry=" + serveRegistry(t, map[string]string{name: "1.2.3", worker: "1.2.3"}),
 			"index.js":                               `require("express");require("@next/safe-image-optimization");try{require("fsevents")}catch{}`,
 			"node_modules/" + name + "/package.json": `{"name":"@next/safe-image-optimization","main":"index.js","version":"1.2.3"}`,
-			"node_modules/" + name + "/index.js":     `require("@next/safe-image-optimization-win32-x64-msvc")`,
-			"node_modules/" + name + "-win32-x64-msvc/index.js": "",
-			"node_modules/fsevents/package.json":                `{"main":"fsevents.node"}`,
-			"node_modules/fsevents/fsevents.node":               "macOS",
+			"node_modules/" + name + "/index.js":     `require("@next/safe-image-optimization-win32-x64-msvc");require("native-worker")`,
+			"node_modules/" + name + "/node_modules/native-worker/index.js":  `require("./host.node")`,
+			"node_modules/" + name + "/node_modules/native-worker/host.node": "host",
+			"node_modules/" + name + "-win32-x64-msvc/index.js":              "",
+			"node_modules/fsevents/package.json":                             `{"main":"fsevents.node"}`,
+			"node_modules/fsevents/fsevents.node":                            "macOS",
 		}
 		maps.Copy(app, installedExpress)
 		dir, _, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
@@ -411,7 +521,7 @@ func TestServerUsing(t *testing.T) {
 		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 			t.Errorf("worker mode %v", info.Mode())
 		}
-		for _, host := range []string{"fsevents", name + "-win32-x64-msvc"} {
+		for _, host := range []string{"fsevents", name + "-win32-x64-msvc", name + "/node_modules/native-worker"} {
 			if _, err := os.Stat(filepath.Join(dir, "node_modules", host)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("unexpected %s: %v", host, err)
 			}
@@ -465,7 +575,10 @@ func serveRegistry(t *testing.T, packages map[string]string) string {
 		}
 		zipped := gzip.NewWriter(w)
 		archive := tar.NewWriter(zipped)
-		for path, content := range map[string]string{"package/package.json": manifest, "package/index.js": code, "package/lib/binary": "arm64"} {
+		for path, content := range map[string]string{
+			"package/package.json": manifest, "package/index.js": code, "package/lib/binary": "arm64",
+			"package/.netrc": "private", "package/lib/.YARNRC.yml": "private", "package/.git/config": "private",
+		} {
 			mode := int64(0o644)
 			if path == "package/lib/binary" {
 				mode = 0o755
@@ -513,6 +626,9 @@ func TestBuilder_Build(t *testing.T) {
 			},
 			"an unknown native addon in built JavaScript": {
 				files{"index.js": `require("./native.node")`, "native.node": "invalid", "package.json": `{"main":"index.js"}`}, Server(nil), failure.NativeModuleIncompatible, "add the package",
+			},
+			"a native addon read as an asset by a TypeScript bundle": {
+				files{"index.ts": `require("node:fs").readFileSync(require("node:path").join(process.cwd(), "host.node"))`, "host.node": "invalid", "package.json": `{"main":"index.ts"}`}, Server(nil), failure.NativeModuleIncompatible, "add the package",
 			},
 			"a missing static import": {
 				files{"index.ts": `import {render} from "@react-email/components";console.log(render())`, "package.json": `{"main":"index.ts"}`}, Server(nil), failure.BuildFailed, "install missing packages",

@@ -59,9 +59,9 @@ await app.listen({ port: 3000 });
 
 ## Runtime packages
 
-When Ocel compiles a TypeScript entrypoint, it bundles imported JavaScript and traces the output for runtime files such as templates. If your entrypoint is already JavaScript, Ocel preserves its file layout and traces its imports.
+Ocel bundles TypeScript entrypoints and keeps packages such as `sharp`, `bcrypt` and `pino` outside the bundle. For JavaScript entrypoints, Ocel preserves the file layout.
 
-Ocel keeps packages such as `sharp`, `bcrypt` and `pino` outside the bundle. If a package loads a worker or another dependency by name at runtime, list the extra package in your app's `package.json`. For example, a Pino transport selected at runtime needs this setting.
+List packages loaded by name at runtime, such as a Pino transport, in `ocel.external`.
 
 ```json title="package.json"
 {
@@ -71,9 +71,11 @@ Ocel keeps packages such as `sharp`, `bcrypt` and `pino` outside the bundle. If 
 }
 ```
 
-Install the package locally first. Ocel reads its installed version and uses npm to install that version for Linux arm64 in a separate directory. It reuses the installation in `.ocel/cache/linux-arm64` across builds. Remove that directory to refresh it.
+Ocel installs each external package for Linux arm64 at the version installed locally.
 
-The external installation resolves its own transitive dependencies and skips install scripts. Packages that need a native compilation step or a download during installation need a prebuilt alternative.
+<Callout type="warn">
+Ocel skips install scripts and resolves transitive dependencies separately from your lockfile. Native packages need prebuilt binaries for Linux arm64.
+</Callout>
 
 ## Monorepos
 

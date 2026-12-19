@@ -68,11 +68,11 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		progress.Warn(ctx, "using %s, not %s; set \"entrypoint\" in ocel.json to choose", entry.file, strings.Join(entry.alternatives, ", "))
 	}
 
-	external, err := runtimePackages(dir)
+	external, err := configuredExternals(dir)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	program := program{file: filepath.Join(in.AppDir, entry.file)}
+	program := program{file: filepath.Join(in.AppDir, entry.file), external: external.traceBoundaries()}
 	if isTypeScript(entry.file) {
 		program, err = compile(in.AppDir, entry.file, external)
 		if err != nil {
@@ -85,8 +85,13 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 		return buildoutput.Output{}, err
 	}
 	warnAboutWhatIsLeftOut(ctx, dir)
-	files, err = external.prepare(ctx, in, files)
-	if err != nil {
+	if program.compiled == nil {
+		files, err = external.filterTrace(files, defaultExternals)
+		if err != nil {
+			return buildoutput.Output{}, err
+		}
+	}
+	if err := install(ctx, in, external); err != nil {
 		return buildoutput.Output{}, err
 	}
 	return writeFunction(ws.root, in.AppDir, in.FunctionDir, program, files)

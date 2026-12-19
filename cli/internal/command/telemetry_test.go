@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofrs/flock"
+
 	"github.com/ocelhq/ocel/cli/internal/telemetry"
 	"github.com/ocelhq/ocel/cli/internal/terminal"
 	"github.com/ocelhq/ocel/pkg/provider"
@@ -94,11 +96,29 @@ func (s *telemetryServer) waitFor(t *testing.T, count int) []sentEvent {
 			if len(events) > count {
 				t.Errorf("%d events, want %d: %+v", len(events), count, events)
 			}
+			waitForTelemetryFlush(t, deadline)
 			return events
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%d events arrived, want %d", len(events), count)
 		}
+	}
+}
+
+func waitForTelemetryFlush(t *testing.T, deadline time.Time) {
+	t.Helper()
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := flock.New(filepath.Join(cache, "ocel", "telemetry", "flush.lock"))
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
+	defer cancel()
+	if locked, err := lock.TryLockContext(ctx, 10*time.Millisecond); err != nil || !locked {
+		t.Fatalf("waiting for telemetry flush: %v", err)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
 	}
 }
 
