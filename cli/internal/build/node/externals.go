@@ -1,6 +1,9 @@
 package node
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"path/filepath"
 	"regexp"
@@ -84,8 +87,34 @@ func (e externals) add(name, path string) error {
 	return nil
 }
 
-func (e externals) filterTrace(files, defaults []string) ([]string, error) {
-	defaults = slices.Clip(defaults)
+type packageManifest struct {
+	Name, Main           string
+	OS, CPU, Libc        platformList
+	OptionalDependencies map[string]string
+}
+
+func (p packageManifest) compatible() bool {
+	return p.OS.allows("linux") && p.CPU.allows("arm64") && p.Libc.allows("glibc")
+}
+
+func tracedPackages(files []string) (map[string]packageManifest, error) {
+	packages := map[string]packageManifest{}
+	for _, file := range files {
+		_, root := owningPackage(file)
+		if _, seen := packages[root]; root == "" || seen {
+			continue
+		}
+		var pkg packageManifest
+		if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		packages[root] = pkg
+	}
+	return packages, nil
+}
+
+func (e externals) filterTrace(files, defaults []string, packages map[string]packageManifest) ([]string, error) {
+	bindings := map[string]string{}
 	for _, file := range files {
 		if filepath.Ext(file) != ".node" {
 			continue
@@ -93,13 +122,46 @@ func (e externals) filterTrace(files, defaults []string) ([]string, error) {
 		if name, _ := e.tracedPackage(file, defaults); name != "" {
 			continue
 		}
-		if name, _ := owningPackage(file); name != "" {
-			defaults = append(defaults, name)
+		if name, root := owningPackage(file); name != "" {
+			bindings[name] = root
 		}
+	}
+	if len(bindings) > 0 && packages == nil {
+		var err error
+		packages, err = tracedPackages(files)
+		if err != nil {
+			return nil, err
+		}
+	}
+	defaults = slices.Clip(defaults)
+	replaced := map[string]bool{}
+	for root, pkg := range packages {
+		loader, _ := owningPackage(root)
+		if loader != pkg.Name || !pkg.compatible() {
+			continue
+		}
+		for dep := range pkg.OptionalDependencies {
+			if binding := bindings[dep]; binding != "" && !packages[binding].compatible() {
+				defaults = append(defaults, loader)
+				replaced[dep] = true
+			}
+		}
+	}
+	for name, root := range bindings {
+		if replaced[name] {
+			continue
+		}
+		if !packages[root].compatible() {
+			return nil, failure.New(failure.NativeModuleIncompatible, "can't package %s for linux arm64", name).WithHint("add the package that loads it to ocel.external in package.json")
+		}
+		defaults = append(defaults, name)
 	}
 	seen := map[string]bool{}
 	kept := files[:0]
 	for _, file := range files {
+		if name, _ := owningPackage(file); replaced[name] {
+			continue
+		}
 		name, root := e.tracedPackage(file, defaults)
 		if name == "" {
 			kept = append(kept, file)
@@ -138,4 +200,35 @@ func (e externals) tracedPackage(file string, defaults []string) (name, root str
 		}
 	}
 	return "", ""
+}
+
+type platformList []string
+
+func (p *platformList) UnmarshalJSON(data []byte) error {
+	if data[0] == '"' {
+		var value string
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		*p = platformList{value}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(p))
+}
+
+func (p platformList) allows(target string) bool {
+	if len(p) == 1 && p[0] == "any" {
+		return true
+	}
+	restricted, matched := false, false
+	for _, value := range p {
+		if value == "!"+target {
+			return false
+		}
+		if !strings.HasPrefix(value, "!") {
+			restricted = true
+			matched = matched || value == target
+		}
+	}
+	return !restricted || matched
 }

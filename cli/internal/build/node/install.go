@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -21,11 +22,21 @@ import (
 	"github.com/ocelhq/ocel/pkg/progress"
 )
 
+var targetBinding = regexp.MustCompile(`(?:^|[-/])linux-arm64(?:-gnu|-glibc)?$`)
+
 func install(ctx context.Context, in build.Input, versions map[string]string) error {
 	if len(versions) == 0 {
 		return nil
 	}
-	manifest, err := json.Marshal(map[string]any{"private": true, "dependencies": versions})
+	required, bindings := map[string]string{}, map[string]string{}
+	for name, version := range versions {
+		if targetBinding.MatchString(name) {
+			bindings[name] = version
+		} else {
+			required[name] = version
+		}
+	}
+	manifest, err := json.Marshal(map[string]any{"private": true, "dependencies": required, "optionalDependencies": bindings})
 	if err != nil {
 		return err
 	}
@@ -60,7 +71,12 @@ func install(ctx context.Context, in build.Input, versions map[string]string) er
 	}
 	modules := filepath.Join(root, key)
 	if _, err := os.Stat(modules); errors.Is(err, fs.ErrNotExist) {
-		if err := installPackages(ctx, dir, slices.Sorted(maps.Keys(versions))); err != nil {
+		names := slices.Sorted(maps.Keys(versions))
+		if err := installPackages(ctx, dir, names); err != nil {
+			return err
+		}
+		staged := filepath.Join(dir, "node_modules")
+		if err := validateInstall(staged, names); err != nil {
 			return err
 		}
 		current, err := installKey(ctx, dir, manifest, config)
@@ -70,13 +86,61 @@ func install(ctx context.Context, in build.Input, versions map[string]string) er
 		if current != key {
 			return failure.New(failure.BuildFailed, "npm registry settings changed during installation").WithHint("retry the build")
 		}
-		if err := os.Rename(filepath.Join(dir, "node_modules"), modules); err != nil {
-			return err
+		if err := os.Rename(staged, modules); err != nil {
+			if winner, statErr := os.Stat(modules); statErr != nil || !winner.IsDir() {
+				return err
+			}
 		}
 	} else if err != nil {
 		return err
 	}
 	return os.CopyFS(filepath.Join(in.FunctionDir, "node_modules"), packageFiles{os.DirFS(modules)})
+}
+
+func validateInstall(modules string, names []string) error {
+	for _, name := range names {
+		root := filepath.Join(modules, name)
+		pkg, err := validatePackage(root, name)
+		if errors.Is(err, fs.ErrNotExist) {
+			return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for linux arm64", name).WithHint("check the npm registry and package versions").WithCause(err)
+		}
+		if err != nil {
+			return err
+		}
+		for dep := range pkg.OptionalDependencies {
+			if !targetBinding.MatchString(dep) || packageName.FindString(dep) != dep {
+				continue
+			}
+			_, err := validatePackage(filepath.Join(root, "node_modules", dep), dep)
+			if errors.Is(err, fs.ErrNotExist) && slices.Contains(names, dep) {
+				continue
+			}
+			if errors.Is(err, fs.ErrNotExist) {
+				return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for %s", dep, name).WithHint("check that the npm registry serves the linux arm64 package and retry the build").WithCause(err)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validatePackage(root, name string) (packageManifest, error) {
+	var pkg packageManifest
+	if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil {
+		return pkg, err
+	}
+	if !pkg.compatible() {
+		return pkg, failure.New(failure.NativeModuleIncompatible, "%s doesn't support linux arm64", name).WithHint("add the package that loads it to ocel.external in package.json")
+	}
+	if filepath.Ext(pkg.Main) == ".node" {
+		info, err := os.Stat(filepath.Join(root, pkg.Main))
+		if err != nil || !info.Mode().IsRegular() {
+			return pkg, failure.New(failure.NativeModuleIncompatible, "%s is missing %s", name, pkg.Main).WithHint("use a prebuilt binary for linux arm64 because Ocel skips npm install scripts")
+		}
+	}
+	return pkg, nil
 }
 
 type packageFiles struct{ fs.FS }

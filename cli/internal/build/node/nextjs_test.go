@@ -719,6 +719,42 @@ func TestExternals_NextjsFiles(t *testing.T) {
 			t.Fatalf("files %v, packages %v", got, packages)
 		}
 	})
+	t.Run("Next installs the portable loader when its only traced binding is for macOS", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/driver/package.json":               `{"name":"driver","version":"1.0.0","optionalDependencies":{"@driver/darwin-arm64":"1","@driver/linux-arm64":"1"}}`,
+			"node_modules/@driver/darwin-arm64/package.json": `{"name":"@driver/darwin-arm64","version":"1.0.0","os":"darwin","cpu":"arm64"}`,
+		})
+		asset := filepath.Join(root, ".next/server/route.js")
+		alias := filepath.Join(root, ".next/node_modules/driver-eac049687f4bdb22")
+		if err := os.MkdirAll(filepath.Dir(alias), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join("..", "..", "node_modules", "driver"), alias); err != nil {
+			t.Fatal(err)
+		}
+		packages := externals{}
+		got, err := packages.nextjsFiles([]string{
+			filepath.Join(root, "node_modules/@driver/darwin-arm64/binding.node"),
+			asset, alias,
+			filepath.Join(root, "node_modules/driver/index.js"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []string{asset, alias}) || !maps.Equal(packages, externals{"driver": "1.0.0"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+	t.Run("Next reports an incompatible native binding with no traced loader", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/host/package.json": `{"name":"host","version":"1.0.0","cpu":"x64"}`,
+		})
+		_, err := (externals{}).nextjsFiles([]string{filepath.Join(root, "node_modules/host/binding.node")})
+		var f *failure.Error
+		if !errors.As(err, &f) || f.Code != failure.NativeModuleIncompatible || !strings.Contains(f.Hint, "ocel.external") {
+			t.Fatalf("got %v, want an external package hint", err)
+		}
+	})
 	t.Run("Next drops incompatible packages and keeps shared optional dependencies", func(t *testing.T) {
 		root := writeFiles(t, files{
 			"node_modules/sharp/package.json":          `{"name":"sharp","version":"0.35.6","optionalDependencies":{"shared":"1","@vendor/binary":"1"}}`,

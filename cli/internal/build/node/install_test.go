@@ -7,12 +7,92 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ocelhq/ocel/cli/internal/build"
+	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 func TestInstall(t *testing.T) {
+	t.Run("a missing optional target binding fails the build before caching the installation", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, external string
+			packages       map[string]string
+		}{
+			{"the registry has no binding metadata", "libsql", map[string]string{"libsql": "1.2.3"}},
+			{"the registry has no binding tarball", "libsql", map[string]string{"libsql": "1.2.3", "@libsql/linux-arm64-gnu": "1.2.3"}},
+			{"the binding is imported directly", "@libsql/linux-arm64-gnu", map[string]string{"@libsql/linux-arm64-gnu": "1.2.3"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				registry := serveRegistry(t, tc.packages, "@libsql/linux-arm64-gnu")
+				t.Setenv("npm_config_registry", registry)
+				t.Setenv("npm_config_cache", t.TempDir())
+				t.Setenv("npm_config_fetch_retries", "0")
+				in := build.Input{AppDir: t.TempDir(), FunctionDir: t.TempDir()}
+				err := install(t.Context(), in, map[string]string{tc.external: "1.2.3"})
+				var f *failure.Error
+				if !errors.As(err, &f) || f.Code != failure.NativeModuleIncompatible || !strings.Contains(f.Message, "@libsql/linux-arm64-gnu") {
+					t.Fatalf("got %v, want a missing binding error", err)
+				}
+				entries, err := os.ReadDir(filepath.Join(in.AppDir, ".ocel", "cache", "linux-arm64"))
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("unexpected cache entries %v: %v", entries, err)
+				}
+			})
+		}
+	})
+	t.Run("missing optional features and bindings for other platforms do not block installation", func(t *testing.T) {
+		versions := map[string]string{"optional-peer": "1.0.0"}
+		t.Setenv("npm_config_registry", serveRegistry(t, versions))
+		t.Setenv("npm_config_cache", t.TempDir())
+		t.Setenv("npm_config_fetch_retries", "0")
+		if err := install(t.Context(), build.Input{AppDir: t.TempDir(), FunctionDir: t.TempDir()}, versions); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("concurrent cold builds reuse the same complete installation", func(t *testing.T) {
+		versions := map[string]string{"driver": "1.2.3"}
+		registry := serveRegistry(t, map[string]string{"driver": "1.2.3", "@driver/linux-arm64": "1.2.3"})
+		var requests atomic.Int32
+		ready := make(chan struct{})
+		gate := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/driver" {
+				if requests.Add(1) == 2 {
+					close(ready)
+				}
+				select {
+				case <-ready:
+				case <-time.After(15 * time.Second):
+					http.Error(w, "second build did not reach the registry", http.StatusRequestTimeout)
+					return
+				}
+			}
+			http.Redirect(w, r, registry+r.URL.RequestURI(), http.StatusFound)
+		}))
+		defer gate.Close()
+		t.Setenv("npm_config_registry", gate.URL)
+		t.Setenv("npm_config_cache", t.TempDir())
+		t.Setenv("npm_config_fetch_retries", "0")
+		app := t.TempDir()
+		results := make(chan error, 2)
+		for range 2 {
+			in := build.Input{AppDir: app, FunctionDir: t.TempDir()}
+			go func() {
+				err := install(t.Context(), in, versions)
+				if err == nil {
+					_, err = os.Stat(filepath.Join(in.FunctionDir, "node_modules/driver/node_modules/@driver/linux-arm64/index.js"))
+				}
+				results <- err
+			}()
+		}
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+	})
 	t.Run("changing a scoped registry in user configuration replaces a cached installation", func(t *testing.T) {
 		versions := map[string]string{"@tools/transport": "2.0.0"}
 		userConfig := filepath.Join(t.TempDir(), ".npmrc")
@@ -92,4 +172,31 @@ func TestInstall(t *testing.T) {
 			t.Fatalf("cached npm configuration: %v, %v", configs, err)
 		}
 	})
+}
+
+func TestValidateInstall(t *testing.T) {
+	const binding = "@driver/linux-arm64-gnu"
+	packages := []string{"driver", binding}
+	files := files{
+		"driver/package.json":                  `{"name":"driver","optionalDependencies":{"@driver/linux-arm64-gnu":"1"}}`,
+		"@driver/linux-arm64-gnu/package.json": `{"name":"@driver/linux-arm64-gnu","os":"linux","cpu":"arm64"}`,
+	}
+	t.Run("a binding installed alongside its loader is available to both imports", func(t *testing.T) {
+		if err := validateInstall(writeFiles(t, files), packages); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for name, manifest := range map[string]string{
+		"the nested binding only runs on x64":                                 `{"name":"@driver/linux-arm64-gnu","cpu":"x64"}`,
+		"the nested binding needs an install script to create its entrypoint": `{"name":"@driver/linux-arm64-gnu","main":"binding.node"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			files["driver/node_modules/@driver/linux-arm64-gnu/package.json"] = manifest
+			err := validateInstall(writeFiles(t, files), packages)
+			var f *failure.Error
+			if !errors.As(err, &f) || f.Code != failure.NativeModuleIncompatible || !strings.Contains(f.Message, binding) {
+				t.Fatalf("got %v, want a nested binding error", err)
+			}
+		})
+	}
 }

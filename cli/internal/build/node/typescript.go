@@ -1,6 +1,7 @@
 package node
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,7 +29,7 @@ func compile(appDir, entrypoint string, external externals) (program, error) {
 	format := moduleFormat(appDir, entrypoint)
 	var banner, define map[string]string
 	if bundle && format == api.FormatESModule {
-		banner = map[string]string{"js": `const require = globalThis.process.getBuiltinModule("node:module").createRequire(import.meta.url);`}
+		banner = map[string]string{"js": `const require = (await import("node:module")).createRequire(import.meta.url);`}
 		define = map[string]string{"__dirname": "import.meta.dirname", "__filename": "import.meta.filename"}
 	}
 	resolved := map[string]string{}
@@ -86,6 +87,16 @@ func resolvePackages(external externals, resolved map[string]string) api.Plugin 
 	type resolving struct{}
 	var mu sync.Mutex
 	return api.Plugin{Name: "runtime-packages", Setup: func(b api.PluginBuild) {
+		if bundle {
+			b.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "file"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
+				for part := range strings.SplitSeq(filepath.ToSlash(args.Path), "/") {
+					if privateName.MatchString(strings.ToLower(part)) {
+						return api.OnLoadResult{}, fmt.Errorf("cannot bundle private file %s", args.Path)
+					}
+				}
+				return api.OnLoadResult{}, nil
+			})
+		}
 		b.OnResolve(api.OnResolveOptions{Filter: `^[^./]`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 			if _, ok := args.PluginData.(resolving); ok || args.Kind == api.ResolveEntryPoint {
 				return api.OnResolveResult{}, nil

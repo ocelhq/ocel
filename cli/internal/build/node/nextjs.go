@@ -76,53 +76,18 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 }
 
 func (e externals) nextjsFiles(files []string) ([]string, error) {
-	compatible := map[string]bool{"": true}
+	packages, err := tracedPackages(files)
+	if err != nil {
+		return nil, err
+	}
 	kept := files[:0]
 	for _, file := range files {
 		_, root := owningPackage(file)
-		if _, seen := compatible[root]; !seen {
-			var pkg struct{ OS, CPU, Libc platformList }
-			if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
-			}
-			compatible[root] = pkg.OS.allows("linux") && pkg.CPU.allows("arm64") && pkg.Libc.allows("glibc")
-		}
-		if compatible[root] {
+		if packages[root].compatible() || filepath.Ext(file) == ".node" {
 			kept = append(kept, file)
 		}
 	}
-	return e.filterTrace(kept, nativeExternals)
-}
-
-type platformList []string
-
-func (p *platformList) UnmarshalJSON(data []byte) error {
-	if data[0] == '"' {
-		var value string
-		if err := json.Unmarshal(data, &value); err != nil {
-			return err
-		}
-		*p = platformList{value}
-		return nil
-	}
-	return json.Unmarshal(data, (*[]string)(p))
-}
-
-func (p platformList) allows(target string) bool {
-	if len(p) == 1 && p[0] == "any" {
-		return true
-	}
-	restricted, matched := false, false
-	for _, value := range p {
-		if value == "!"+target {
-			return false
-		}
-		if !strings.HasPrefix(value, "!") {
-			restricted = true
-			matched = matched || value == target
-		}
-	}
-	return !restricted || matched
+	return e.filterTrace(kept, nativeExternals, packages)
 }
 
 func checkNextjsCanBuild(dir source.Dir, entrypoint string) error {

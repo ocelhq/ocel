@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -391,8 +392,8 @@ func TestServerUsing(t *testing.T) {
 		app := files{
 			"index.mts": `import express from "express";
 				const __dirname = "dir", __filename = "file", require = () => "app";
-				const __ocelRequire = "require", __ocelPath = "path";
-				console.log(express(), __dirname, __filename, require(), __ocelRequire, __ocelPath)`,
+				const __ocelRequire = "require", __ocelPath = "path", globalThis = { name: "local" };
+				console.log(express(), __dirname, __filename, require(), __ocelRequire, __ocelPath, globalThis.name)`,
 			"node_modules/express/package.json": `{"main":"index.js"}`,
 			"node_modules/express/index.js":     `module.exports = () => require("node:path").relative(__dirname, __filename)`,
 		}
@@ -400,7 +401,7 @@ func TestServerUsing(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, log)
 		}
-		if got := runHandler(t, dir, fn); got != "index.mjs dir file app require path" {
+		if got := runHandler(t, dir, fn); got != "index.mjs dir file app require path local" {
 			t.Error(got)
 		}
 	})
@@ -476,6 +477,47 @@ func TestServerUsing(t *testing.T) {
 			t.Error(got)
 		}
 	})
+	t.Run("a JavaScript loader selects the target binding instead of the traced host binding", func(t *testing.T) {
+		t.Setenv("npm_config_cache", t.TempDir())
+		app := files{
+			".npmrc":                           "registry=" + serveRegistry(t, map[string]string{"driver": "1.2.3", "@driver/linux-arm64": "1.2.3"}),
+			"index.js":                         `require("express"); console.log(require("driver"))`,
+			"node_modules/driver/package.json": `{"name":"driver","version":"1.2.3","optionalDependencies":{"@driver/linux-x64":"1.2.3","@driver/linux-arm64":"1.2.3"}}`,
+			"node_modules/driver/index.js":     `module.exports = require("@driver/linux-x64")`,
+			"node_modules/@driver/linux-x64/package.json": `{"name":"@driver/linux-x64","version":"1.2.3","main":"binding.node","os":["linux"],"cpu":["x64"]}`,
+			"node_modules/@driver/linux-x64/binding.node": "host",
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "arm64" {
+			t.Error(got)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "node_modules/@driver/linux-x64")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("unexpected host binding: %v", err)
+		}
+	})
+	t.Run("a compatible binding is available to both its loader and a direct import", func(t *testing.T) {
+		t.Setenv("npm_config_cache", t.TempDir())
+		app := files{
+			".npmrc":                           "registry=" + serveRegistry(t, map[string]string{"driver": "1.2.3", "@driver/linux-arm64": "1.2.3"}),
+			"index.js":                         `require("express"); console.log(require("driver"), require("@driver/linux-arm64"))`,
+			"node_modules/driver/package.json": `{"name":"driver","version":"1.2.3","optionalDependencies":{"@driver/linux-arm64":"1.2.3"}}`,
+			"node_modules/driver/index.js":     `module.exports = require("@driver/linux-arm64")`,
+			"node_modules/@driver/linux-arm64/package.json": `{"name":"@driver/linux-arm64","version":"1.2.3","main":"binding.node","os":["linux"],"cpu":["arm64"]}`,
+			"node_modules/@driver/linux-arm64/binding.node": "host",
+		}
+		maps.Copy(app, installedExpress)
+		dir, fn, log, err := buildIn(t, writeFiles(t, app), ServerUsing("express", []string{"index.js"}))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+		if got := runHandler(t, dir, fn); got != "arm64 arm64" {
+			t.Error(got)
+		}
+	})
 	t.Run("a directly imported Linux arm64 binding is available to the server", func(t *testing.T) {
 		t.Setenv("npm_config_cache", t.TempDir())
 		const name = "@node-rs/bcrypt-linux-arm64-gnu"
@@ -547,24 +589,26 @@ func TestServer(t *testing.T) {
 	})
 }
 
-func serveRegistry(t *testing.T, packages map[string]string) string {
+func serveRegistry(t *testing.T, packages map[string]string, unavailable ...string) string {
 	t.Helper()
 	var registry *httptest.Server
 	registry = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name, isArchive := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/"), ".tgz")
 		version, ok := packages[name]
-		if !ok {
+		if !ok || (isArchive && slices.Contains(unavailable, name)) {
 			http.NotFound(w, r)
 			return
 		}
 		var extra string
 		code := fmt.Sprintf("module.exports = %q", version)
 		switch name {
-		case "libsql", "@next/safe-image-optimization":
-			target := map[string]string{"libsql": "@libsql/linux-arm64-gnu", "@next/safe-image-optimization": "@next/safe-image-optimization-linux-arm64-gnu"}[name]
+		case "libsql", "driver", "@next/safe-image-optimization":
+			target := map[string]string{"driver": "@driver/linux-arm64", "libsql": "@libsql/linux-arm64-gnu", "@next/safe-image-optimization": "@next/safe-image-optimization-linux-arm64-gnu"}[name]
 			extra = fmt.Sprintf(`,"optionalDependencies":{%q:%q}`, target, version)
 			code = fmt.Sprintf("module.exports = require(%q)", target)
-		case "@libsql/linux-arm64-gnu", "@next/safe-image-optimization-linux-arm64-gnu":
+		case "optional-peer":
+			extra = `,"optionalDependencies":{"missing-addon":"1","@driver/linux-arm64-musl":"1"}`
+		case "@driver/linux-arm64", "@libsql/linux-arm64-gnu", "@next/safe-image-optimization-linux-arm64-gnu":
 			extra = `,"os":["linux"],"cpu":["arm64"],"libc":["glibc"]`
 			code = `module.exports = "arm64"`
 		}

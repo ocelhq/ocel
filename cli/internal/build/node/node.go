@@ -86,7 +86,7 @@ func (l library) build(ctx context.Context, in build.Input) (buildoutput.Output,
 	}
 	warnAboutWhatIsLeftOut(ctx, dir)
 	if program.compiled == nil {
-		files, err = external.filterTrace(files, defaultExternals)
+		files, err = external.filterTrace(files, defaultExternals, nil)
 		if err != nil {
 			return buildoutput.Output{}, err
 		}

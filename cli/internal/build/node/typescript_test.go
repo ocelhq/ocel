@@ -2,12 +2,25 @@ package node
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/ocelhq/ocel/pkg/failure"
 )
 
 func TestCompile(t *testing.T) {
+	t.Run("a dependency cannot embed a private file in the bundle", func(t *testing.T) {
+		dir := writeFiles(t, files{
+			"index.ts":                                 `require("client")`,
+			"node_modules/client/index.js":             `console.log(require("./.env.production.json"))`,
+			"node_modules/client/.env.production.json": `{"secret":"private-marker"}`,
+		})
+		_, err := compile(dir, "index.ts", externals{})
+		var failed *failure.Error
+		if !errors.As(err, &failed) || failed.Code != failure.BuildFailed || !strings.Contains(failed.Output, ".env.production.json") || strings.Contains(failed.Output, "private-marker") {
+			t.Fatalf("expected a private file error without its contents, got %+v", failed)
+		}
+	})
 	t.Run("an import resolving directly to a native binding stays external", func(t *testing.T) {
 		dir := writeFiles(t, files{
 			"index.ts": `import binding from "@vendor/binding"; console.log(binding)`,
