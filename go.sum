@@ -1,3 +1,5 @@
+github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
+github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/aws/aws-sdk-go-v2 v1.50.0 h1:7nzUhcDVbRWXbHmOuPHVMVFI5NRILmEtHNSY3gMdoeY=
 github.com/aws/aws-sdk-go-v2 v1.50.0/go.mod h1:jfi83902qfTkliiBRHS2tIAbEwJddIeAH1Cfz+cjFYo=
 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 h1:ULfQHRKZ397PYQfjD3onMvalTt1LT/gQ10/FaCyg3Es=

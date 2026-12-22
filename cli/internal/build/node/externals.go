@@ -88,7 +88,7 @@ func (e externals) add(name, path string) error {
 }
 
 type packageManifest struct {
-	Name, Main           string
+	Name, Main, Version  string
 	OS, CPU, Libc        platformList
 	OptionalDependencies map[string]string
 }

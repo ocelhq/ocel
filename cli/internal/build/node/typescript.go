@@ -86,6 +86,7 @@ func resolvePackages(external externals, resolved map[string]string) api.Plugin 
 	bundle := external != nil
 	type resolving struct{}
 	var mu sync.Mutex
+	loaders := map[string]bool{}
 	return api.Plugin{Name: "runtime-packages", Setup: func(b api.PluginBuild) {
 		if bundle {
 			b.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "file"}, func(args api.OnLoadArgs) (api.OnLoadResult, error) {
@@ -114,14 +115,36 @@ func resolvePackages(external externals, resolved map[string]string) api.Plugin 
 				return api.OnResolveResult{}, nil
 			}
 			if bundle {
-				if owner != name || (!external.includes(name) && filepath.Ext(found.Path) != ".node") {
+				if owner != name {
 					return api.OnResolveResult{}, nil
 				}
+				manifest := filepath.Join(root, "package.json")
 				mu.Lock()
-				resolved[filepath.Join(root, "package.json")] = name
-				mu.Unlock()
+				defer mu.Unlock()
+				if !external.includes(name) && filepath.Ext(found.Path) != ".node" {
+					if _, seen := loaders[root]; !seen {
+						loaders[root] = loadsTargetBinding(manifest, name)
+					}
+					if !loaders[root] {
+						return api.OnResolveResult{}, nil
+					}
+				}
+				resolved[manifest] = name
 			}
 			return api.OnResolveResult{Path: args.Path, External: true}, nil
 		})
 	}}
+}
+
+func loadsTargetBinding(manifest, name string) bool {
+	var pkg packageManifest
+	if readJSON(manifest, &pkg) != nil || pkg.Name != name || !pkg.compatible() {
+		return false
+	}
+	for dep := range pkg.OptionalDependencies {
+		if targetBinding.MatchString(dep) {
+			return true
+		}
+	}
+	return false
 }

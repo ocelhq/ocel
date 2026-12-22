@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
+
 	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/cli/internal/process"
@@ -98,46 +100,95 @@ func install(ctx context.Context, in build.Input, versions map[string]string) er
 }
 
 func validateInstall(modules string, names []string) error {
+	modules = filepath.Clean(modules)
+	packages := installedPackages{}
+	if err := packages.read(modules); err != nil {
+		return err
+	}
 	for _, name := range names {
-		root := filepath.Join(modules, name)
-		pkg, err := validatePackage(root, name)
-		if errors.Is(err, fs.ErrNotExist) {
-			return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for linux arm64", name).WithHint("check the npm registry and package versions").WithCause(err)
+		if _, ok := packages[filepath.Join(modules, name)]; !ok {
+			return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for linux arm64", name).WithHint("check the npm registry and package versions")
 		}
-		if err != nil {
-			return err
-		}
-		for dep := range pkg.OptionalDependencies {
+	}
+	for root, pkg := range packages {
+		for dep, spec := range pkg.OptionalDependencies {
 			if !targetBinding.MatchString(dep) || packageName.FindString(dep) != dep {
 				continue
 			}
-			_, err := validatePackage(filepath.Join(root, "node_modules", dep), dep)
-			if errors.Is(err, fs.ErrNotExist) && slices.Contains(names, dep) {
+			binding, ok := packages.resolve(modules, root, dep)
+			if !ok {
+				return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for %s", dep, pkg.Name).WithHint("check that the npm registry serves the linux arm64 package and retry the build")
+			}
+			constraint, rangeErr := semver.NewConstraint(spec)
+			if _, nested := packages[filepath.Join(root, "node_modules", dep)]; rangeErr != nil && nested {
 				continue
 			}
-			if errors.Is(err, fs.ErrNotExist) {
-				return failure.New(failure.NativeModuleIncompatible, "npm didn't install %s for %s", dep, name).WithHint("check that the npm registry serves the linux arm64 package and retry the build").WithCause(err)
-			}
-			if err != nil {
-				return err
+			version, versionErr := semver.StrictNewVersion(binding.Version)
+			if versionErr != nil || rangeErr != nil || !constraint.Check(version) {
+				return failure.New(failure.NativeModuleIncompatible, "%s needs %s@%s but npm installed %s", pkg.Name, dep, spec, binding.Version).WithHint("check the npm registry and package versions")
 			}
 		}
 	}
 	return nil
 }
 
-func validatePackage(root, name string) (packageManifest, error) {
+type installedPackages map[string]packageManifest
+
+func (p installedPackages) read(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		root := filepath.Join(dir, entry.Name())
+		if strings.HasPrefix(entry.Name(), "@") {
+			if err := p.read(root); err != nil {
+				return err
+			}
+			continue
+		}
+		pkg, err := validatePackage(root)
+		if err != nil {
+			return err
+		}
+		p[root] = pkg
+		if err := p.read(filepath.Join(root, "node_modules")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p installedPackages) resolve(modules, root, dep string) (packageManifest, bool) {
+	for dir := root; dir != modules; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) != "node_modules" {
+			if pkg, ok := p[filepath.Join(dir, "node_modules", dep)]; ok {
+				return pkg, true
+			}
+		}
+	}
+	pkg, ok := p[filepath.Join(modules, dep)]
+	return pkg, ok
+}
+
+func validatePackage(root string) (packageManifest, error) {
 	var pkg packageManifest
 	if err := readJSON(filepath.Join(root, "package.json"), &pkg); err != nil {
 		return pkg, err
 	}
 	if !pkg.compatible() {
-		return pkg, failure.New(failure.NativeModuleIncompatible, "%s doesn't support linux arm64", name).WithHint("add the package that loads it to ocel.external in package.json")
+		return pkg, failure.New(failure.NativeModuleIncompatible, "%s doesn't support linux arm64", pkg.Name).WithHint("add the package that loads it to ocel.external in package.json")
 	}
 	if filepath.Ext(pkg.Main) == ".node" {
 		info, err := os.Stat(filepath.Join(root, pkg.Main))
 		if err != nil || !info.Mode().IsRegular() {
-			return pkg, failure.New(failure.NativeModuleIncompatible, "%s is missing %s", name, pkg.Main).WithHint("use a prebuilt binary for linux arm64 because Ocel skips npm install scripts")
+			return pkg, failure.New(failure.NativeModuleIncompatible, "%s is missing %s", pkg.Name, pkg.Main).WithHint("use a prebuilt binary for linux arm64 because Ocel skips npm install scripts")
 		}
 	}
 	return pkg, nil
@@ -166,6 +217,7 @@ func installKey(ctx context.Context, dir string, manifest, config []byte) (strin
 		return key != "registry" && key != "replace-registry-host" && !strings.HasSuffix(key, ":registry")
 	})
 	key := sha256.New()
+	key.Write([]byte("v2\x00"))
 	key.Write(manifest)
 	key.Write(config)
 	if err := json.NewEncoder(key).Encode(settings); err != nil {

@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
@@ -782,4 +783,52 @@ func TestExternals_NextjsFiles(t *testing.T) {
 			t.Fatalf("files %v, packages %v", got, packages)
 		}
 	})
+}
+
+func TestWriteNextjs(t *testing.T) {
+	for _, target := range []string{"node_modules/.pnpm/driver@1.2.3/node_modules/driver", "apps/web/node_modules/driver"} {
+		t.Run("a Turbopack alias resolves after npm replaces "+target, func(t *testing.T) {
+			const route = "apps/web/.next/server/route.js"
+			const alias = "apps/web/.next/node_modules/driver-eac049687f4bdb22"
+			const shared = "apps/web/.next/node_modules/shared-f57d05cedf6c2222"
+			root := writeFiles(t, files{
+				target + "/package.json":   `{"name":"driver","version":"1.2.3"}`,
+				target + "/index.js":       `throw Error("host loader")`,
+				route:                      `console.log(require("driver-eac049687f4bdb22"), require("shared-f57d05cedf6c2222"))`,
+				"packages/shared/index.js": `module.exports = "shared"`,
+			})
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, alias)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for link, dest := range map[string]string{alias: target, shared: "packages/shared"} {
+				rel, err := filepath.Rel(filepath.Dir(link), dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(rel, filepath.Join(root, link)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			external := externals{"driver": "1.2.3"}
+			paths, err := external.nextjsFiles([]string{
+				filepath.Join(root, route), filepath.Join(root, alias), filepath.Join(root, target, "index.js"),
+				filepath.Join(root, shared), filepath.Join(root, "packages/shared/index.js"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := build.Input{
+				AppDir:      filepath.Join(root, "apps/web"),
+				FunctionDir: writeFiles(t, files{"node_modules/driver/index.js": `module.exports = "arm64"`}),
+			}
+			out, err := writeNextjs(in, nextjsBuild{Root: root, Files: paths, RuntimeDir: "apps/web/.next"}, external)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Function.Handler = route
+			if got := runHandler(t, in.FunctionDir, out.Function); got != "arm64 shared" {
+				t.Error(got)
+			}
+		})
+	}
 }

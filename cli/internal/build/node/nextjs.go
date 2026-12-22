@@ -72,7 +72,7 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err := install(ctx, in, external); err != nil {
 		return buildoutput.Output{}, err
 	}
-	return writeNextjs(in, built)
+	return writeNextjs(in, built, external)
 }
 
 func (e externals) nextjsFiles(files []string) ([]string, error) {
@@ -164,8 +164,8 @@ func runNextjsBuild(ctx context.Context, in build.Input, manager string) (nextjs
 	return built, err
 }
 
-func writeNextjs(in build.Input, built nextjsBuild) (buildoutput.Output, error) {
-	links, err := copyFiles(built.Files, built.Root, in.FunctionDir)
+func writeNextjs(in build.Input, built nextjsBuild, external externals) (buildoutput.Output, error) {
+	links, err := copyFiles(built.Files, built.Root, in.FunctionDir, external)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}

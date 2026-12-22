@@ -18,7 +18,7 @@ func writeFunction(root, appDir, functionDir string, p program, files []string) 
 	if p.compiled != nil {
 		files = slices.DeleteFunc(files, func(file string) bool { return file == p.file })
 	}
-	links, err := copyFiles(files, root, functionDir)
+	links, err := copyFiles(files, root, functionDir, nil)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
@@ -41,7 +41,7 @@ func nodeFunction(handler, workingDirectory string) buildoutput.Function {
 	}
 }
 
-func copyFiles(files []string, root, to string) (links map[string]string, err error) {
+func copyFiles(files []string, root, to string, external externals) (links map[string]string, err error) {
 	links = map[string]string{}
 	for _, file := range files {
 		if filepath.Ext(file) == ".node" {
@@ -53,7 +53,7 @@ func copyFiles(files []string, root, to string) (links map[string]string, err er
 		}
 		name := relative(root, file)
 		if isLink(info) {
-			target, err := readLink(file, root)
+			target, err := readLink(file, root, external)
 			if err != nil {
 				return nil, fmt.Errorf("copy %s: %w", file, err)
 			}
@@ -111,10 +111,20 @@ func copyFile(from, to string) error {
 	return errors.Join(err, target.Close())
 }
 
-func readLink(link, root string) (target string, err error) {
+func readLink(link, root string, external externals) (target string, err error) {
 	target, err = os.Readlink(link)
-	if err != nil || !filepath.IsAbs(target) {
-		return target, err
+	if err != nil {
+		return "", err
+	}
+	dest := filepath.Clean(target)
+	if !filepath.IsAbs(dest) {
+		dest = filepath.Join(filepath.Dir(link), target)
+	}
+	if name, pkg := owningPackage(dest); external[name] != "" && pkg == filepath.ToSlash(dest) {
+		return filepath.Rel(filepath.Dir(link), filepath.Join(root, "node_modules", name))
+	}
+	if !filepath.IsAbs(target) {
+		return target, nil
 	}
 	if relative(root, target) == "" {
 		return "", fmt.Errorf("it links to %s, outside %s", target, root)

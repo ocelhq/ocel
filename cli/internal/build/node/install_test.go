@@ -2,6 +2,7 @@ package node
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +22,7 @@ func TestInstall(t *testing.T) {
 			name, external string
 			packages       map[string]string
 		}{
+			{"a transitive loader has no binding tarball", "wrapper", map[string]string{"wrapper": "1.2.3", "libsql": "1.2.3", "@libsql/linux-arm64-gnu": "1.2.3"}},
 			{"the registry has no binding metadata", "libsql", map[string]string{"libsql": "1.2.3"}},
 			{"the registry has no binding tarball", "libsql", map[string]string{"libsql": "1.2.3", "@libsql/linux-arm64-gnu": "1.2.3"}},
 			{"the binding is imported directly", "@libsql/linux-arm64-gnu", map[string]string{"@libsql/linux-arm64-gnu": "1.2.3"}},
@@ -179,10 +181,39 @@ func TestValidateInstall(t *testing.T) {
 	packages := []string{"driver", binding}
 	files := files{
 		"driver/package.json":                  `{"name":"driver","optionalDependencies":{"@driver/linux-arm64-gnu":"1"}}`,
-		"@driver/linux-arm64-gnu/package.json": `{"name":"@driver/linux-arm64-gnu","os":"linux","cpu":"arm64"}`,
+		"@driver/linux-arm64-gnu/package.json": `{"name":"@driver/linux-arm64-gnu","version":"1.2.3","os":"linux","cpu":"arm64"}`,
 	}
 	t.Run("a binding installed alongside its loader is available to both imports", func(t *testing.T) {
 		if err := validateInstall(writeFiles(t, files), packages); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("a root binding cannot replace a missing nested version outside its range", func(t *testing.T) {
+		app := maps.Clone(files)
+		app["driver/package.json"] = `{"name":"driver","optionalDependencies":{"@driver/linux-arm64-gnu":"^2.0.0"}}`
+		err := validateInstall(writeFiles(t, app), packages)
+		var f *failure.Error
+		if !errors.As(err, &f) || f.Code != failure.NativeModuleIncompatible || !strings.Contains(f.Message, binding) {
+			t.Fatalf("got %v, want a binding version error", err)
+		}
+	})
+	t.Run("a tag can use the binding npm installed locally but cannot borrow a root version", func(t *testing.T) {
+		app := maps.Clone(files)
+		app["driver/package.json"] = `{"name":"driver","optionalDependencies":{"@driver/linux-arm64-gnu":"latest"}}`
+		if err := validateInstall(writeFiles(t, app), packages); err == nil {
+			t.Fatal("accepted a root binding without a verifiable version range")
+		}
+		app["driver/node_modules/@driver/linux-arm64-gnu/package.json"] = app["@driver/linux-arm64-gnu/package.json"]
+		if err := validateInstall(writeFiles(t, app), packages); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("a scoped transitive loader resolves its nearest ancestor binding", func(t *testing.T) {
+		app := maps.Clone(files)
+		app["driver/node_modules/@tools/adapter/package.json"] = `{"name":"@tools/adapter","optionalDependencies":{"@driver/linux-arm64-gnu":"^2.0.0"}}`
+		app["driver/node_modules/@driver/linux-arm64-gnu/package.json"] = `{"name":"@driver/linux-arm64-gnu","version":"2.1.0"}`
+		app["driver/package.json"] = `{"name":"driver"}`
+		if err := validateInstall(writeFiles(t, app), packages); err != nil {
 			t.Fatal(err)
 		}
 	})
