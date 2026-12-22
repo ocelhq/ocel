@@ -57,10 +57,30 @@ app.get("/", async () => "hello");
 await app.listen({ port: 3000 });
 ```
 
+## Runtime packages
+
+Ocel bundles TypeScript entrypoints and keeps packages such as `sharp`, `bcrypt` and `pino` outside the bundle. For JavaScript entrypoints, Ocel preserves the file layout.
+
+List packages loaded by name at runtime, such as a Pino transport, in `ocel.external`.
+
+```json title="package.json"
+{
+  "ocel": {
+    "external": ["pino-pretty"]
+  }
+}
+```
+
+Ocel installs each external package for Linux arm64 at the version installed locally.
+
+<Callout type="warn">
+Ocel skips install scripts and resolves transitive dependencies separately from your lockfile. Native packages need prebuilt binaries for Linux arm64.
+</Callout>
+
 ## Monorepos
 
 - Run `ocel deploy` in the app's own directory.
-- Packages it uses from elsewhere in the workspace are included.
+- Packages it uses from elsewhere in the workspace are included. If a package exports compiled files, build it before deploying.
 
 ## Limits
 

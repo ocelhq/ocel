@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ocelhq/ocel/cli/internal/build"
 	"github.com/ocelhq/ocel/cli/internal/dotocel"
 	"github.com/ocelhq/ocel/pkg/buildoutput"
 	"github.com/ocelhq/ocel/pkg/failure"
@@ -693,4 +694,141 @@ func wantSameResponse(t *testing.T, got, want response, differs []string) {
 
 func excerpt(body string, at int) string {
 	return body[max(at-100, 0):min(at+300, len(body))]
+}
+
+func TestExternals_NextjsFiles(t *testing.T) {
+	t.Run("Next keeps shared route assets and JavaScript packages while npm replaces native bindings", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/driver/package.json":         `{"name":"driver","version":"1.0.0","dependencies":{"binding-loader":"2.0.0","shared":"3.0.0"}}`,
+			"node_modules/binding-loader/package.json": `{"name":"binding-loader","version":"2.0.0"}`,
+		})
+		paths := func(names ...string) []string {
+			for i, name := range names {
+				names[i] = filepath.Join(root, name)
+			}
+			return names
+		}
+		assets := paths(".next/server/route.js", "node_modules/shared/index.js", "node_modules/pino/index.js", "template.txt")
+		host := paths("node_modules/driver/index.js", "node_modules/driver/node_modules/nested/host.node",
+			"node_modules/binding-loader/index.js", "node_modules/binding-loader/host.node")
+		packages := externals{"driver": "1.0.0"}
+		got, err := packages.nextjsFiles(slices.Concat(assets, host))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, assets) || !maps.Equal(packages, externals{"driver": "1.0.0", "binding-loader": "2.0.0"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+	t.Run("Next installs the portable loader when its only traced binding is for macOS", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/driver/package.json":               `{"name":"driver","version":"1.0.0","optionalDependencies":{"@driver/darwin-arm64":"1","@driver/linux-arm64":"1"}}`,
+			"node_modules/@driver/darwin-arm64/package.json": `{"name":"@driver/darwin-arm64","version":"1.0.0","os":"darwin","cpu":"arm64"}`,
+		})
+		asset := filepath.Join(root, ".next/server/route.js")
+		alias := filepath.Join(root, ".next/node_modules/driver-eac049687f4bdb22")
+		if err := os.MkdirAll(filepath.Dir(alias), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join("..", "..", "node_modules", "driver"), alias); err != nil {
+			t.Fatal(err)
+		}
+		packages := externals{}
+		got, err := packages.nextjsFiles([]string{
+			filepath.Join(root, "node_modules/@driver/darwin-arm64/binding.node"),
+			asset, alias,
+			filepath.Join(root, "node_modules/driver/index.js"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []string{asset, alias}) || !maps.Equal(packages, externals{"driver": "1.0.0"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+	t.Run("Next reports an incompatible native binding with no traced loader", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/host/package.json": `{"name":"host","version":"1.0.0","cpu":"x64"}`,
+		})
+		_, err := (externals{}).nextjsFiles([]string{filepath.Join(root, "node_modules/host/binding.node")})
+		var f *failure.Error
+		if !errors.As(err, &f) || f.Code != failure.NativeModuleIncompatible || !strings.Contains(f.Hint, "ocel.external") {
+			t.Fatalf("got %v, want an external package hint", err)
+		}
+	})
+	t.Run("Next drops incompatible packages and keeps shared optional dependencies", func(t *testing.T) {
+		root := writeFiles(t, files{
+			"node_modules/sharp/package.json":          `{"name":"sharp","version":"0.35.6","optionalDependencies":{"shared":"1","@vendor/binary":"1"}}`,
+			"node_modules/@vendor/binary/package.json": `{"os":["linux"],"cpu":["x64"]}`,
+			"node_modules/libvips/package.json":        `{"os":"darwin","cpu":["arm64"]}`,
+			"node_modules/worker/package.json":         `{"os":["linux"],"cpu":["arm64"],"libc":["musl"]}`,
+			"node_modules/shared/package.json":         `{"os":["!win32"],"cpu":["arm64","x64"],"libc":"glibc"}`,
+			"node_modules/unrelated/package.json":      `{"os":["any"],"cpu":["arm64","!arm64"]}`,
+		})
+		shared := filepath.Join(root, "node_modules/shared/index.js")
+		asset := filepath.Join(root, "node_modules/portable/template.txt")
+		packages := externals{}
+		got, err := packages.nextjsFiles([]string{
+			filepath.Join(root, "node_modules/@vendor/binary/lib/sharp.node"),
+			filepath.Join(root, "node_modules/libvips/lib/libvips.dylib"),
+			filepath.Join(root, "node_modules/worker/bin/start"),
+			filepath.Join(root, "node_modules/unrelated/index.js"),
+			filepath.Join(root, "node_modules/sharp/lib/index.js"),
+			shared, asset,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, []string{shared, asset}) || !maps.Equal(packages, externals{"sharp": "0.35.6"}) {
+			t.Fatalf("files %v, packages %v", got, packages)
+		}
+	})
+}
+
+func TestWriteNextjs(t *testing.T) {
+	for _, target := range []string{"node_modules/.pnpm/driver@1.2.3/node_modules/driver", "apps/web/node_modules/driver"} {
+		t.Run("a Turbopack alias resolves after npm replaces "+target, func(t *testing.T) {
+			const route = "apps/web/.next/server/route.js"
+			const alias = "apps/web/.next/node_modules/driver-eac049687f4bdb22"
+			const shared = "apps/web/.next/node_modules/shared-f57d05cedf6c2222"
+			root := writeFiles(t, files{
+				target + "/package.json":   `{"name":"driver","version":"1.2.3"}`,
+				target + "/index.js":       `throw Error("host loader")`,
+				route:                      `console.log(require("driver-eac049687f4bdb22"), require("shared-f57d05cedf6c2222"))`,
+				"packages/shared/index.js": `module.exports = "shared"`,
+			})
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, alias)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for link, dest := range map[string]string{alias: target, shared: "packages/shared"} {
+				rel, err := filepath.Rel(filepath.Dir(link), dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(rel, filepath.Join(root, link)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			external := externals{"driver": "1.2.3"}
+			paths, err := external.nextjsFiles([]string{
+				filepath.Join(root, route), filepath.Join(root, alias), filepath.Join(root, target, "index.js"),
+				filepath.Join(root, shared), filepath.Join(root, "packages/shared/index.js"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := build.Input{
+				AppDir:      filepath.Join(root, "apps/web"),
+				FunctionDir: writeFiles(t, files{"node_modules/driver/index.js": `module.exports = "arm64"`}),
+			}
+			out, err := writeNextjs(in, nextjsBuild{Root: root, Files: paths, RuntimeDir: "apps/web/.next"}, external)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Function.Handler = route
+			if got := runHandler(t, in.FunctionDir, out.Function); got != "arm64 shared" {
+				t.Error(got)
+			}
+		})
+	}
 }

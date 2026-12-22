@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -228,8 +229,13 @@ async function traceModules(
   const ownCache = Object.values(config.cacheHandlers ?? {}).flatMap((path) =>
     path ? require.resolve(resolve(projectDir, path.startsWith("file:") ? fileURLToPath(path) : path)) : [],
   );
-  const { fileList } = await nodeFileTrace([...modules, ...ownCache], { base: repoRoot });
-  return [...fileList].map((file) => resolve(repoRoot, file));
+  const { fileList } = await nodeFileTrace([...modules, ...ownCache], {
+    base: repoRoot,
+    ignore: optimizesImages ? ["**/node_modules/sharp", "**/node_modules/sharp/**"] : [],
+  });
+  const files = [...fileList].map((file) => resolve(repoRoot, file));
+  if (optimizesImages) files.push(createRequire(require.resolve("next/package.json")).resolve("sharp"));
+  return files;
 }
 
 const mapValues = (record: Record<string, string>, change: (value: string) => string) =>

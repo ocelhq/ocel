@@ -61,15 +61,33 @@ func buildNextjs(ctx context.Context, in build.Input) (buildoutput.Output, error
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	files, missing, err := swapForLinuxArm64(built.Files)
+	external, err := configuredExternals(dir)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	if err := installPrebuilt(ctx, in.AppDir, built.Root, in.FunctionDir, missing); err != nil {
+	built.Files, err = external.nextjsFiles(built.Files)
+	if err != nil {
 		return buildoutput.Output{}, err
 	}
-	built.Files = files
-	return writeNextjs(in, built)
+	if err := install(ctx, in, external); err != nil {
+		return buildoutput.Output{}, err
+	}
+	return writeNextjs(in, built, external)
+}
+
+func (e externals) nextjsFiles(files []string) ([]string, error) {
+	packages, err := tracedPackages(files)
+	if err != nil {
+		return nil, err
+	}
+	kept := files[:0]
+	for _, file := range files {
+		_, root := owningPackage(file)
+		if packages[root].compatible() || filepath.Ext(file) == ".node" {
+			kept = append(kept, file)
+		}
+	}
+	return e.filterTrace(kept, nativeExternals, packages)
 }
 
 func checkNextjsCanBuild(dir source.Dir, entrypoint string) error {
@@ -146,8 +164,8 @@ func runNextjsBuild(ctx context.Context, in build.Input, manager string) (nextjs
 	return built, err
 }
 
-func writeNextjs(in build.Input, built nextjsBuild) (buildoutput.Output, error) {
-	links, err := copyFiles(built.Files, built.Root, in.FunctionDir)
+func writeNextjs(in build.Input, built nextjsBuild, external externals) (buildoutput.Output, error) {
+	links, err := copyFiles(built.Files, built.Root, in.FunctionDir, external)
 	if err != nil {
 		return buildoutput.Output{}, err
 	}
